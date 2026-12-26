@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CollisionWorld, type Box } from '../world/Collision';
+import type { Breakables } from '../world/breakables';
 import type { LightPool } from '../world/LightPool';
 import type { Materials } from '../world/materials';
 import type { NavGrid } from '../world/Nav';
@@ -21,6 +22,12 @@ export interface GameMap {
   /** How well enemies shoot here, 1 being indoors. High wind spoils it. */
   readonly theirAim?: number;
   mirror: WetMirror | null;
+  /** Things that can be shot to pieces. */
+  breakables?: Breakables;
+  /** Pictures for `scene.environment` that take turns, so all of them are freed with the map. */
+  surroundings?: THREE.Texture[];
+  /** Where the picture for reflections is taken: metal and glass then mirror the real place. Without it they mirror a painted studio. `power` scales it. */
+  probe?: { at: THREE.Vector3; power: number };
   unmirrored: THREE.Object3D[];
   tint: [number, number, number];
   footstep: 'wet' | 'metal' | 'snow';
@@ -76,19 +83,26 @@ export class Barrier {
   }
 }
 
-/** Frees graphics memory. The billboard material is shared between maps, so it stays. */
-export function disposeMap(map: GameMap) {
+/** Frees the graphics memory of a map. The billboard material is shared between maps, so it stays. */
+export function disposeMap(map: GameMap, renderer: THREE.WebGLRenderer) {
+  free(map.scene, renderer);
+  for (const t of new Set([map.scene.environment, ...(map.surroundings ?? [])])) t?.dispose();
+  map.mirror?.dispose();
+}
+/** Frees everything under `root`: shapes, materials, shadow maps, bones, and pictures that only a shader knows about. A picture that is shared gets uploaded again when needed. */
+export function free(root: THREE.Object3D, renderer: THREE.WebGLRenderer) {
   const keep = screenMaterial();
-  map.scene.traverse((o) => {
-    const m = o as THREE.Mesh;
+  root.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
     m.geometry?.dispose();
     for (const mat of m.material ? [m.material].flat() : []) {
       if (mat === keep) continue;
-      for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose();
+      const inShader = (renderer.properties.get(mat) as { uniforms?: Record<string, { value: unknown }> }).uniforms ?? {};
+      for (const v of [...Object.values(mat), ...Object.values(inShader).map((u) => u?.value)]) if (v instanceof THREE.Texture) v.dispose();
       mat.dispose();
     }
     if (o instanceof THREE.InstancedMesh) o.dispose();
+    if (o instanceof THREE.Light) o.dispose();
+    m.skeleton?.dispose();
   });
-  map.scene.environment?.dispose();
-  map.mirror?.dispose();
 }

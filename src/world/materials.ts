@@ -53,6 +53,19 @@ export function makeMaterials(climate?: Climate) {
 }
 export type Materials = ReturnType<typeof makeMaterials>;
 
+/** Takes a picture of the finished map from one spot, for metal, paint and glass to mirror. */
+export function surroundings(renderer: THREE.WebGLRenderer, scene: THREE.Scene, at: THREE.Vector3, hide: THREE.Object3D[] = []): THREE.Texture {
+  // Hiding a lamp would change how many there are, and every material would be compiled twice
+  const away = hide.flatMap((o) => { const l: THREE.Object3D[] = []; o.traverse((c) => { if ((c as THREE.Mesh).isMesh || (c as THREE.Points).isPoints) l.push(c); }); return l; });
+  const was = away.map((o) => o.visible), gen = new THREE.PMREMGenerator(renderer);
+  away.forEach((o) => { o.visible = false; });
+  const tex = whole(gen.fromScene(scene, 0.012, 0.3, 600, { size: 256, position: at }));
+  away.forEach((o, i) => { o.visible = was[i]; }); gen.dispose();
+  return tex;
+}
+/** The picture of a render target. Disposing the picture alone would leave the target in memory. */
+export const whole = (t: THREE.WebGLRenderTarget) => { t.texture.addEventListener('dispose', () => t.dispose()); return t.texture; };
+
 /** Small fake studio of neon strips, so metal and glass always have something to reflect. */
 export function neonEnvironment(renderer: THREE.WebGLRenderer, mood: 'city' | 'snow'): THREE.Texture {
   const scene = new THREE.Scene();
@@ -74,7 +87,7 @@ export function neonEnvironment(renderer: THREE.WebGLRenderer, mood: 'city' | 's
     slab(0, -6, 0, 24, 0.2, 24, hdr(0x0a0c16, 1));
   }
   const gen = new THREE.PMREMGenerator(renderer);
-  const tex = gen.fromScene(scene, 0.04).texture;
-  gen.dispose();
+  const tex = whole(gen.fromScene(scene, 0.04));
+  gen.dispose(); scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose(); });
   return tex;
 }

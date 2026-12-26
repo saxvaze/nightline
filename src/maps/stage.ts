@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Batcher } from '../world/Batcher';
+import type { Breakables } from '../world/breakables';
 import type { Box, CollisionWorld } from '../world/Collision';
 import type { Lamp, LightPool } from '../world/LightPool';
 import type { Materials } from '../world/materials';
@@ -18,17 +19,24 @@ export class Stage {
   readonly b = new Batcher();
   /** Small things that puddles need not show. */
   readonly trim = new Batcher();
+  /** What nobody gets near: never cut into blocks, no shadows. */
+  readonly far = new Batcher();
   readonly props = new Sculpt();
+  /** Sculpted detail too small to be missed in a puddle or a shadow. */
+  readonly fine = new Sculpt();
   readonly wall = new ScreenWall();
   readonly small: THREE.Object3D[] = [];
   readonly ground: Ground[] = [];
+  /** Pieces that stand wholly above the floor, to hide while they are far overhead. */
+  readonly high: THREE.Object3D[] = [];
   solid = true;
+  private sets = new Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material; at: THREE.Matrix4[]; colors: THREE.Color[]; made: ((mesh: THREE.InstancedMesh, i: number) => void)[]; spin: boolean; mesh?: THREE.InstancedMesh }>();
   private boxes: Box[] = [];
   private lamps: Lamp[] = [];
   private fields: { pads: PadField; mesh: THREE.Object3D | null; on: boolean }[] = [];
   private hung = false;
 
-  constructor(private world: CollisionWorld, private lights: LightPool) {}
+  constructor(private world: CollisionWorld, private lights: LightPool, readonly breakables?: Breakables) {}
 
   /** Same arguments as `CollisionWorld.add`. */
   add(...a: Parameters<CollisionWorld['add']>): Box { const box = this.world.add(...a); this.boxes.push(box); return box; }
@@ -45,10 +53,28 @@ export class Stage {
   switch(pads: PadField, on: boolean) { const f = this.fields.find((q) => q.pads === pads)!; f.on = on; if (f.mesh) f.mesh.visible = on; }
   livePads() { return this.solid ? this.fields.filter((f) => f.on).map((f) => f.pads) : []; }
 
+  /**
+   * One of many alike that must turn or break by itself: lamp heads, fan blades, panes. One draw call for each `name`.
+   * `made` gets the mesh and the number, for `breakables`.
+   */
+  many(name: string, geo: () => THREE.BufferGeometry, mat: THREE.Material, at: THREE.Matrix4, color: THREE.ColorRepresentation = 0xffffff, made: (mesh: THREE.InstancedMesh, i: number) => void = () => {}, spin = false) {
+    let q = this.sets.get(name); if (!q) this.sets.set(name, (q = { geo: geo(), mat, at: [], colors: [], made: [], spin }));
+    q.at.push(at); q.colors.push(new THREE.Color(color)); q.made.push(made);
+  }
+  private turned = new THREE.Matrix4();
+  /** Turns the fans. */
+  update(time: number) {
+    if (!this.group.visible) return;
+    for (const { mesh, at, spin } of this.sets.values()) if (spin && mesh) { at.forEach((m, i) => mesh.setMatrixAt(i, this.turned.makeRotationY(time * (i % 3 === 2 ? 1.6 : 6 + (i % 4))).premultiply(m))); mesh.instanceMatrix.needsUpdate = true; }
+  }
+
   build(mats: Materials) {
-    this.props.into(this.b, mats.model);
-    const small = this.trim.build(34); this.small.push(small);
-    this.group.add(this.b.build(34), small);
+    this.props.into(this.b, mats.model); this.fine.into(this.trim, mats.model);
+    const small = this.trim.build(34); this.small.push(small); small.traverse((o) => { o.userData.noShadow = true; });
+    const far = this.far.build(); far.traverse((o) => { o.userData.noShadow = true; }); this.group.add(far);
+    const main = this.b.build(34), box = new THREE.Box3(); this.group.add(main, small);
+    for (const o of main.children) if (box.setFromObject(o).min.y > -3) this.high.push(o);
+    for (const q of this.sets.values()) { const mesh = (q.mesh = new THREE.InstancedMesh(q.geo, q.mat, q.at.length)); q.at.forEach((m, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, q.colors[i]); q.made[i](mesh, i); }); mesh.userData.noShadow = true; this.group.add(mesh); this.high.push(mesh); }
     if (this.hung) this.group.add(this.wall.build());
     for (const f of this.fields) { f.mesh = f.pads.build(); f.mesh.visible = f.on; this.group.add(f.mesh); }
   }

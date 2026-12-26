@@ -8,6 +8,25 @@ export const SURF = {
   paint: [0.27, 0.4, 0, 1.7], armour: [0.34, 0.25, 0, 1.5], satin: [0.5, 0.4, 0, 1.1], metal: [0.38, 0.85, 0, 1.6], chrome: [0.12, 1, 0, 2.6],
   glass: [0.05, 0.75, 0, 2.8], rubber: [0.82, 0, 0, 0.6], cloth: [0.95, 0, 0, 0.5], leather: [0.55, 0, 0, 1], skin: [0.58, 0, 0, 0.7],
   concrete: [0.93, 0, 0, 0.5], wood: [0.85, 0, 0, 0.5], glow: [1, 0, 1, 0],
+  /** Oiled gun steel: fine brushing, and bright bare metal wherever an edge is rounded. */
+  steel: [0.3, 0.9, 0, 1.5],
+  /** Machined aluminium, brushed along the part. */
+  alu: [0.42, 0.9, 0, 1.3],
+  /** Moulded, slightly stippled plastic: grips, stocks, holsters, dashboards. */
+  polymer: [0.68, 0, 0, 0.8],
+  /** Woven carbon under a clear coat. */
+  carbon: [0.22, 0.15, 0, 1.5],
+  /** Ripstop: thin technical cloth with a grid of thicker threads. */
+  ripstop: [0.9, 0, 0, 0.6],
+  /** Ribbed straps and belts. */
+  webbing: [0.97, 0, 0, 0.5],
+  /** Seats: catches light at grazing angles. */
+  velvet: [0.88, 0, 0, 0.6],
+  /** Tyres and hoses. */
+  tyre: [0.8, 0, 0, 0.7],
+  snow: [0.76, 0, 0, 0.5], ice: [0.09, 0, 0, 2.2], rock: [0.91, 0, 0, 0.5], bark: [0.87, 0, 0, 0.4],
+  /** A lamp behind moulded glass: half its own light, half what falls on it. */
+  lens: [0.16, 0, 0.5, 2.4],
 } satisfies Record<string, Surf>;
 
 /** What the weather and the place do to every model: `wet` 0 to 1 for rain on it, `rim` for the light of the sky on its outline. */
@@ -50,6 +69,11 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
         float stain = mNoise(vObj * 4.3) * 0.65 + mNoise(vObj * 11.0) * 0.35;
         float fine = close > 0.0 ? mNoise(vObj * 95.0) - 0.5 : 0.0;
         float rough = smoothstep(0.3, 0.9, vSurf.x), cloth = is(0.95), stone = is(0.93), timber = is(0.85), plate = is(0.34), skinny = is(0.58) + is(0.55);
+        float paint = is(0.27), steel = is(0.3), alu = is(0.42), poly = is(0.68), carbon = is(0.22), rip = is(0.9), web = is(0.97), velvet = is(0.88), snowy = is(0.76), icy = is(0.09), rocky = is(0.91), barky = is(0.87), tyre = is(0.8);
+        vec3 face = abs(vObjN); vec2 flat2 = face.y > max(face.x, face.z) ? vObj.xz : face.x > face.z ? vObj.zy : vObj.xy;
+        // How sharply the surface turns, in 1/metres. Rounded edges are where metal wears bright and paint goes first.
+        float turn = length(fwidth(vNormal)) / max(length(fwidth(vViewPosition)), 1e-5), edge = smoothstep(50.0, 220.0, turn) * touch;
+        if (edge > 0.01) edge *= smoothstep(0.25, 0.6, mNoise(vObj * 31.0) * 0.6 + mNoise(vObj * 90.0) * 0.4);
         // Small height map of the surface itself: folds and weave, pores, wood grain, hammered metal.
         float bump = 0.0;
         if (close > 0.0 && vSurf.z < 0.5) {
@@ -57,28 +81,58 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
           else if (stone > 0.5) bump = (fine * 0.0024 + mNoise(vObj * 26.0) * 0.003 - 0.004 * smoothstep(0.72, 0.8, mNoise(vObj * 41.0))) * close;
           else if (timber > 0.5) bump = mNoise(vObj * vec3(9.0, 120.0, 40.0)) * 0.0022 * close;
           else if (skinny > 0.5) bump = mNoise(vObj * 210.0) * 0.0004 * touch;
+          else if (steel + alu > 0.5) bump = (mNoise(vObj * vec3(90.0, 620.0, 22.0)) * 0.00012 + mNoise(vObj * 300.0) * 0.00005) * touch;
+          else if (poly > 0.5) bump = (mNoise(vObj * 640.0) * 0.00022 + mNoise(vObj * 250.0) * 0.00012) * touch;
+          else if (rip > 0.5) bump = (mNoise(vObj * vec3(38.0, 24.0, 38.0)) * 0.0021 + (smoothstep(0.86, 1.0, cos(flat2.x * 900.0)) + smoothstep(0.86, 1.0, cos(flat2.y * 900.0))) * 0.00012 * touch) * close;
+          else if (web > 0.5) bump = (abs(sin(flat2.y * 760.0)) * 0.00016 + abs(sin(flat2.x * 380.0)) * 0.00008) * touch;
+          else if (velvet > 0.5) bump = (mNoise(vObj * 34.0) * 0.0014 + mNoise(vObj * 420.0) * 0.00018 * touch) * close;
+          else if (snowy > 0.5) bump = (mNoise(vObj * 7.0) * 0.012 + mNoise(vObj * 46.0) * 0.0022) * close;
+          else if (icy > 0.5) bump = mNoise(vObj * 6.0) * 0.006 * close;
+          else if (rocky > 0.5) { float q = mNoise(vObj * 3.1), w = mNoise(vObj * vec3(9.0, 21.0, 9.0)); bump = (abs(q - 0.5) * 0.05 + abs(w - 0.5) * 0.022 + mNoise(vObj * 60.0) * 0.002) * close; }
+          else if (barky > 0.5) bump = (abs(mNoise(vObj * vec3(24.0, 4.5, 24.0)) - 0.5) * 0.022 + mNoise(vObj * 90.0) * 0.0016) * close;
+          else if (tyre > 0.5) bump = mNoise(vObj * 190.0) * 0.00012 * touch;
           else if (vSurf.y > 0.8 && vSurf.x > 0.2) bump = mNoise(vObj * vec3(60.0, 420.0, 26.0)) * 0.00016 * touch;
         }
         // Paint knocked off armour, down to the grey underneath
         float chip = plate * close * smoothstep(0.735, 0.76, mNoise(vObj * 19.0) * 0.6 + mNoise(vObj * 57.0) * 0.4);
         bump -= chip * 0.0007;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.105, 0.115), chip * 0.7);
+        // Bare metal along rounded edges
+        float bare = edge * (steel * 0.85 + alu * 0.4 + plate * 0.75 + is(0.5) * 0.45);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.43, 0.45), bare);
+        // Twill: two directions of thread that catch the light in turn
+        if (carbon > 0.5) { vec2 k = floor(flat2 * 420.0); float up = step(1.5, mod(k.x + k.y * 2.0, 4.0)); diffuseColor.rgb *= mix(1.0, 0.45 + 1.1 * up, touch); }
+        // Flakes in the paint, each at its own angle
+        float flake = 0.0; if (paint > 0.5 && touch > 0.0) { vec3 k = floor(vObj * 1300.0); flake = step(0.86, mHash(k)) * mHash(k + 7.0) * touch; }
+        if (snowy > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.86, 1.12), 0.5 * (1.0 - smoothstep(-0.2, 0.8, vObjN.y)));
+        if (rocky > 0.5) diffuseColor.rgb *= 0.62 + 0.76 * mNoise(vObj * vec3(2.0, 7.0, 2.0));
+        if (barky > 0.5) diffuseColor.rgb *= 0.45 + 1.1 * mNoise(vObj * vec3(24.0, 4.5, 24.0));
         diffuseColor.rgb *= (1.0 - vSurf.z) * (1.0 + (stain - 0.5) * mix(0.1, 0.5, rough) + fine * 0.4 * rough * close);
         // Rain: beads on hard surfaces (never on skin, where they look like warts), dark soaked cloth on top.
         float bead = 0.0, soak = uWet * (1.0 - vSurf.z);
         if (soak > 0.0) {
           vec3 an = abs(vObjN); vec2 q = an.y > max(an.x, an.z) ? vObj.xz : an.x > an.z ? vObj.zy : vObj.xy;
-          float hard = (1.0 - rough) * (1.0 - is(0.58)), dry = mix(0.8, 0.42, smoothstep(-0.1, 0.8, vObjN.y));
-          if (hard > 0.1 && far < 7.0) {
-            float a = 0.0, b2 = 0.0;
-            if (far < 1.1) bump += drops(q, 260.0, dry, a) * 0.7 * hard; else bump += (drops(q, 105.0, dry, a) + drops(q + 3.7, 170.0, dry, b2)) * 0.65 * hard * (1.0 - smoothstep(3.0, 7.0, far));
-            bead = max(a, b2) * hard * (1.0 - smoothstep(4.0, 7.0, far));
+          float hard = (1.0 - rough) * (1.0 - is(0.58)) * (1.0 - poly * 0.4), dry = mix(0.8, 0.42, smoothstep(-0.1, 0.8, vObjN.y));
+          if (hard > 0.1 && far < 4.5) {
+            // Drops are drawn only while each one covers several pixels. Further away they would turn into dirt-like speckle.
+            float a = 0.0, b2 = 0.0, c2 = 0.0, sheet = paint + is(0.05) + carbon;
+            if (far < 1.1) bump += drops(q, 260.0, dry, a) * 0.7 * hard;
+            else if (sheet > 0.5) {
+              // On paint and glass: a few fat beads, small ones between, and runs down the steep sides
+              float steep = 1.0 - smoothstep(0.35, 0.75, vObjN.y), near = 1.0 - smoothstep(2.2, 4.5, far);
+              bump += (drops(q, 62.0, 0.72, a) + drops(q + 3.7, 128.0, mix(0.62, 0.8, steep), b2) * (1.0 - smoothstep(1.6, 2.8, far))) * 0.55 * near;
+              vec2 run = vec2(q.x * 34.0, q.y * 2.6 + mHash(vec3(floor(q.x * 34.0), 3.0, 1.0)) * 9.0); float w = mHash(vec3(floor(run), 5.0)), x = fract(run.x) - 0.5 - (w - 0.5) * 0.5 + 0.08 * sin(q.y * 70.0 + w * 30.0);
+              c2 = steep * step(0.8, w) * smoothstep(0.13, 0.05, abs(x)) * smoothstep(0.0, 0.7, fract(run.y)) * near; bump += c2 * 0.0011;
+              a *= near; b2 *= near * (1.0 - smoothstep(1.6, 2.8, far));
+            } else { float near = 1.0 - smoothstep(1.8, 4.0, far); bump += (drops(q, 105.0, dry, a) + drops(q + 3.7, 170.0, dry, b2)) * 0.65 * hard * near; a *= near; b2 *= near; }
+            bead = max(max(a, b2), c2) * hard;
           }
           diffuseColor.rgb *= 1.0 - soak * rough * 0.38 * smoothstep(-0.2, 0.9, vObjN.y);
         }`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(vSurf.x + (stain - 0.5) * 0.16 + chip * 0.2 - soak * rough * 0.3 * smoothstep(-0.2, 0.9, vObjN.y), 0.04, 1.0);
-        roughnessFactor = mix(roughnessFactor, 0.05, bead);`)
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(vSurf.y, 0.75, chip);')
+        roughnessFactor = mix(mix(roughnessFactor, 0.24, bare), 0.05, bead); roughnessFactor -= flake * 0.1;
+        if (snowy > 0.5 && touch > 0.0) roughnessFactor -= 0.5 * step(0.93, mHash(floor(vObj * 420.0))) * touch;`)
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(vSurf.y, 0.75, max(chip, bare));')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
@@ -89,10 +143,34 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
           normal = normalize(abs(det) * normal - grad);
         }`)
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += ownLight;
+        // Pile of velvet and thin cloth: a pale edge where the fibres stand against the light
+        totalEmissiveRadiance += diffuseColor.rgb * (velvet * 0.10 + (rip + cloth) * 0.03) * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.0);
         totalEmissiveRadiance += uRim * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0) * (1.0 - vSurf.z) * (0.55 + 0.45 * vObjN.y) * min(1.0, vSurf.w);`)
+      // Flakes tilt the paint under the clear coat and leave the coat itself smooth.
+      .replace('#include <clearcoat_normal_fragment_maps>', `vec3 coatNormal = normal;
+        if (flake > 0.0) normal = normalize(normal + (vec3(mHash(floor(vObj * 1300.0) + 3.0), mHash(floor(vObj * 1300.0) + 5.0), mHash(floor(vObj * 1300.0) + 9.0)) - 0.5) * 0.5);`)
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\nradiance *= mix(vSurf.w, 2.4, bead);\n#endif')
       // A lamp mirrored in chrome or a raindrop may shine, but not burn out the picture.
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(2.2));');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(2.2));')
+      // Clear coat: a second, perfectly smooth layer over paint and carbon. Written here because three.js's own
+      // coat repeats all the lighting for every pixel of every model; this one is only paid for by paint.
+      .replace('#include <opaque_fragment>', `
+        float coat = clamp(paint + carbon + icy * 0.6, 0.0, 1.0) * min(1.0, vSurf.w);
+        if (coat > 0.01) {
+          vec3 eye = normalize(vViewPosition), shine = vec3(0.0); float f = 0.04 + 0.96 * pow(1.0 - clamp(dot(coatNormal, eye), 0.0, 1.0), 5.0);
+          #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
+          shine += getIBLRadiance(eye, coatNormal, 0.03) * 1.5;
+          #endif
+          vec3 lamps = vec3(0.0);
+          #if NUM_POINT_LIGHTS > 0
+          for (int i = 0; i < NUM_POINT_LIGHTS; i++) { vec3 to = pointLights[i].position + vViewPosition; float d = length(to), near = 1.0 - smoothstep(0.6, 1.0, d / max(pointLights[i].distance, 0.01)); lamps += pointLights[i].color * near / (1.0 + d * d) * pow(max(0.0, dot(coatNormal, normalize(to / d + eye))), 1400.0); }
+          #endif
+          #if NUM_SPOT_LIGHTS > 0
+          for (int i = 0; i < NUM_SPOT_LIGHTS; i++) { vec3 to = spotLights[i].position + vViewPosition; float d = length(to); lamps += spotLights[i].color / (1.0 + d * d) * pow(max(0.0, dot(coatNormal, normalize(to / d + eye))), 1400.0); }
+          #endif
+          outgoingLight = outgoingLight * (1.0 - f * coat) + (min(shine, vec3(12.0)) * f + min(lamps * 1.6, vec3(3.0))) * coat;
+        }
+        #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => 'model';
   return mat;

@@ -143,13 +143,43 @@ export class Sound {
     }
   }
 
-  /** The hot mark on a wall: a slap, then a short sizzle. */
+  /** A shot landing on something: what it is made of, then the short sizzle of the hot mark. */
   impact(kind: string, at: At) {
-    const o = this.out(at, 0.34);
-    if (kind === 'metal') this.zap(o, 1900 + Math.random() * 1300, 900, 0.15, 0.4, { ratio: 2.76, bend: 0.5 });
-    else this.hiss(o, 0.08, 0.7, 'bandpass', 1300, 400);
+    const o = this.out(at, 0.34), v = 0.88 + Math.random() * 0.24;
+    if (kind === 'metal') { this.zap(o, 2300 * v, 1100, 0.17, 0.34, { ratio: 2.76, bend: 0.5 }); this.tone(o, 'sine', 3150 * v, 3050 * v, 0.24, 0.09); this.hiss(o, 0.025, 0.5, 'highpass', 3400); }
+    else if (kind === 'paint') { this.tone(o, 'triangle', 330 * v, 170, 0.13, 0.6); this.zap(o, 1500 * v, 700, 0.11, 0.24, { ratio: 2.76, bend: 0.6 }); this.hiss(o, 0.04, 0.5, 'bandpass', 2400, 1200); }
+    else if (kind === 'wood') { this.tone(o, 'triangle', 440 * v, 150, 0.065, 0.85); this.hiss(o, 0.05, 0.7, 'bandpass', 1100, 600, 1.4); this.crackle(o, 3, 0.1, 0.42, 0.01); }
+    else if (kind === 'cloth') this.hiss(o, 0.1, 1, 'lowpass', 900 * v, 180);
+    else if (kind === 'rubber') { this.tone(o, 'sine', 170 * v, 70, 0.08, 0.8); this.hiss(o, 0.55, 0.26, 'bandpass', 3600 * v, 1700, 1.6, 0.02); }
+    else if (kind === 'plastic') { this.tone(o, 'square', 620 * v, 280, 0.035, 0.18); this.hiss(o, 0.06, 0.6, 'bandpass', 1900, 900, 1.2); }
+    else if (kind === 'snow') this.hiss(o, 0.16, 0.8, 'lowpass', 1700 * v, 380);
+    else if (kind === 'ice') { this.hiss(o, 0.05, 0.6, 'highpass', 4600); for (const f of [2650, 4180]) this.tone(o, 'sine', f * v, f * v * 0.97, 0.12, 0.13); this.tone(o, 'sine', 190, 80, 0.06, 0.6); }
+    else if (kind === 'wet') { this.hiss(o, 0.14, 0.75, 'bandpass', 1000 * v, 2700, 1.1); this.tone(o, 'sine', 270 * v, 90, 0.06, 0.6); }
+    else if (kind === 'field') { this.zap(o, 480 * v, 1500, 0.2, 0.26, { ratio: 1.02, bend: 0.8, cut: 5000 }); return; }
+    else { this.hiss(o, 0.08, 0.7, 'bandpass', 1300 * v, 400); this.tone(o, 'sine', 210 * v, 70, 0.05, 0.5); if (kind === 'stone') this.hiss(o, 0.22, 0.13, 'highpass', 2600, 4200, 0.7, 0.05); }
     this.hiss(o, 0.2, 0.09, 'highpass', 4200, 2600, 0.8, 0.02); this.crackle(o, 2, 0.14, 0.3, 0.03);
   }
+
+  /** Glass that is hit but holds: a dry tick, and the crack running on. */
+  crack(at: At) {
+    const o = this.out(at, 0.42), v = 0.9 + Math.random() * 0.2;
+    this.hiss(o, 0.045, 0.75, 'highpass', 4800 * v, 3600); for (const f of [2950, 4700]) this.tone(o, 'sine', f * v, f * v * 0.94, 0.07, 0.14); this.tone(o, 'triangle', 520 * v, 260, 0.04, 0.3); this.crackle(o, 3, 0.12, 0.5, 0.015);
+  }
+
+  /** A pane coming down: the burst, then splinters ringing, then all of it landing `drop` metres below. */
+  shatter(at: At, size: number, drop = 1) {
+    const o = this.out(at, 0.62 * size + 0.12), land = Math.min(1.6, Math.sqrt(Math.max(0, drop) / 4.9));
+    this.hiss(o, 0.16, 0.95, 'bandpass', 3600, 2300, 0.5); this.hiss(o, 0.5, 0.42, 'highpass', 5400, 4200, 0.7, 0.01); this.tone(o, 'sine', 230, 70, 0.09, 0.6);
+    const ring = (n: number, from: number, over: number, gain: number) => { for (let i = 0; i < n; i++) { const f = 2100 + Math.random() ** 1.5 * 5200; this.tone(o, 'sine', f, f * 0.985, 0.05 + Math.random() * 0.12, gain * (0.35 + Math.random() * 0.65), from + Math.random() ** 1.4 * over); } };
+    ring(Math.round(7 + 5 * size), 0.02, 0.35, 0.10); ring(Math.round(8 + 7 * size), land, 0.42, 0.12); this.hiss(o, 0.3, 0.34 * size, 'highpass', 4600, 6200, 0.7, land); this.crackle(o, 5, 0.4, 0.4, land);
+  }
+
+  /** A lamp dies: glass pops, the current buzzes and lets go. */
+  pop(at: At) { const o = this.out(at, 0.5), v = 0.9 + Math.random() * 0.2; this.hiss(o, 0.035, 0.9, 'highpass', 2600); this.tone(o, 'sine', 950 * v, 130, 0.07, 0.55); this.tone(o, 'sawtooth', 118, 56, 0.32, 0.11, 0.03); this.crackle(o, 5, 0.34, 0.5, 0.03); for (let i = 0; i < 4; i++) this.tone(o, 'sine', 3000 + Math.random() * 3000, 2900, 0.06, 0.07, 0.05 + Math.random() * 0.2); }
+  /** Drinks rolling out of a broken machine. */
+  cans(at: At) { const o = this.out(at, 0.5); for (let i = 0; i < 8; i++) { const d = 0.2 + Math.random() * 1.1, f = 700 + Math.random() * 700; this.tone(o, 'triangle', f, f * 0.8, 0.08, 0.26, d); this.hiss(o, 0.03, 0.3, 'bandpass', 2600, 1800, 2, d); } }
+  /** A car complains, once. */
+  chirp(at: At) { const o = this.out(at, 0.3); this.tone(o, 'square', 1750, 2150, 0.07, 0.13); }
 
   /** Your shot landing: a spark on armour. A head hit also rings, so you know without looking. */
   hit(head: boolean) {

@@ -31,6 +31,13 @@ export function noise(x: number, y: number) {
 }
 export const ridge = (x: number, y: number) => { let a = 0, k = 0.55, f = 1; for (let i = 0; i < 4; i++) { const n = 1 - Math.abs(noise(x * f, y * f) * 2 - 1); a += n * n * k; k *= 0.48; f *= 2.1; } return a; };
 
+/** Sharp ridges with gullies running down from them: each finer layer only bites where the one above it is high. */
+function peaks(x: number, y: number, fine = 4) {
+  const wx = noise(x * 1.7 + 5, y * 1.7) - 0.5, wy = noise(x * 1.7, y * 1.7 + 9) - 0.5; let a = 0, k = 0.56, f = 1, w = 1;
+  for (let i = 0; i < fine; i++) { let n = 1 - Math.abs(noise((x + wx * 0.5) * f + i * 7.3, (y + wy * 0.5) * f) * 2 - 1); n *= n; a += n * k * w; w = clamp(n * 1.5, 0.12, 1); k *= 0.4; f *= 2.13; }
+  return a;
+}
+
 /** Where the cliff on the valley side breaks off: close to the edge, so the valley can be seen over it. */
 const cliffAt = (z: number, west: number) => Math.min(west - 1.5 - Math.max(0, Math.sin(z * 0.11)) * 1.6, -20.8);
 /** Drifts too shallow to trip over, so the snow is never a sheet of paper. */
@@ -57,11 +64,12 @@ export const climb = (z: number) => smooth(-20, -250, z) * 80;
 
 /** Valley floor, the far range, and the shoulders of this mountain. Height before `climb`. */
 export function farHeight(x: number, z: number): number {
-  const n = ridge(x * 0.0052 + 4, z * 0.0052), small = noise(x * 0.03, z * 0.03) * 10;
+  const n = peaks(x * 0.0043 + 4, z * 0.0043), m = peaks(x * 0.0066 + 11, z * 0.0066, 3), small = noise(x * 0.03, z * 0.03) * 10;
   const near = Math.max(0, 1 - Math.hypot(Math.max(0, Math.abs(x - 5) - 62), Math.max(0, Math.abs(z + 128) - 150)) / 50);
-  const west = -78 + small + smooth(-340, -720, x) * (90 + n * 360) - 26 * Math.exp(-(((x + 270) / 80) ** 2));
-  const east = -40 + small + smooth(70, 420, x) * (90 + n * 330);
-  const south = smooth(120, 560, z) * n * 210, north = smooth(-420, -720, z) * (30 + n * 260);
+  // Across the valley: dark foothills first, then the high range behind them
+  const hills = smooth(-300, -430, x) * smooth(-620, -470, x) * (24 + m * 120), west = -78 + small + smooth(-430, -700, x) * (70 + n * 430) + hills - 26 * Math.exp(-(((x + 270) / 80) ** 2));
+  const east = -40 + small + smooth(70, 380, x) * (60 + n * 330 + m * 60);
+  const south = smooth(120, 520, z) * (n * 230 + m * 50), north = smooth(-400, -690, z) * (20 + n * 330) + smooth(-330, -470, z) * smooth(-640, -500, z) * m * 90;
   return lerp(lerp(west, east, smooth(-60, 90, x)) + south + north, -230, near);
 }
 

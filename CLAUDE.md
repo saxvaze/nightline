@@ -26,7 +26,7 @@ This uploads the folder as it is and builds it there. `.vercelignore` lists what
 5. **Comfort is a setting.** Any new camera motion must be scaled by `settings.shake`. At 0% the train and running must not move the camera at all; only a quarter of the walking bob is left.
 
 ## Art style
-- Stylised low-poly shapes with rich light. Not photorealistic, not cartoon.
+- Stylised but believable: true proportions, true materials, rich light. Not photorealistic, never toy-like. Nothing the player stands next to is a plain box in one colour.
 - **Everything is generated in code**: models, textures, signs, sounds, music. No downloaded assets. The only outside asset is the Chakra Petch font.
 - Always night. Light comes from things you can see: signs, screens, lamps, windows, muzzle flashes.
 
@@ -64,15 +64,22 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 ## Code map
 | Folder | Holds |
 |---|---|
-| `src/core` | `App` (menus and flow), `Game` (one mission being played), `Save`, `Input`, `Audio`, `View` (renderer and effects) |
+| `src/core` | `App` (menus and flow), `Game` (one mission being played), `Save`, `Input`, `Audio`, `View` (renderer and effects), `Occlusion` (dark corners), `Pace` (less sharp when frames come late) |
 | `src/world` | Reusable parts: collision, pathfinding, batching, textures, signs, screens, sculpting, building fronts (`buildings.ts`, `facadeMaterial.ts`), cars, air traffic (`flyers.ts`), cover (`props.ts`, `roofProps.ts`), falling (`falling.ts`), lights, wet ground, weather, things that stand in snow (`alpine.ts`) |
-| `src/maps` | `city.ts`, `train.ts` and what moves outside the train; `skyline.ts` (roofs, lift, barge, train), `stage.ts` (a place that slides as one), `highSky.ts`, `bargeRide.ts` (the flight as a table); `mountain.ts` (layout), `mountainScenery.ts` (sky, valley, ground, snow), `mountainShape.ts` (heights and edges), `storm.ts` (the gusts) |
+| `src/maps` | `city.ts`, `train.ts` and what moves outside the train; `skyline.ts` (roofs, lift, barge, train), `towerShape.ts` (its start, and what hides it from the guards), `stage.ts` (a place that slides as one), `highSky.ts`, `bargeRide.ts` (the flight as a table); `mountain.ts` (layout), `mountainScenery.ts` (sky, valley, ground, snow), `mountainShape.ts` (heights and edges), `storm.ts` (the gusts) |
 | `src/missions` | One file per mission, plus `MissionRunner` |
 | `src/entities` | Player, enemies, how people look (`figures.ts`), Paracetamol, the contact (`mako.ts`, gestures and lips in `acting.ts`), drones, weapons, effects, how a guard searches (`hunt.ts`), the gunship (`gunship.ts` flies and draws it, `gunshipMind.ts` decides) |
 | `src/ui` | HUD, menus, CSS |
 | `src/dev` | Test bot and still camera (`look`). Never imported in a production build |
 
 ### Rules that are easy to break
+- **Shadows are automatic.** `shadowed()` marks every opaque lit mesh. The best lamp near the player casts them (`LightPool`, one spot light that takes over most of that lamp's light), and so does the moon where a map calls `lights.castMoon(light, metres)`. Set `mesh.userData.noShadow = true` on small dressing, far scenery and anything moved in a vertex shader. Shadow maps are drawn once a frame by `View`, never by the puddle mirror.
+- **Corners are darkened on screen** (`src/core/Occlusion.ts`), so parts must really touch: a gap of a few millimetres shows.
+- **Never use `MeshPhysicalMaterial` clear coat.** It lights every pixel twice and doubled the frame time. Paint, carbon and ice get their coat inside `modelMaterial`.
+- **Each entry of `SURF` needs its own roughness**, at least 0.01 from the others: the shader recognises a surface by it.
+- **Edge wear on steel and armour comes from rounded edges** (`bevelBox`, `profile`, `tube`). A sharp edge gets none.
+- **Hits go through `damage.shot`** (`src/world/damage.ts`), and things that break are listed in `map.breakables`. A map that does not return the list has nothing that breaks. A pane needs its own box, separate from the wall.
+- **`probe` on a map** takes a picture of the finished place, once, for metal and glass to mirror.
 - **`leave()` must finish the world on its own** (doors open, barriers down). Continue calls it for every earlier objective without calling `enter()`.
 - **Build static shapes through `Batcher`**, using the shared `materials`. One mesh per object would mean thousands of draw calls.
 - **Detailed shapes go through `Sculpt`** (`src/world/sculpt.ts`) and the one material `mats.model`. Each part picks a surface from `SURF`, so a whole car or limb is one draw call. Do not add a material per surface.
@@ -88,7 +95,7 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 - **Hang screens and signs first.** They add themselves to `keep`, and `dressFront` then leaves room for them. Window frames and balconies go in the `small` batch, which puddles do not reflect and which is hidden beyond 75 m.
 - **`Batcher.build(metres)` cuts a map into blocks**, so what is behind the player is not drawn.
 - **Air lanes must keep clear of walls.** The paths in `flyers.ts` pass between or above the buildings in `city.ts`; the skyline leaves the lane over the highway open.
-- **The joints of a person are fixed:** torso, left thigh, right thigh, with the head and shins as last children. `Enemy.ts` moves them by position in that list. Hit boxes are there too, so keep the head between 1.5 and 1.84 m.
+- **An enemy is one skinned mesh on named bones** (`Body` in `src/entities/figures.ts`). `Body.pose` moves the bones by name. The hit boxes are in `Enemy.ts`, so keep the head between 1.5 and 1.84 m.
 - **Paracetamol (called `mako` in the code) acts from tables** in `src/entities/acting.ts`: hand positions, head and face by share of a gesture. Start and end at rest; `tests/acting.test.ts` checks this, the reach of the arms and the lips. Give a line its gesture with `act` in `g.say(...)`. Place them with `g.meet(x, z, yaw)`; `hide` and `rise` handle a fight.
 - **Faces and coats blend between shapes** (`blend` in `mako.ts`). A shape may move points but never add or remove any, whatever the expression.
 - **A lamp with `matters`** stays a real light from further away. Only for somebody the player must find: it takes the place of another lamp.

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Batcher } from '../world/Batcher';
-import { dressFront, dressRoof, type Face, type Keep } from '../world/buildings';
+import { crane, dressFront, dressRoof, farTower, type Face, type Keep, type Masts } from '../world/buildings';
+import { Breakables } from '../world/breakables';
 import { CAR_SIZE, addCar, carModel, motorbike, type CarKind, type CarOpts } from '../world/cars';
 import { CollisionWorld } from '../world/Collision';
 import { Flyers } from '../world/flyers';
@@ -12,10 +13,12 @@ import { binBag, crate as crateShape, emitter, planter, roadBarrier, shieldBarri
 import { pick, seeded } from '../world/random';
 import { Sculpt } from '../world/sculpt';
 import { ScreenWall, screenMaterial } from '../world/screens';
-import { SignAtlas } from '../world/signs';
-import { grit } from '../world/textures';
+import { PrintAtlas, SignAtlas } from '../world/signs';
+import { HAZE_FLOOR } from '../world/facadeMaterial';
+import { Beacons, Steam, alley, drain, lanternPaper, litter, manhole, noodleBar, prints, type Vent } from '../world/streetParts';
+import { brickwork, grit } from '../world/textures';
 import { Weather } from '../world/Weather';
-import { WetMirror } from '../world/WetGround';
+import { WetMirror, type GroundKind } from '../world/WetGround';
 import { Barrier, type GameMap } from './GameMap';
 
 const FRONT = 12.5;
@@ -32,20 +35,32 @@ export interface CityMap extends GameMap {
   setAlarm(on: boolean): void;
 }
 
+/** Clouds lit from the streets below, and behind the real towers three more rows of them, each paler than the one before. */
 function sky(): THREE.Mesh {
-  return new THREE.Mesh(new THREE.SphereGeometry(700, 24, 16), new THREE.ShaderMaterial({
+  return new THREE.Mesh(new THREE.SphereGeometry(700, 32, 20), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    vertexShader: 'varying vec3 vP; void main() { vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `
+    vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */`
       varying vec3 vP;
       float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
       float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      float fbm(vec2 p) { return n(p) * 0.5 + n(p * 2.1 + 3.0) * 0.27 + n(p * 4.3 + 7.0) * 0.14 + n(p * 9.1) * 0.09; }
       void main() {
-        float y = max(vP.y, 0.0); vec2 p = vP.xz / (y + 0.18) * 1.4;
-        float c = n(p) * 0.55 + n(p * 2.3) * 0.3 + n(p * 5.1) * 0.15;
-        vec3 low = mix(vec3(0.115, 0.045, 0.105), vec3(0.05, 0.075, 0.16), smoothstep(-0.6, 0.7, vP.x));
-        vec3 col = mix(low, vec3(0.010, 0.013, 0.030), smoothstep(0.0, 0.55, y));
-        col += low * smoothstep(0.42, 0.85, c) * 0.75 * smoothstep(0.02, 0.25, y);
+        vec3 d = normalize(vP); float y = max(d.y, 0.0); vec2 p = d.xz / (y + 0.16) * 1.3;
+        vec3 low = mix(vec3(0.120, 0.044, 0.098), vec3(0.042, 0.078, 0.150), smoothstep(-0.6, 0.7, d.x + 0.35 * sin(d.z * 3.0)));
+        vec3 col = mix(low * 1.15, vec3(0.009, 0.012, 0.028), smoothstep(0.0, 0.5, y));
+        // Undersides of clouds: thick parts catch the city, gaps stay black. A second look, one step along, gives them body
+        float c = fbm(p), c2 = fbm(p + normalize(d.xz) * -0.22), body = smoothstep(0.42, 0.72, c), lit = clamp(0.5 + (c - c2) * 3.2, 0.0, 1.0);
+        col += low * body * (0.35 + 1.0 * lit) * smoothstep(0.02, 0.22, y) * (1.0 - 0.6 * smoothstep(0.35, 0.9, y));
+        float a = atan(d.z, d.x); // Far towers
+        for (int i = 0; i < 3; i++) {
+          float k = float(i), cells = 150.0 - k * 34.0, u = a / 6.2832 * cells + k * 13.7, id = floor(u), f = fract(u), q = h(vec2(id, k)), tall = (0.075 + 0.055 * k) * (0.35 + 0.65 * q * q) * (0.6 + 0.8 * n(vec2(id * 0.13, k))), in2 = step(0.06 * h(vec2(id, 9.0)), f) * step(f, 1.0 - 0.1 * h(vec2(id, 5.0)));
+          tall += 0.012 * step(0.35, f) * step(f, 0.62) * step(0.5, h(vec2(id, 3.0))) + 0.03 * step(abs(f - 0.5), 0.025) * step(0.7, h(vec2(id, 4.0)));
+          if (y < tall * in2 + 0.004) {
+            vec3 wall = mix(low * 1.1, vec3(0.018, 0.022, 0.045), 0.30 + 0.28 * k) * (0.7 + 0.3 * q); vec2 w = vec2(f * (9.0 - k), y * 420.0 / (1.0 + k * 0.5)), g = fract(w); float on = step(0.80, h(floor(w) + id * 7.0)) * step(0.2, g.x) * step(g.x, 0.8) * step(0.25, g.y) * step(g.y, 0.8);
+            wall += mix(vec3(0.55, 0.36, 0.18), vec3(0.28, 0.42, 0.55), step(0.6, h(vec2(id, 6.0)))) * on * (0.14 + 0.12 * k); col = mix(wall, low * 1.5, 0.75 * exp(-y * (26.0 - 5.0 * k)));
+          }
+        }
         gl_FragColor = vec4(col, 1.0);
       }`,
   }));
@@ -112,6 +127,8 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   const lights = new LightPool(11);
   const mirror = new WetMirror(0);
   const b = new Batcher(), trim = new Batcher(), signs = new SignAtlas(), wall = new ScreenWall();
+  /** `props` casts shadows. `fine` is small dressing in its own batch: no shadows, not in the puddles, gone from far away. */
+  const props = new Sculpt(), fine = new Sculpt(), print = new PrintAtlas(), printed = prints(print), breakables = new Breakables(), vents: Vent[] = [];
   scene.add(sky(), lights.group, new THREE.HemisphereLight(0x4a62a0, 0x1a0f1c, 0.75));
   const moon = new THREE.DirectionalLight(0x8fa8e6, 0.35);
   moon.position.set(-30, 80, 20);
@@ -119,12 +136,12 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
 
   // ---- Ground -------------------------------------------------------------
   const roadTex = grit(9, 150, 95);
-  const wetPaint = (color: number, wet: number, rough = 0.85) => {
-    const m = mirror.patch(new THREE.MeshStandardMaterial({ map: roadTex, vertexColors: true, color, roughness: rough, metalness: 0 }), wet);
+  const wetPaint = (color: number, wet: number, rough = 0.85, kind: GroundKind = 'plain') => {
+    const m = mirror.patch(new THREE.MeshStandardMaterial({ map: roadTex, vertexColors: true, color, roughness: rough, metalness: 0 }), wet, kind);
     m.userData.tile = [6, 6];
     return m;
   };
-  const road = wetPaint(0x2b2e36, 1), pave = wetPaint(0x4d515c, 0.72), line = wetPaint(0xb9bcc4, 0.8);
+  const road = wetPaint(0x343740, 1, 0.8, 'street'), pave = wetPaint(0x5a5e68, 0.72, 0.85, 'pavement'), line = wetPaint(0xb9bcc4, 0.8);
   b.box(road, 0, -1, -35, 260, 1, 260);
   const slabBox = (x0: number, x1: number, z0: number, z1: number, h = 0.16) => {
     const w = x1 - x0, d = z1 - z0;
@@ -137,11 +154,14 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   for (let z = 56; z > -64; z -= 7) b.box(line, 0, 0, z, 0.16, 0.012, 3.4);
   for (const x of [-4, 4]) for (let z = 56; z > -64; z -= 5) b.box(line, x, 0, z, 0.1, 0.012, 1.8);
   for (const z of [3, -61]) for (let x = -7; x <= 7; x += 1.4) b.box(line, x, 0, z, 0.7, 0.012, 3.4);
-  for (let i = 0; i < 16; i++) b.cyl(mats.metal, -6 + r() * 12, 0, 50 - i * 7, 0.42, 0.014, { seg: 18, color: 0x3a3d45 });
+  for (let i = 0; i < 16; i++) { const x = -6 + r() * 12, z = 50 - i * 7; manhole(fine, x, z, i); if (i % 4 === 1) vents.push({ x, y: 0.03, z, wide: 1.0, tall: 3.0, color: ['#6a5a86', '#8a5a50', '#4f6a80'][i % 3], thick: 0.3, n: 9, speed: 0.12, lean: [0.9, 0.5] }); }
+  for (let z = 52; z > -64; z -= 11) for (const e of [-1, 1]) if (z > -28 || z < -45) { drain(fine, e * 7.7, z, 0.36, 0.7); litter(fine, trim, print, printed, e * 7.72, z - 3, e * 7.72, z + 3, 16, 0.3, 0, z * 3 + e); litter(fine, trim, print, printed, e * 12.1, z - 4, e * 12.1, z + 4, 10, 0.6, 0.16, z * 5 + e); }
+  litter(fine, trim, print, printed, -44, 38.5, -13, 38.5, 90, 4.2, 0, 7);
 
   // ---- Buildings ----------------------------------------------------------
   const tints = [0x8d94a8, 0x6d7488, 0xa39a96, 0x5d6274, 0x7f7a8c, 0x72808a];
-  const beacon = (x: number, y: number, z: number) => { b.cyl(mats.metal, x, y, z, 0.06, 6, { color: 0x30333c }); b.box(mats.glow, x, y + 6, z, 0.35, 0.35, 0.35, { color: hdr('#ff2222', 5) }); };
+  const beacon = (x: number, y: number, z: number) => { b.cyl(mats.metal, x, y, z, 0.06, 6, { color: 0x30333c }); masts.push([x, y + 6, z, 1]); };
+  const masts: Masts = [];
   /** Relief waits until screens and signs are hung, so nothing grows through them. */
   const keep: { screens: Keep[]; signs: Keep[] } = { screens: [], signs: [] }, later: (() => void)[] = [];
   const building = (x0: number, x1: number, z0: number, z1: number, h: number, style: number, faces: string, o: { shops?: boolean; solid?: boolean } = {}) => {
@@ -183,16 +203,16 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   // South end
   building(-14, 14, 66, 84, 60, 2, 'N');
 
-  // Skyline, never reachable
+  // Skyline, never reachable. Streets glow between the towers, so every row stands paler than the one in front of it.
+  HAZE_FLOOR.uHazeY.value = 2; HAZE_FLOOR.uHazeDepth.value = 34; HAZE_FLOOR.uHazeA.value.set('#5a2148'); HAZE_FLOOR.uHazeB.value.set('#17405f'); HAZE_FLOOR.uHazeFrom.value.set(70, 230);
+  const far = new Batcher();
   for (let i = 0; i < 120; i++) {
     const a = r() * Math.PI * 2, dist = 85 + r() * 210;
     const x = Math.cos(a) * dist, z = -35 + Math.sin(a) * dist * 1.15;
     if ((Math.abs(x) < 62 && z > -150 && z < 95) || Math.abs(z + 36) < 20) continue; // The last keeps a lane open for air traffic
-    const h = 45 + Math.pow(r(), 2) * 190, w = 14 + r() * 20, d = 14 + r() * 20;
-    b.box(mats.facades[Math.floor(r() * 4)], x, 0, z, w, h, d, { color: pick(r, tints), uvShift: [Math.floor(r() * 8) / 8, Math.floor(r() * 16) / 16] });
-    if (r() < 0.4) b.box(mats.glow, x, h, z, w * 1.02, 0.5, d * 1.02, { color: hdr(pick(r, ['#ff2f7d', '#22d3ff', '#ffb02e']), 1.6) });
-    if (h > 130) beacon(x, h, z);
+    farTower(far, mats, x, 0, z, 14 + r() * 20, 14 + r() * 20, 45 + Math.pow(r(), 2) * 190, i * 13 + 5, pick(r, tints), masts);
   }
+  crane(far, mats, -70, 0, -150, 84, 0.5, masts); crane(far, mats, 74, 0, 24, 92, 2.6, masts, 0x7a3a2a); crane(far, mats, -84, 0, 66, 86, -0.4, masts);
 
   // ---- Raised highway -----------------------------------------------------
   const HZ = -36, E0 = Math.PI / 2;
@@ -288,21 +308,15 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
 
   // ---- Noodle bar ---------------------------------------------------------
   const BZ = 20;
-  b.box(mats.matte, 11.35, 0.16, BZ, 2.2, 0.9, 8, { color: 0x5a2b1c }); b.box(mats.metal, 11.0, 1.06, BZ, 3, 0.07, 8.3, { color: 0xb98955 });
   world.add(11.15, 0, BZ, 2.7, 1.15, 8.2);
-  b.box(mats.matte, 10.6, 3.05, BZ, 4.2, 0.14, 9, { rz: -0.08, color: 0x8c1f22 });
-  for (let z = -3.9; z <= 3.9; z += 0.87) b.box(mats.matte, 8.75, 2.45, BZ + z, 0.03, 0.7, 0.78, { color: Math.round(z / 0.87) % 2 ? 0xb82a2c : 0xe9dcc4 });
-  for (const z of [-4.2, 4.2]) b.box(mats.metal, 9.0, 0.16, BZ + z, 0.1, 3, 0.1, { color: 0x3a2a20 });
-  b.box(mats.glow, 12.3, 1.5, BZ, 0.05, 1.2, 7.4, { color: hdr('#ffb25a', 1.3) });
-  for (let i = 0; i < 26; i++) b.cyl(mats.darkGlass, 12.15, 1.45 + (i % 2) * 0.55, BZ - 3.5 + i * 0.27, 0.06, 0.32, { seg: 8 });
-  for (let i = 0; i < 5; i++) { const z = BZ - 3.2 + i * 1.6; b.cyl(mats.metal, 9.0, 0.16, z, 0.05, 0.6, { color: 0x8a8f99 }); b.cyl(mats.matte, 9.0, 0.76, z, 0.21, 0.08, { seg: 14, color: 0xa3242a }); if (i % 2) { b.cyl(mats.matte, 10.1, 1.13, z, 0.1, 0.09, { top: 0.16, seg: 14, color: 0xe6e0d2 }); } }
-  for (const z of [-3, 0, 3]) { b.cyl(mats.glow, 8.9, 2.0, BZ + z, 0.2, 0.46, { seg: 12, color: hdr('#ff5a2a', 2.6) }); lights.add({ x: 8.6, y: 2.1, z: BZ + z, color: '#ff8a48', power: 13, range: 9 }); }
-  lights.add({ x: 11.2, y: 2.7, z: BZ, color: '#ffc27a', power: 26, range: 11 });
+  noodleBar({ b, s: props, fine, mats, lights, brk: breakables, scene, print, p: printed, signs, vents, z: BZ });
   // A work lamp on an arm from the end post: Mako waits under it, so the contact can be found from across the street
   b.box(mats.metal, 8.6, 3.02, BZ - 4.55, 0.05, 0.05, 0.8, { color: 0x3a3e49 }); b.box(mats.metal, 8.8, 3.02, BZ - 4.2, 0.45, 0.05, 0.05, { color: 0x3a3e49 }); b.cyl(mats.metal, 8.6, 2.8, BZ - 4.9, 0.19, 0.2, { top: 0.05, seg: 18, color: 0xb0481c }); b.cyl(mats.glow, 8.6, 2.78, BZ - 4.9, 0.12, 0.05, { seg: 14, color: hdr('#ffd9a0', 4) });
   lights.add({ x: 7.75, y: 2.75, z: BZ - 4.5, color: '#ffd2a0', power: 6.5, range: 8, matters: 24 });
-  const barSign = signs.add('麺 KITSUNE', '#ffb52e', { size: 100 });
-  signs.place(b, mats.metal, barSign, 9.6, 4.1, BZ, 1.35, E, 0.24);
+
+  // ---- The alley where every new player starts --------------------------------
+  const bricks = brickwork(31), brick = new THREE.MeshStandardMaterial({ map: bricks.map, bumpMap: bricks.bump, bumpScale: 2.6, vertexColors: true, roughness: 0.62, metalness: 0 }); brick.userData.tile = [3, 3];
+  alley({ b, trim, s: props, fine, mats, brick, lights, brk: breakables, scene, print, p: printed, signs, vents, solid: (x, y, z, w, h, d, kind) => { world.add(x, y, z, w, h, d, kind ? { kind } : undefined); } });
 
   // ---- Parked cars --------------------------------------------------------
   const park = (kind: CarKind, x: number, z: number, ry: number, o: CarOpts) => {
@@ -343,7 +357,6 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
     world.add(x, 0, z, 0.22, 6, 0.22, { kind: 'metal' });
   };
   for (let i = 0; i < 8; i++) { const z = 50 - i * 15; if (z > -28 || z < -45) { lamp(-8.6, z, -1, i % 3 === 1 ? '#bcd4ff' : '#ffb46a', i === 4 ? 0.8 : 0); lamp(8.6, z - 7, 1, i % 3 === 0 ? '#bcd4ff' : '#ffb46a'); } }
-  const props = new Sculpt();
   const vending = (x: number, z: number, ry: number, c: string) => {
     const nx = Math.sin(ry), nz = Math.cos(ry), turned = Math.abs(nx) > 0.7;
     vendingMachine(props, x, z, ry, c, Math.round(x * 7 + z * 31));
@@ -355,7 +368,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   for (const [x, z, ry, c, g] of [[-11.75, 27.4, 0, 0x8f1420, '#ff4a2a'], [-11.75, 24.9, 0, 0x14161c, '#35e0ff'], [11.75, -3.4, Math.PI, 0xd8dbe2, '#7a4dff'], [-11.75, -50, 0, 0x1a2a4a, '#35e0ff'], [11.75, -57, Math.PI, 0xe0a512, '#ff8a2a']] as const) { motorbike(props, x, 0.16, z, ry, c, g); world.add(x, 0.16, z, 0.6, 1.0, 2.1, { kind: 'metal' }); }
   const crate = (x: number, z: number, w: number, h: number, d: number, c = 0x565c68) => { crateShape(props, c === 0x7a5230 ? 'wood' : 'case', x, 0, z, w, h, d, c); world.add(x, 0, z, w, h, d, { kind: 'metal' }); };
   crate(-30, 40.1, 1.6, 1.1, 1.2, 0x2f5a4c); crate(-27.6, 37, 2.2, 1.25, 1.4, 0x2f5a4c); crate(-19, 40.2, 1, 0.9, 1, 0x7a5230); crate(24.2, -22, 1.4, 1.3, 1.4, 0x7a5230); crate(26.4, -50, 1.5, 1.2, 1.6, 0x2f5a4c); crate(24.2, -60, 1.6, 1.3, 1.2);
-  for (let i = 0; i < 22; i++) { const z = 41 - 4.6 * (i % 2), x = -44 + i * 1.4; const s = 0.26 + r() * 0.2; if (x < -39) continue; binBag(props, x, z + (i % 2 ? 0.35 : -0.35), s, pick(r, [0x1a1c22, 0x22303a, 0x2a2430]), i); }
+  for (let i = 0; i < 22; i++) { const z = 41 - 4.6 * (i % 2), x = -44 + i * 1.4; const s = 0.26 + r() * 0.2; if (x < -33) continue; binBag(props, x, z + (i % 2 ? 0.35 : -0.35), s, pick(r, [0x1a1c22, 0x22303a, 0x2a2430]), i); }
   // Cover for the fights: road barriers on the avenue, Orison's own shields around the plaza
   const block = (x: number, z: number, turned = false) => {
     const box = (h: number, d: number) => world.add(x, 0, z, turned ? d : 2.6, h, turned ? 2.6 : d);
@@ -371,10 +384,11 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
     lights.add({ x, y: 2.2, z, color: '#ff5c9f', power: 22, range: 11 });
   }
   // Overhead cables and lanterns
+  const paper = lanternPaper();
   for (let z = 52; z > -28; z -= 9) {
     const c = new THREE.CatmullRomCurve3([new THREE.Vector3(-FRONT, 9 + r() * 3, z), new THREE.Vector3(0, 7.5 + r(), z + r() * 3), new THREE.Vector3(FRONT, 9 + r() * 3, z + r() * 6)]);
     b.add(mats.rubber, new THREE.TubeGeometry(c, 14, 0.025, 4), undefined, 0x08090c);
-    if (z < 40 && z > -8) for (let i = 1; i < 9; i++) { const p = c.getPoint(i / 9); b.cyl(mats.glow, p.x, p.y - 0.55, p.z, 0.17, 0.42, { seg: 10, color: hdr(i % 2 ? '#ff5a3a' : '#ffc27a', 1.7) }); }
+    if (z < 40 && z > -8) for (let i = 1; i < 9; i++) { const p = c.getPoint(i / 9); b.geo(paper.mat, paper.long, p.x, p.y - 0.4, p.z, { ry: i * 1.7, color: i % 2 ? 0xffffff : 0xffd9a0 }); b.cyl(mats.matte, p.x, p.y - 0.18, p.z, 0.07, 0.03, { seg: 8, color: 0x0d0b0b }); b.cyl(mats.matte, p.x, p.y - 0.64, p.z, 0.07, 0.03, { seg: 8, color: 0x0d0b0b }); }
   }
   // Billboards at the south end, so turning round is not a dead end
   b.box(mats.metal, 0, 0, 58.6, 26, 1.1, 0.5, { color: 0x8a8d96 }); world.add(0, 0, 58.6, 26, 1.1, 0.5); world.add(0, 1.1, 58.6, 26, 7, 0.5, { bulletproof: false });
@@ -406,8 +420,12 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   scene.add(pads.build());
 
   // ---- Assemble -----------------------------------------------------------
-  const small = trim.build(34); // Too small to be missed in a puddle
-  scene.add(b.build(34), small, wall.build());
+  fine.into(trim, mats.model);
+  const small = trim.build(34), steam = new Steam(vents); // Too small to be missed in a puddle
+  small.traverse((o) => { o.userData.noShadow = true; }); scene.add(steam.mesh);
+  const beacons = new Beacons(masts); scene.add(beacons.object);
+  const skyline = far.build(); skyline.traverse((o) => { o.userData.noShadow = true; }); // Too far off for shadows, and one draw call per surface
+  scene.add(b.build(34), skyline, small, wall.build());
   const rain = new Weather({ count: 5200, box: [44, 26, 44], velocity: [2.4, -21, 1.2], width: 0.0065, length: 0.75, color: '#a9c4ff', alpha: 0.34, soft: 0 });
   scene.add(rain.mesh);
 
@@ -436,7 +454,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   let alarm = false;
 
   return {
-    scene, collision: world, nav, lights, mats, pads, mirror, unmirrored: [rain.mesh, small, ...flyers.beams], tint: [0.94, 0.98, 1.1], footstep: 'wet',
+    scene, collision: world, nav, lights, mats, pads, mirror, probe: { at: new THREE.Vector3(0, 1.5, 14), power: 1 }, breakables, unmirrored: [rain.mesh, small, steam.mesh, ...flyers.beams], tint: [0.94, 0.98, 1.1], footstep: 'wet',
     roadblock, gate, kiosk, bar: new THREE.Vector3(9.4, 0.16, BZ - 1.6),
     setDownload(v) { ringMat.uniforms.uV.value = v; },
     setAlarm(on) { alarm = on; },
@@ -444,7 +462,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
       screens.uniforms.uTime.value = time;
       ringMat.uniforms.uTime.value = time;
       beaconLamp.color = alarm && Math.sin(time * 7) > 0 ? '#ff2a3a' : '#57d9ff';
-      rain.update(dt, eye); pads.update(dt, time);
+      rain.update(dt, eye); steam.update(time); beacons.update(time); pads.update(dt, time);
       fish.update(time);
       roadblock.update(dt, time); gate.update(dt, time);
       for (const { o: { position: p }, speed, range } of movers) { p.x += speed * dt; if (p.x > range) p.x -= range * 2; if (p.x < -range) p.x += range * 2; }

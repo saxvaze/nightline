@@ -48,7 +48,7 @@ function face(s: Sculpt, e: Face) {
 
   // Mouth: a dark opening with teeth in it, and two lips that follow its edge
   const open = 0.0011 + e.jaw * 0.0125 + e.round * 0.0025, w = 0.0225 * (1 + 0.2 * e.wide + 0.28 * e.smile - 0.4 * e.round), y0 = 0.0855 - e.jaw * 0.0065, corner = e.smile * 0.008 - e.frown * 0.004, out = e.round * 0.004;
-  s.ball(SURF.satin, 0x1a0707, 0, y0, -0.0862, w * 0.93, open, 0.0066, 14);
+  s.ball(SURF.polymer, 0x1a0707, 0, y0, -0.0862, w * 0.93, open, 0.0066, 14);
   s.add(bevelBox(w * 1.25, 0.0004 + open * 0.36, 0.003, 0.0002), SURF.skin, 0xd9d2c4, { y: y0 + open * 0.6, z: -0.0914 });
   for (const lip of [1, -1]) {
     const us = [-1, -0.75, -0.45, -0.15, 0.15, 0.45, 0.75, 1];
@@ -85,10 +85,10 @@ function hair(s: Sculpt) {
   // Wet locks from the crown forward, over the edge of the cap
   for (let i = -3; i <= 3; i++) s.limb(SURF.leather, HAIR, [i * 0.013, 0.31 - Math.abs(i) * 0.005, 0.045], [i * 0.025 + 0.006, 0.243 - Math.abs(i) * 0.012 + (i & 1) * 0.008, -0.103 + Math.abs(i) * 0.0085], [[-0.1, 0.006, 0.006], [0.25, 0.013, 0.014, 0, 0], [0.62, 0.0135, 0.015, i * 0.002, -0.034], [1, 0.004, 0.005]], { seg: 9, seed: i });
   for (const e of [-1, 1]) {
-    s.add(new THREE.TorusGeometry(0.0245, 0.0019, 6, 26), SURF.glow, hdr('#ffbf45', 1.25), { x: e * 0.0315, y: 0.169, z: -0.1045, ry: e * -0.12 }); s.add(new THREE.TorusGeometry(0.0262, 0.0016, 6, 26), SURF.metal, gold, { x: e * 0.0315, y: 0.169, z: -0.1035, ry: e * -0.12 });
-    s.box(SURF.metal, gold, e * 0.07, 0.172, -0.05, 0.002, 0.003, 0.1, { ry: e * 0.22, r: 0.0008 });
+    s.add(new THREE.TorusGeometry(0.0245, 0.0019, 6, 26), SURF.glow, hdr('#ffbf45', 1.25), { x: e * 0.0315, y: 0.169, z: -0.1045, ry: e * -0.12 }); s.add(new THREE.TorusGeometry(0.0262, 0.0016, 6, 26), SURF.alu, gold, { x: e * 0.0315, y: 0.169, z: -0.1035, ry: e * -0.12 });
+    s.box(SURF.alu, gold, e * 0.07, 0.172, -0.05, 0.002, 0.003, 0.1, { ry: e * 0.22, r: 0.0008 });
   }
-  s.box(SURF.metal, gold, 0, 0.174, -0.1065, 0.014, 0.003, 0.003, { r: 0.001 }); s.ball(SURF.chrome, 0xd8b45a, 0.082, 0.132, 0.004, 0.006, 0.006, 0.006, 8);
+  s.box(SURF.alu, gold, 0, 0.174, -0.1065, 0.014, 0.003, 0.003, { r: 0.001 }); s.ball(SURF.chrome, 0xd8b45a, 0.082, 0.132, 0.004, 0.006, 0.006, 0.006, 8);
 }
 
 const CHEST: Ring[] = [[0.94, 0.17, 0.13], [1.0, 0.178, 0.138], [1.08, 0.172, 0.128], [1.2, 0.185, 0.132], [1.33, 0.205, 0.138], [1.4, 0.196, 0.124], [1.45, 0.14, 0.1], [1.48, 0.09, 0.085, 0, 0.01]];
@@ -104,9 +104,9 @@ function torso(s: Sculpt) {
     const flap = (pts: [number, number][], out: number) => { const g = profile(pts.map(([x, y]) => [e * x, y]), 0.01, { front: true, bevel: 0.003 }), p = g.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + front(p.getX(i), p.getY(i)) - out); return g; };
     s.add(flap([[0.014, 1.12], [0.05, 1.22], [0.05, 1.32], [0.112, 1.31], [0.102, 1.27], [0.07, 1.19]], 0.006), SURF.cloth, light); s.add(flap([[0.05, 1.325], [0.05, 1.41], [0.105, 1.4], [0.125, 1.33]], 0.007), SURF.cloth, light);
     const edge = ([[0.019, 1.12], [0.075, 1.19], [0.107, 1.27], [0.117, 1.31]] as const).map(([x, y]) => [e * x, y, front(x, y) - 0.009] as V3); s.add(cord(edge, edge.map(() => 0.0026), [0, 0, 1], 6), SURF.glow, TRIM);
-    s.rod(SURF.metal, 0x8d7444, e * 0.05 + 0.02, 1.1, -0.135, 0.011, 0.012, { axis: 'z', seg: 10 }); s.box(SURF.cloth, light, e * 0.182, 1.415, 0, 0.05, 0.012, 0.075, { rz: e * -0.45, r: 0.005 });
+    s.rod(SURF.alu, 0x8d7444, e * 0.05 + 0.02, 1.1, -0.135, 0.011, 0.012, { axis: 'z', seg: 10 }); s.box(SURF.cloth, light, e * 0.182, 1.415, 0, 0.05, 0.012, 0.075, { rz: e * -0.45, r: 0.005 });
   }
-  s.add(tube([[1.01, 0.189, 0.149], [1.03, 0.193, 0.152], [1.06, 0.188, 0.146]], { seg: 24, square: 2.2, smooth: 1 }), SURF.leather, 0x1a1411, {}, 50); s.box(SURF.metal, 0xa58a52, 0.02, 1.035, -0.152, 0.055, 0.045, 0.014, { r: 0.005 });
+  s.add(tube([[1.01, 0.189, 0.149], [1.03, 0.193, 0.152], [1.06, 0.188, 0.146]], { seg: 24, square: 2.2, smooth: 1 }), SURF.leather, 0x1a1411, {}, 50); s.box(SURF.alu, 0xa58a52, 0.02, 1.035, -0.152, 0.055, 0.045, 0.014, { r: 0.005 });
   for (const [y, k, lean] of [[1.462, 1.12, 0.1], [1.502, 1, -0.12]]) { const t = new THREE.TorusGeometry(0.086 * k, 0.034, 9, 26), q = t.attributes.position as THREE.BufferAttribute; for (let i = 0; i < q.count; i++) { const a = Math.atan2(q.getY(i), q.getX(i)); q.setZ(i, q.getZ(i) * (1 + 0.16 * Math.sin(a * 11))); } t.rotateX(Math.PI / 2 + lean); t.deleteAttribute('normal'); s.add(t, SURF.cloth, SCARF, { y, z: 0.004 }, 60); }
 }
 
@@ -130,7 +130,7 @@ function skirt(s: Sculpt, e: Coat) {
   s.add(strip(0.02, 0.014, 0.03, 0), SURF.cloth, 0x141b26); s.add(strip(0.031, 0.0045, 0.008, -0.013), SURF.glow, TRIM);
   for (const x of [-1, 1]) {
     s.add(warp(new THREE.BoxGeometry(0.12, 0.05, 0.025).rotateX(0.12).rotateY(x * -0.45).translate(x * 0.125, 0.86, -0.147), false), SURF.cloth, new THREE.Color(COAT).multiplyScalar(0.8));
-    for (let i = 0; i < 2; i++) s.add(warp(new THREE.CylinderGeometry(0.011, 0.011, 0.012, 10).rotateX(Math.PI / 2).translate(x * 0.05 + 0.02, 0.95 - i * 0.12, -0.158 - i * 0.014), false), SURF.metal, 0x8d7444);
+    for (let i = 0; i < 2; i++) s.add(warp(new THREE.CylinderGeometry(0.011, 0.011, 0.012, 10).rotateX(Math.PI / 2).translate(x * 0.05 + 0.02, 0.95 - i * 0.12, -0.158 - i * 0.014), false), SURF.alu, 0x8d7444);
   }
 }
 
@@ -228,7 +228,7 @@ export class Mako {
     this.arms = [...l, ...r].map((s) => s.build(mats.model));
     this.shins = [-1, 1].map((e) => made((s) => shin(s, e)));
     this.grip.add(made((s) => {
-      fist(s, [0, 0, 0], 1, SKIN, null); s.rod(SURF.satin, 0xf2ecdd, -0.015, 0, -0.005, 0.028, 0.095, { top: 0.034, seg: 18 }); s.rod(SURF.satin, 0x2c1a10, -0.015, 0.0478, -0.005, 0.03, 0.002, { seg: 18 }); s.rod(SURF.satin, 0xd23a2c, -0.015, -0.005, -0.005, 0.0325, 0.03, { seg: 18 });
+      fist(s, [0, 0, 0], 1, SKIN, null); s.rod(SURF.polymer, 0xf2ecdd, -0.015, 0, -0.005, 0.028, 0.095, { top: 0.034, seg: 18 }); s.rod(SURF.polymer, 0x2c1a10, -0.015, 0.0478, -0.005, 0.03, 0.002, { seg: 18 }); s.rod(SURF.polymer, 0xd23a2c, -0.015, -0.005, -0.005, 0.0325, 0.03, { seg: 18 });
     }));
     this.tail.position.set(0.055, 1.46 - WAIST, -0.118);
     this.tail.add(made((s) => { s.limb(SURF.cloth, SCARF, [0, 0, 0], [0.04, -0.44, -0.068], [[0, 0.042, 0.02], [0.3, 0.05, 0.016], [0.7, 0.054, 0.013], [1, 0.058, 0.012]], { seg: 12, square: 3, folds: 0.08 }); for (let i = 0; i < 6; i++) s.box(SURF.cloth, SCARF, -0.005 + i * 0.018, -0.465, -0.07, 0.007, 0.055, 0.007, { r: 0.002 }); }));

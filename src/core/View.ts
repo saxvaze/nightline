@@ -4,13 +4,20 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { SHADOWS, shadowed } from '../world/LightPool';
 import type { WetMirror } from '../world/WetGround';
+import { OcclusionPass } from './Occlusion';
+import { Pace } from './Pace';
 import type { Quality } from './Save';
 
-const QUALITY: Record<Quality, { ratio: number; mirror: number; samples: number }> = {
-  low: { ratio: 1, mirror: 0.25, samples: 0 },
-  medium: { ratio: 1.25, mirror: 0.4, samples: 2 },
-  high: { ratio: 1.75, mirror: 0.5, samples: 4 },
+/** Sharpness at each level of `Pace`, as a share of what the picture quality asks for. */
+const SHARP = [1, 0.86, 0.74, 0.62];
+
+/** `shade` is the darkening of corners, `every` how many frames a shadow is kept. */
+const QUALITY: Record<Quality, { ratio: number; mirror: number; samples: number; shadows: boolean; shade: number; every: number }> = {
+  low: { ratio: 1, mirror: 0.25, samples: 0, shadows: false, shade: 0, every: 1 },
+  medium: { ratio: 1.25, mirror: 0.4, samples: 2, shadows: true, shade: 0.9, every: 2 },
+  high: { ratio: 1.75, mirror: 0.5, samples: 4, shadows: true, shade: 1, every: 1 },
 };
 
 const GRADE = {
@@ -47,6 +54,9 @@ export class View {
   private composer!: EffectComposer;
   private bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.34, 0.6, 1.0);
   private renderPass = new RenderPass(this.scene, this.camera);
+  private occlusion = new OcclusionPass(this.camera);
+  private frame = 0;
+  private pace = new Pace(SHARP.length);
   private quality: Quality = 'high';
   private time = 0;
 
@@ -55,6 +65,8 @@ export class View {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
     this.renderer.info.autoReset = false;
+    // Drawn once a frame by hand, or the picture in the puddles would draw them all again
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.autoUpdate = false;
     host.append(this.renderer.domElement);
     this.grade = new ShaderPass(GRADE);
     this.camera.rotation.order = 'YXZ';
@@ -63,11 +75,15 @@ export class View {
   }
 
   setQuality(q: Quality) {
-    this.quality = q;
+    this.quality = q; this.pace.reset();
     this.composer?.dispose();
-    const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: QUALITY[q].samples });
+    const { samples, shadows, shade } = QUALITY[q];
+    SHADOWS.on = shadows; this.renderer.shadowMap.needsUpdate = true;
+    const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples });
+    if (shade) target.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
     this.composer = new EffectComposer(this.renderer, target);
-    for (const p of [this.renderPass, this.bloom, new OutputPass(), this.grade]) this.composer.addPass(p);
+    this.occlusion.strength = shade;
+    for (const p of [this.renderPass, ...(shade ? [this.occlusion] : []), this.bloom, new OutputPass(), this.grade]) this.composer.addPass(p);
     this.resize();
   }
 
@@ -76,12 +92,13 @@ export class View {
     this.renderPass.scene = scene;
     this.mirror = mirror;
     this.unmirrored = unmirrored;
+    shadowed(scene);
     this.resize();
   }
 
   resize() {
     const w = Math.max(2, innerWidth), h = Math.max(2, innerHeight), q = QUALITY[this.quality];
-    const ratio = Math.min(devicePixelRatio, q.ratio);
+    const ratio = Math.min(devicePixelRatio, q.ratio) * SHARP[this.pace.level];
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
     this.composer.setPixelRatio(ratio);
@@ -91,10 +108,14 @@ export class View {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Told how long the last frame took while somebody is playing. Lowers the resolution when the computer cannot keep up. */
+  keepPace(ms: number) { if (this.pace.note(ms)) this.resize(); }
+
   render(dt: number) {
     this.time += dt;
     this.grade.uniforms.uTime.value = this.time % 100;
     this.renderer.info.reset();
+    if (SHADOWS.on && this.frame++ % QUALITY[this.quality].every === 0) this.renderer.shadowMap.needsUpdate = true;
     this.mirror?.render(this.renderer, this.scene, this.camera, this.time, this.unmirrored);
     this.composer.render(dt);
   }

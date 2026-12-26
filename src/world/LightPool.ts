@@ -14,6 +14,14 @@ export interface Lamp {
 }
 
 interface Slot { light: THREE.PointLight; lamp: Lamp | null; level: number }
+/** The lamp whose light casts shadows. `level` is how far it has taken over from the shadowless light in the same place. */
+interface Key { light: THREE.SpotLight; lamp: Lamp | null; level: number; dir: THREE.Vector3 }
+
+/** Set by the picture quality. Without shadows every lamp shines evenly in all directions. */
+export const SHADOWS = { on: true, size: 1024 };
+/** How much of a lamp's light comes from the part that casts shadows. */
+const KEY_SHARE = 0.8;
+const DOWN = new THREE.Vector3(0, -1, 0), T = new THREE.Vector3();
 
 /**
  * A map may hold a hundred lamps, but only the few nearest the player are real lights.
@@ -28,6 +36,10 @@ export class LightPool {
   private wanted = new Set<Lamp>();
   private timer = 0;
   private t = 0;
+  /** One is enough: it fades out at the old lamp and in at the new one, and the ordinary light of each lamp fills the difference. */
+  private key: Key;
+  private lead: Lamp | null = null;
+  private moon: { light: THREE.DirectionalLight; from: THREE.Vector3; reach: number } | null = null;
 
   constructor(count = 10) {
     for (let i = 0; i < count; i++) {
@@ -35,6 +47,20 @@ export class LightPool {
       this.group.add(light);
       this.slots.push({ light, lamp: null, level: 0 });
     }
+    const light = new THREE.SpotLight(0xffffff, 0, 10, 1.22, 0.55, 1.8), s = light.shadow;
+    s.mapSize.set(1024, 1024); s.camera.near = 0.12; s.bias = -0.0006; s.normalBias = 0.022; s.radius = 2.2;
+    this.group.add(light, light.target); this.key = { light, lamp: null, level: 0, dir: new THREE.Vector3(0, -1, 0) };
+  }
+
+  /**
+   * Lets the moon cast shadows within `reach` metres of the player. Its position is taken as a direction.
+   * Call once, when the map is built.
+   */
+  castMoon(light: THREE.DirectionalLight, reach = 32) {
+    const s = light.shadow, c = s.camera;
+    s.mapSize.set(2048, 2048); s.bias = -0.0004; s.normalBias = 0.05; s.radius = 1.6;
+    c.left = c.bottom = -reach; c.right = c.top = reach; c.near = 1; c.far = 190; c.updateProjectionMatrix();
+    this.moon = { light, from: light.position.clone().normalize(), reach }; this.group.add(light.target);
   }
 
   add(lamp: Lamp): Lamp { this.lamps.push(lamp); return lamp; }
@@ -51,6 +77,7 @@ export class LightPool {
       this.wanted = new Set(this.lamps.map((l) => [score(l), l] as const).filter(([s]) => s > 0)
         .sort((a, b) => b[0] - a[0]).slice(0, this.slots.length).map(([, l]) => l));
     }
+    this.shade(dt, eye);
     const held = new Set(this.slots.map((s) => s.lamp));
     const waiting = [...this.wanted].filter((l) => !held.has(l));
     for (const s of this.slots) {
@@ -58,11 +85,46 @@ export class LightPool {
       const l = s.lamp;
       if (!l) { s.light.intensity = 0; continue; }
       s.level = damp(s.level, this.wanted.has(l) && l.on !== false ? 1 : 0, 9, dt);
-      const f = l.flicker ? 1 - l.flicker * (Math.sin(this.t * 37 + l.x) * Math.sin(this.t * 13.3 + l.z) > 0.25 ? 0.85 : 0) : 1;
       s.light.position.set(l.x, l.y, l.z);
       s.light.color.set(l.color);
       s.light.distance = l.range;
-      s.light.intensity = l.power * s.level * f * this.master;
+      s.light.intensity = l.power * s.level * this.waver(l) * this.master * (this.key.lamp === l ? 1 - KEY_SHARE * this.key.level : 1);
     }
   }
+
+  private waver(l: Lamp) { return l.flicker ? 1 - l.flicker * (Math.sin(this.t * 37 + l.x) * Math.sin(this.t * 13.3 + l.z) > 0.25 ? 0.85 : 0) : 1; }
+
+  private shade(dt: number, eye: THREE.Vector3) {
+    const on = SHADOWS.on;
+    if (this.moon) {
+      // Moves in whole texels, so edges do not crawl while walking
+      const { light, from, reach } = this.moon, step = (reach * 2) / light.shadow.mapSize.x * 8, snap = (v: number) => Math.round(v / step) * step;
+      light.castShadow = on; light.target.position.set(snap(eye.x), snap(eye.y), snap(eye.z)); light.position.copy(from).multiplyScalar(90).add(light.target.position);
+    }
+    if (on && this.timer === 0.15) { // Chosen together with the lamps, and only changed for one that is clearly better
+      const worth = (l: Lamp | null) => { if (!l || l.on === false || l.y < 1.9) return 0; const d2 = (l.x - eye.x) ** 2 + (l.z - eye.z) ** 2 + (l.y - eye.y + 1.4) ** 2; return d2 > l.range * l.range * 1.7 ? 0 : (l.power * (l.matters ? 2 : 1)) / (3 + d2); };
+      let best: Lamp | null = null; for (const l of this.wanted) if (worth(l) > worth(best)) best = l;
+      if (worth(best) > worth(this.lead) * 1.35) this.lead = best;
+      if (!worth(this.lead)) this.lead = null;
+    }
+    const k = this.key; k.light.visible = on; k.light.castShadow = on;
+    if (k.level < 0.05 && k.lamp !== this.lead) { k.lamp = this.lead; k.level = 0; k.dir.copy(DOWN); }
+    if (!k.lamp || !on) { k.level = 0; k.light.intensity = 0; if (!on) k.lamp = null; return; }
+    const l = k.lamp, slot = this.slots.find((s) => s.lamp === l);
+    k.level = damp(k.level, l === this.lead ? 1 : 0, l === this.lead ? 6 : 12, dt);
+    // Mostly straight down, leaning towards where the player is
+    T.set(eye.x - l.x, eye.y - 1.5 - l.y, eye.z - l.z).normalize().multiplyScalar(0.55).add(DOWN).normalize(); k.dir.lerp(T, Math.min(1, dt * 3)).normalize();
+    k.light.position.set(l.x, l.y, l.z); k.light.target.position.copy(k.light.position).add(k.dir);
+    k.light.color.set(l.color); k.light.distance = l.range; k.light.intensity = l.power * KEY_SHARE * k.level * (slot?.level ?? 0) * this.waver(l) * this.master;
+  }
+}
+
+/** Lets a model cast and receive shadows. Glass, light and anything see-through casts none. */
+export function shadowed(o: THREE.Object3D, cast = true) {
+  o.traverse((m) => {
+    if (!(m instanceof THREE.Mesh)) return;
+    const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+    if (!(mat instanceof THREE.MeshStandardMaterial) || m.userData.noShadow) return;
+    m.receiveShadow = true; m.castShadow = cast && !mat.transparent;
+  });
 }

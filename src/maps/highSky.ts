@@ -38,23 +38,27 @@ export class CloudSea {
   readonly shift = new THREE.Vector2();
 
   constructor() {
-    const layers = [[0, 1], [-1.6, 0.86], [-3.4, 0.7], [-5.6, 0.5], [-52, 0.3]];
+    const layers = [[2.6, 1], [1.0, 0.88], [-0.7, 0.76], [-2.6, 0.62], [-5.2, 0.48], [-52, 0.3]];
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
       uniforms: { uNoise: { value: this.noise }, uTime: { value: 0 }, uShift: { value: this.shift }, uHaze: { value: new THREE.Color(HAZE) }, uDensity: { value: THIN } },
       vertexShader: 'attribute float aLayer; varying float vLayer; varying vec3 vW; void main() { vLayer = aLayer; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `
         uniform sampler2D uNoise; uniform float uTime, uDensity; uniform vec2 uShift; uniform vec3 uHaze; varying float vLayer; varying vec3 vW;
+        // Bent twice before it is read, so banks curl round each other instead of lying in blotches
+        float bank(vec2 g) {
+          vec2 q = g + vec2(uTime * 0.6, uTime * 0.25); q += (texture2D(uNoise, q * 0.0013).rg - 0.5) * 120.0; q += (texture2D(uNoise, q * 0.0062 - uTime * 0.0008).gr - 0.5) * 26.0;
+          return texture2D(uNoise, q * 0.0026).r * 0.50 + texture2D(uNoise, q * 0.0088 + 0.3).r * 0.31 + texture2D(uNoise, q * 0.029 + uTime * 0.002).r * 0.19;
+        }
         void main() {
-          vec2 g = vW.xz - uShift; vec2 drift = vec2(uTime * 0.6, uTime * 0.25);
-          float big = texture2D(uNoise, (g + drift) * 0.0024).r, mid = texture2D(uNoise, (g - drift * 0.7) * 0.009 + 0.3).r, fine = texture2D(uNoise, (g + drift * 1.8) * 0.034).r;
-          float puff = big * 0.5 + mid * 0.32 + fine * 0.18;
-          // The street grid below shows through as patches of colour
-          vec2 cell = g / 46.0; float street = texture2D(uNoise, cell * 0.11 + 0.7).b, hue = texture2D(uNoise, cell * 0.045 + 0.2).r;
-          vec3 neon = mix(vec3(1.0, 0.10, 0.50), vec3(0.06, 0.70, 1.0), smoothstep(0.42, 0.58, hue)); neon = mix(neon, vec3(1.0, 0.45, 0.12), smoothstep(0.68, 0.8, street) * 0.3);
-          float lit = smoothstep(0.40, 0.72, street), hollow = 1.0 - smoothstep(0.40, 0.62, puff);
-          vec3 col = mix(vec3(0.030, 0.060, 0.090), vec3(0.075, 0.120, 0.165), smoothstep(0.40, 0.66, puff)) + neon * neon * lit * (0.05 + 0.24 * hollow) * (1.25 - 0.5 * vLayer);
-          float a = vLayer < 0.4 ? 0.9 : smoothstep(0.30 + vLayer * 0.20, 0.42 + vLayer * 0.20, puff) * 0.85; if (vLayer < 0.4) col = neon * (0.1 + 0.5 * lit) + 0.02;
+          vec2 g = vW.xz - uShift; float puff = bank(g), deep = step(vLayer, 0.4);
+          // Bright on the side of the moon, and lit from the streets in the hollows
+          float side = vLayer > 0.55 ? clamp(0.5 + (puff - bank(g + vec2(-0.44, -0.90) * 7.0)) * 5.5, 0.0, 1.0) : 0.35, crest = smoothstep(0.40, 0.68, puff);
+          float street = texture2D(uNoise, g * 0.0021 + 0.7).b, hue = texture2D(uNoise, g * 0.0010 + 0.2).r;
+          vec3 neon = mix(vec3(0.92, 0.16, 0.66), vec3(0.06, 0.62, 1.0), smoothstep(0.36, 0.64, hue)); neon = mix(neon, vec3(1.0, 0.42, 0.12), smoothstep(0.60, 0.86, street) * 0.4);
+          float lit = smoothstep(0.32, 0.80, street), hollow = 1.0 - smoothstep(0.34, 0.60, puff);
+          vec3 col = mix(vec3(0.020, 0.036, 0.062), vec3(0.150, 0.170, 0.275), crest * (0.25 + 0.75 * side)) * (0.55 + 0.45 * vLayer) + neon * neon * lit * (0.030 + 0.17 * hollow) * (1.35 - 0.75 * vLayer) + neon * 0.022 * lit * (1.0 - side);
+          float need = 0.20 + vLayer * 0.30, a = mix(smoothstep(need - 0.12, need + 0.14, puff) * 0.86, 0.9, deep); col = mix(col, neon * (0.06 + 0.24 * lit) + 0.02, deep);
           float d = length(cameraPosition - vW), far = 1.0 - exp(-uDensity * uDensity * d * d * 1.0);
           // Thin where it passes right through the eye, solid at the horizon
           a = mix(a, 1.0, far) * smoothstep(0.0, 4.0, abs(cameraPosition.y - vW.y));

@@ -5,6 +5,7 @@ import { BOOST, GRAVITY, boostGrip, padUnder, vaultVelocity, type Pad } from '..
 import { CollisionWorld } from '../src/world/Collision';
 import { FALL_COST, FALL_DEPTH, SafeSpot, afterFall } from '../src/world/falling';
 import { NavGrid } from '../src/world/Nav';
+import { BLOCKS, START, TOWER_CREW } from '../src/maps/towerShape';
 
 const GAP = 13, damp = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
 /** Two roofs, 16 m wide, with a gap between them. The first ends at z 0. */
@@ -125,5 +126,19 @@ describe('The gunship', () => {
     expect(m.hit('hull', 500)).toBe('none'); expect(m.hit(0, 100)).toBe('hurt'); expect(ENGINE_HEALTH - m.engines[0]).toBeCloseTo(30);
     run(m, 60, true); while (!m.open) m.update(1 / 60, true);
     expect(m.hit(0, 400)).toBe('broke'); expect(m.angry).toBe(true); expect(m.hit(0, 400)).toBe('none'); expect(m.hit(1, ENGINE_HEALTH)).toBe('down'); expect(m.phase).toBe('down');
+  });
+});
+
+describe('The start in the tower', () => {
+  const w = new CollisionWorld(); for (const [x, z, wide, high, deep] of BLOCKS) w.add(x, 0, z, wide, high, deep);
+  it('is hidden from everybody on the floor, also after a small step to either side', () => {
+    const seen = new Set<string>();
+    for (const [kind, x, z] of TOWER_CREW) for (const y of kind === 'drone' ? [2.6, 3.2, 3.8] : [1.5, 1.7]) for (const step of [-0.35, 0, 0.35]) {
+      if (w.clear({ x, y, z }, { x: START.x + step, y: 1.7, z: START.z })) seen.add(`${kind} at ${x},${z}`);
+    }
+    expect([...seen]).toEqual([]);
+  });
+  it('leaves more than two steps of room behind the blocks, and a way round on both sides', () => {
+    for (const [x, z, wide, , deep] of BLOCKS) { expect(START.z - (z + deep / 2)).toBeGreaterThan(2); expect(Math.abs(x) + wide / 2).toBeLessThan(2.7); } // The columns stand at 4
   });
 });

@@ -54,6 +54,11 @@ export function makeLook(app: App) {
       scene.background = new THREE.Color(0x14171f); scene.environment = neonEnvironment(app.view.renderer, 'city'); scene.environmentIntensity = 0.42;
       const key = new THREE.PointLight('#ffd9a8', 60, 30, 1.7), rim = new THREE.PointLight('#58c8ff', 50, 30, 1.7);
       key.position.set(-3, 4, 4); rim.position.set(4, 3, -3.5); scene.add(key, rim, new THREE.HemisphereLight(0x4a62a0, 0x1a0f1c, 1.1));
+      // A floor to stand on and one hard light, so shape and shadow can be judged. Guns float.
+      const flat = what === 'guns' || what === 'drone' || what === 'pistol' || what === 'smg' || what === 'shotgun' || what === 'flyers', sun = new THREE.SpotLight('#fff1de', 420, 40, 0.7, 0.5, 1.8);
+      sun.position.set(-5, 8, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.02; sun.shadow.bias = -0.0004; scene.add(sun, sun.target); if (flat) sun.intensity = 160;
+      if (!flat) { const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshStandardMaterial({ color: 0x3c424d, roughness: 0.55, metalness: 0 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.002; scene.add(floor); }
+      scene.background = new THREE.Color(0x2a303b);
       let gap = 3, eye = 0.7, size = 1.6;
       const car = (k: CarKind) => carModel(mats, k, { paint: { coupe: 0xc01b24, sedan: 0x18307e, hatch: 0xf0efe9, wedge: 0x20242e, van: 0x8f979f }[k], under: k === 'wedge' ? '#ff2f7d' : k === 'coupe' ? '#35e0ff' : undefined, taxi: k === 'sedan', stripe: k === 'coupe' ? 0xf0f0f0 : undefined });
       const prop = (f: (s: Sculpt) => void) => { const s = new Sculpt(); f(s); return s.build(mats.model); };

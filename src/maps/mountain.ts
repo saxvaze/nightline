@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { Batcher } from '../world/Batcher';
 import { CollisionWorld, type Box } from '../world/Collision';
 import { LightPool, type Lamp } from '../world/LightPool';
-import { boat, boulder, desk, dish, drift, drums, generator, groomer, iceSlabs, icicles, lampPole, logWall, mast, pine, racks, snowCap, snowFence, stake, stove, wallParts, woodPile, SNOW, type Gap } from '../world/alpine';
+import { Breakables } from '../world/breakables';
+import { PRINTS, boat, boulder, cable, cableTray, cans, chair, coats, desk, dish, drift, drums, foldedBunk, fuseBox, generator, groomer, iceSlabs, icicles, lampPole, lockers, logWall, mast, paintFrost, paintPrints, planks, racks, radioSet, rug, shelves, skiRack, snowCap, snowFence, snowRoof, stake, stove, toolBoard, wallGear, wallParts, woodPile, yagi, SNOW, type Gap } from '../world/alpine';
+import { plantForest } from '../world/forest';
 import { hdr, makeMaterials, neonEnvironment } from '../world/materials';
 import { NavGrid } from '../world/Nav';
 import { PadField } from '../world/pads';
@@ -12,7 +14,7 @@ import { SURF, Sculpt } from '../world/sculpt';
 import { SignAtlas } from '../world/signs';
 import { JP, LATIN, canvas, texture } from '../world/textures';
 import type { GameMap } from './GameMap';
-import { GUST, Eyes, GlowField, Blizzard, MOON, NIGHT, Valley, groundMesh, makeAir, mountainSky, paintGround, treeSpots, type Glow } from './mountainScenery';
+import { GUST, Eyes, GlowField, Blizzard, MOON, NIGHT, Valley, SnowBed, Spindrift, groundMesh, iceMaterial, makeAir, mountainSky, rockMaterial, swaying, treeSpots, type Glow } from './mountainScenery';
 import { NORTH, SOUTH, edgeWalls, edgesAt, iceEdge } from './mountainShape';
 import { STORM, Storm, haze } from './storm';
 
@@ -41,7 +43,7 @@ export interface MountainMap extends GameMap {
 }
 
 type Group = 'halt' | 'fire' | 'hut' | 'route' | 'station';
-interface Bulb { glow: Glow; lamp: Lamp | null; group: Group; power: number; full: number; level: number; wait: number; color: THREE.Color }
+interface Bulb { glow: Glow; lamp: Lamp | null; group: Group; power: number; full: number; level: number; wait: number; color: THREE.Color; dead?: boolean }
 
 const E = Math.PI / 2, WARM = '#ffb566';
 /** x0, x1, z0, z1 of everything with a roof. */
@@ -54,8 +56,9 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
   scene.environment = neonEnvironment(renderer, 'snow'); scene.environmentIntensity = 0.3;
   const mats = makeMaterials({ wet: 0, rim: 0x1a2c44 }), world = new CollisionWorld(), lights = new LightPool(9);
   const b = new Batcher(), s = new Sculpt(), signs = new SignAtlas(), glows = new GlowField(), storm = new Storm();
-  const hemi = new THREE.HemisphereLight(0x6f8fc8, 0x46608c, 0.8), moon = new THREE.DirectionalLight(0xa9c6ff, 0.95);
-  moon.position.copy(MOON).multiplyScalar(100);
+  const stone = rockMaterial(air), lakeIce = iceMaterial(air);
+  const hemi = new THREE.HemisphereLight(0x4f74bd, 0x50648c, 0.72), moon = new THREE.DirectionalLight(0xdfe6ff, 1.5);
+  moon.position.copy(MOON).multiplyScalar(100); lights.castMoon(moon, 34);
   const valley = new Valley(air), sky = mountainSky(air);
   scene.add(sky, valley.group, lights.group, hemi, moon);
 
@@ -72,10 +75,19 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
   };
   const pole = (x: number, z: number, arm: number, group: Group = 'route') => { const p = lampPole(s, x, z, arm); solid(x, 0, z, 0.24, 4.4, 0.24); bulb(p.x, p.y, p.z, group, { power: 34, reach: 14 }); return new THREE.Vector3(x, 4.05, z); };
 
+  // ---- Things that break, and things printed on paper ------------------------
+  const breakables = new Breakables(), [frost, fg] = canvas(256, 256), [sheet, pg] = canvas(1024, 1024); paintFrost(fg, 256); paintPrints(pg, LATIN, JP);
+  const glass = new THREE.MeshStandardMaterial({ map: texture(frost, true, false), color: 0xcfe0f4, transparent: true, roughness: 0.12, metalness: 0, depthWrite: false, side: THREE.DoubleSide, emissive: 0xffb060, emissiveIntensity: 0.03 }), prints = new THREE.MeshStandardMaterial({ map: texture(sheet, true, false), roughness: 0.86, vertexColors: true, color: 0x8f8a80 });
+  /** A pane of its own, so it can be shot out. `ry` 0 lies along x. */
+  const frosted = (x: number, y: number, z: number, w: number, h: number, ry: number, into: [number, number, number]) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glass); p.position.set(x, y, z); p.rotation.y = ry; p.userData.noShadow = true; p.renderOrder = 2; scene.add(p); breakables.add({ kind: 'pane', at: { x, y, z }, size: ry ? { x: 0.06, y: h, z: w } : { x: w, y: h, z: 0.06 }, hits: 3, mesh: p, draught: { x: into[0], y: into[1], z: into[2] }, color: 0xcfe4ff }); };
+  /** Something on paper, pinned or framed, on a wall that faces `ry`. */
+  const print = (k: keyof typeof PRINTS, x: number, y: number, z: number, h: number, ry: number, frame?: number) => { const [u0, v0, u1, v1] = PRINTS[k], w = (h * (u1 - u0)) / (v1 - v0), nx = Math.sin(ry), nz = Math.cos(ry), o = frame === undefined ? 0.01 : 0.034; if (frame !== undefined) s.box(SURF.wood, frame, x + nx * 0.016, y, z + nz * 0.016, w + 0.07, h + 0.07, 0.03, { ry, r: 0.008 }); b.panel(prints, x + nx * o, y, z + nz * o, w, h, { ry, region: [u0, v0, u1, v1] }); };
+  const bottles: [number, number, number][] = [], fringe: [x: number, y: number, z: number, k: number][] = [];
+
   // ---- Cover ---------------------------------------------------------------
-  const rock = (x: number, z: number, w: number, h: number, d: number) => { boulder(s, x, z, w, h, d, Math.round(x * 13 + z * 7)); solid(x, 0, z, w * 0.94, h * 0.72, d * 0.94); solid(x, h * 0.72, z, w * 0.76, h * 0.28, d * 0.76); };
+  const rock = (x: number, z: number, w: number, h: number, d: number) => { boulder(s, (g) => b.put(stone, g), x, z, w, h, d, Math.round(x * 13 + z * 7)); solid(x, 0, z, w * 0.94, h * 0.72, d * 0.94); solid(x, h * 0.72, z, w * 0.76, h * 0.28, d * 0.76); };
   const fence = (x: number, z: number, turned = false) => { snowFence(s, x, z, turned, Math.round(x * 5 + z)); solid(x, 0, z, turned ? 0.4 : 3, 0.95, turned ? 3 : 0.4, 'soft'); world.add(x, 0.95, z, turned ? 0.2 : 3, 0.22, turned ? 3 : 0.2, { kind: 'soft', bulletproof: false }); };
-  const ice = (x: number, z: number, w: number, h: number, d: number) => { iceSlabs(s, x, z, w, h, d, Math.round(x * 11 + z * 3)); solid(x, 0, z, w - 0.1, h * 0.82, d - 0.1, 'glass'); };
+  const ice = (x: number, z: number, w: number, h: number, d: number) => { iceSlabs((g) => b.put(lakeIce, g), x, z, w, h, d, Math.round(x * 11 + z * 3)); solid(x, 0, z, w - 0.1, h * 0.82, d - 0.1, 'glass'); };
   const crate = (x: number, z: number, w: number, h: number, d: number, color = 0x55606f, cap = true) => { crateShape(s, color === 0x7a5230 ? 'wood' : 'case', x, 0, z, w, h, d, color); if (cap) snowCap(s, x, h - 0.02, z, w, d, 0.12, Math.round(x + z)); solid(x, 0, z, w, h, d, 'metal'); };
   const shield = (x: number, z: number, turned = false) => { shieldBarrier(s, x, z, turned); solid(x, 0, z, turned ? 0.34 : 2.6, 1.05, turned ? 2.6 : 0.34, 'metal'); drift(s, x + 0.3, z, turned ? 0.5 : 1.3, turned ? 1.3 : 0.5, 0.2); };
   const wood = (x: number, z: number, w: number, h: number, d: number) => { woodPile(s, x, z, w, h, d, Math.round(x * 3 + z)); solid(x, 0, z, w, h, d, 'soft'); };
@@ -101,7 +113,7 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
     const inside = new THREE.MeshBasicMaterial({ map: texture(c, true, false), vertexColors: true }), Z = 5.75;
     for (const cx of [-23.6, 0, 23.6]) {
       b.box(mats.paint, cx, -0.35, Z + 1.5, 22, 1.3, 3, { color: 0x2c4a44 }); b.box(mats.paint, cx, 2.0, Z + 1.5, 22, 0.75, 3, { color: 0x2c4a44 }); b.box(mats.matte, cx, 0.95, Z + 1.6, 21.9, 1.05, 2.8, { color: 0x15201e });
-      b.box(mats.metal, cx, 2.75, Z + 1.5, 21.6, 0.3, 2.6, { color: 0x525a68 }); snowCap(s, cx, 3.0, Z + 1.5, 21.8, 2.7, 0.24, cx); b.box(mats.metal, cx, -1.05, Z + 1.6, 20, 0.6, 2, { color: 0x14161b });
+      b.box(mats.metal, cx, 2.75, Z + 1.5, 21.6, 0.3, 2.6, { color: 0x525a68 }); snowRoof(s, cx, 3.0, Z + 1.5, 21.7, 2.7, 0.26, cx, 0, 0.09); b.box(mats.metal, cx, -1.05, Z + 1.6, 20, 0.6, 2, { color: 0x14161b });
       for (const [y, h, col] of [[0.78, 0.07, 0xd8c79a], [2.12, 0.04, 0xd8c79a], [-0.3, 0.05, 0x8a7a54]] as const) b.box(mats.matte, cx, y, Z - 0.012, 22, h, 0.03, { color: col });
       for (let i = 0; i < 8; i++) {
         const x = cx + 9.63 - i * 2.75; b.panel(inside, x, 1.48, Z - 0.02, 2.05, 0.96, { ry: Math.PI, region: [i / 8 + 0.002, 0.02, (i + 1) / 8 - 0.002, 0.98], color: hdr('#ffffff', 1.25) });
@@ -112,7 +124,7 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
       for (const e of [-7.6, 7.6]) for (const k of [-1, 1]) { s.rod(SURF.metal, 0x3a3f48, cx + e + k * 0.95, -0.85, Z + 0.35, 0.43, 0.12, { axis: 'z', seg: 22 }); s.box(SURF.satin, 0x1b1e24, cx + e, -0.72, Z + 0.24, 2.9, 0.22, 0.12); }
       for (const e of [-7, 0, 7]) bulb(cx + e, 1.6, Z - 1.1, 'halt', { color: '#ffb873', power: 15, reach: 8, size: 0.01, glow: 0, drop: 0 });
     }
-    signs.place(b, mats.metal, signs.add('夜行 NIGHTLINE', '#ffd9a0', { size: 56, plate: '#152522', frame: false }), -5.5, 0.45, Z - 0.05, 0.32, Math.PI, 0.04, 0.4);
+    signs.place(b, mats.metal, signs.add('夜行 NIGHTLINE', '#ffd9a0', { size: 56, plate: '#152522', frame: false }), -5.5, 0.45, Z - 0.05, 0.32, Math.PI, 0.04, 0.2);
     solid(0, -0.5, Z + 1.5, 70, 3.8, 3, 'metal'); unseen(0, 3.3, SOUTH + 1.2, 70, 12, 2.4); unseen(0, 0, SOUTH + 0.35, 70, 3.3, 0.4);
     // Platform edge
     b.box(mats.concrete, 0, -1.2, 5.3, 60, 1.21, 0.5, { color: 0x6b7280 }); b.box(mats.matte, 0, 0.012, 4.55, 48, 0.02, 0.42, { color: 0xb5861f }); for (let x = -23; x < 24; x += 0.42) s.box(SURF.concrete, 0xcf9d2a, x, 0.03, 4.55, 0.3, 0.025, 0.3, { r: 0.01 });
@@ -122,15 +134,18 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
     const boards = (x: number, z: number, along: boolean, len: number, gaps: Gap[], out: number) => { for (const [a, e, y0, y1] of wallParts(len, h, gaps)) { for (let t = a; t < e - 0.02; t += 0.18) { const bw = Math.min(0.18, e - t), c = new THREE.Color(0x4f5d58).multiplyScalar(0.7 + k() * 0.5); s.box(SURF.wood, c, along ? x : x + t + bw / 2, (y0 + y1) / 2, along ? z + t + bw / 2 : z, along ? 0.05 : bw - 0.012, y1 - y0, along ? bw - 0.012 : 0.05, { r: 0.006 }); } solid(along ? x : x + (a + e) / 2, y0, along ? z + (a + e) / 2 : z, along ? 0.2 : e - a, y1 - y0, along ? e - a : 0.2, 'soft'); for (const y of [0.12, 1.1, h - 0.15]) if (y > y0 && y < y1) s.box(SURF.wood, 0x33413d, along ? x + out * 0.05 : x + (a + e) / 2, y, along ? z + (a + e) / 2 : z + out * 0.05, along ? 0.06 : e - a, 0.12, along ? e - a : 0.06, { r: 0.01 }); } s.bake(); };
     boards(x0, z0, false, w, [[4.6, 6.4, 1.15, 2.05]], -1); boards(x0, z0, true, d, [], -1); boards(x1, z0, true, d, [[1.2, 2.4, 1.15, 2.05]], 1);
     for (const e of [x0 + 0.08, cx, x1 - 0.08]) { s.box(SURF.wood, 0x35443f, e, h / 2, z1, 0.14, h, 0.14, { r: 0.02 }); solid(e, 0, z1, 0.16, h, 0.16); }
-    s.box(SURF.wood, 0x35443f, cx, h - 0.1, z1, w, 0.16, 0.16, { r: 0.02 }); b.box(mats.matte, cx, h, cz + 0.2, w + 0.9, 0.12, d + 1.2, { color: 0x3a4744 }); snowCap(s, cx, h + 0.1, cz + 0.2, w + 0.9, d + 1.2, 0.42, 9); icicles(s, x0 - 0.3, x1 + 0.3, h, z1 + 0.78, 4); solid(cx, h, cz + 0.2, w + 0.9, 0.5, d + 1.2); unseen(cx, h + 0.5, cz + 0.2, w + 0.9, 10, d + 1.2);
-    b.box(mats.matte, cx, 0, cz, w, 0.045, d, { color: 0x5b4b3e }); s.box(SURF.wood, 0x6b4a32, cx - 0.4, 0.45, z0 + 0.42, 5.2, 0.06, 0.42, { r: 0.015 }); for (const e of [-2.6, 0, 2]) s.box(SURF.metal, 0x3a404a, cx - 0.4 + e, 0.22, z0 + 0.42, 0.06, 0.44, 0.36, { r: 0.01 }); solid(cx - 0.4, 0, z0 + 0.42, 5.2, 0.48, 0.42, 'soft');
-    s.rod(SURF.paint, 0x2f5548, cx, h - 0.35, cz + 0.3, 0.26, 0.15, { top: 0.06, seg: 18 }); s.rod(SURF.metal, 0x3a404a, cx, h - 0.14, cz + 0.3, 0.015, 0.3, { seg: 6 }); bulb(cx, h - 0.45, cz + 0.3, 'halt', { power: 26, reach: 12 });
-    signs.place(b, mats.metal, signs.add('風峰口 KAZAMINE-GUCHI', '#eef4ff', { size: 74, plate: '#18324a' }), cx, h + 0.02, z1 + 0.92, 0.56, 0, 0.08, 0.33); s.bake();
+    s.box(SURF.wood, 0x35443f, cx, h - 0.1, z1, w, 0.16, 0.16, { r: 0.02 }); b.box(mats.matte, cx, h, cz + 0.2, w + 0.9, 0.12, d + 1.2, { color: 0x3a4744 }); snowRoof(s, cx, h + 0.11, cz + 0.2, w + 0.9, d + 1.2, 0.4, 9); for (const [t, k] of [[-4.2, 1], [-0.6, 0.8], [1.4, 1.2]]) fringe.push([t, h - 0.01, z1 + 0.8, k]); icicles(s, x0 - 0.3, x1 + 0.3, h, z1 + 0.78, 4); solid(cx, h, cz + 0.2, w + 0.9, 0.5, d + 1.2); unseen(cx, h + 0.5, cz + 0.2, w + 0.9, 10, d + 1.2);
+    b.box(mats.matte, cx, 0, cz, w, 0.03, d, { color: 0x1d1713 }); planks(s, 'flat', x0, x1, 0.02, 0.045, z0, z1, 0.19, 0x6b5746, 3); planks(s, 'flat', x0, x1, h - 0.03, h - 0.01, z0, z1, 0.2, 0x57493c, 4); for (let t = x0 + 1; t < x1; t += 1.5) s.box(SURF.wood, 0x3c332b, t, h - 0.1, cz, 0.09, 0.14, d, { r: 0.012 });
+    print('times', -3.9, 1.62, z0 + 0.06, 0.78, 0, 0x24332f); print('poster', -2.3, 1.62, z0 + 0.06, 0.78, 0, 0x24332f); print('clock', x0 + 0.045, 2.05, cz, 0.36, E, 0x15171c); wallGear(s, x0 + 0.04, cz + 0.7, E); frosted(x0 + 5.5, 1.6, z0, 1.8, 0.9, 0, [0, 0, 1]); frosted(x1, 1.6, z0 + 1.8, 1.2, 0.9, E, [-1, 0, 0]);
+    for (const e of [4.6, 5.5, 6.4]) s.box(SURF.wood, 0x3d4f49, x0 + e, 1.6, z0, 0.07, 0.96, 0.1, { r: 0.012 }); for (const y of [1.15, 2.05]) { s.box(SURF.wood, 0x3d4f49, x0 + 5.5, y, z0, 1.94, 0.07, 0.13, { r: 0.012 }); s.box(SURF.wood, 0x3d4f49, x1, y, z0 + 1.8, 0.13, 0.07, 1.34, { r: 0.012 }); } for (const t of [1.2, 2.4]) s.box(SURF.wood, 0x3d4f49, x1, 1.6, z0 + t, 0.1, 0.96, 0.08, { r: 0.012 });
+    s.box(SURF.wood, 0x6b4a32, cx - 0.4, 0.45, z0 + 0.42, 5.2, 0.06, 0.42, { r: 0.015 }); for (const e of [-2.6, 0, 2]) s.box(SURF.metal, 0x3a404a, cx - 0.4 + e, 0.22, z0 + 0.42, 0.06, 0.44, 0.36, { r: 0.01 }); solid(cx - 0.4, 0, z0 + 0.42, 5.2, 0.48, 0.42, 'soft');
+    s.rod(SURF.paint, 0x2f5548, cx, h - 0.35, cz + 0.3, 0.26, 0.15, { top: 0.06, seg: 18 }); s.rod(SURF.metal, 0x3a404a, cx, h - 0.14, cz + 0.3, 0.015, 0.3, { seg: 6 }); bulb(cx, h - 0.45, cz + 0.3, 'halt', { power: 34, reach: 12 });
+    signs.place(b, mats.metal, signs.add('風峰口 KAZAMINE-GUCHI', '#eef4ff', { size: 74, plate: '#18324a' }), cx, h + 0.02, z1 + 0.92, 0.56, 0, 0.08, 0.14); s.bake();
     // Name board and height, for whoever comes from the snowfield side
     pole(-13, 1.6, -E, 'halt'); pole(12.5, 1.2, -E, 'halt'); crate(8.6, -3.8, 1.9, 1.3, 1.3, 0x7a5230); crate(7.2, -4.9, 1.2, 0.95, 1.2, 0x55606f); crate(9, -5.4, 1.2, 1.9, 1.3, 0x7a5230);
   }
   /** A post with the height above the sea. It is how the player knows the climb is a climb. */
-  const height = (x: number, z: number, ry: number, name: string, metres: number) => { s.rod(SURF.metal, 0x59616e, x, 1.05, z, 0.045, 2.1, { seg: 9 }); drift(s, x, z, 0.5, 0.4, 0.2); signs.place(b, mats.metal, signs.add(name, '#eef4ff', { size: 58, plate: '#18324a' }), x, 1.95, z, 0.34, ry, 0.05, 0.27); signs.place(b, mats.metal, signs.add(`標高 ${metres} m`, '#ffd9a0', { size: 50, plate: '#10161d', frame: false }), x, 1.58, z, 0.26, ry, 0.05, 0.27); solid(x, 0, z, 0.2, 2, 0.2, 'metal'); };
+  const height = (x: number, z: number, ry: number, name: string, metres: number) => { s.rod(SURF.metal, 0x59616e, x, 1.05, z, 0.045, 2.1, { seg: 9 }); const fx = x + Math.sin(ry) * 0.085, fz = z + Math.cos(ry) * 0.085; signs.place(b, mats.metal, signs.add(name, '#eef4ff', { size: 58, plate: '#18324a' }), fx, 1.95, fz, 0.34, ry, 0.05, 0.13); signs.place(b, mats.metal, signs.add(`標高 ${metres} m`, '#ffd9a0', { size: 50, plate: '#10161d', frame: false }), fx, 1.58, fz, 0.26, ry, 0.05, 0.13); solid(x, 0, z, 0.2, 2, 0.2, 'metal'); };
   height(4.6, -37.2, 0.25, '風峰中継所 →', 1240); height(-5.6, -103.5, -0.25, '発電小屋 HUT', 1470); height(-4.7, -152.5, -0.3, '氷湖 ICE', 1610); height(4.6, -205.5, 0.3, '風峰中継所 RELAY', 1742);
 
   for (const [x, z, w, h, d] of [[-13, -9.5, 3.4, 1.35, 2], [2.5, -13.5, 2.6, 1.25, 1.7], [13.5, -18, 3.4, 2.1, 2.6], [-15.5, -21, 3.6, 2.3, 3], [-3.5, -27, 3, 1.3, 1.9], [-2.2, -40.5, 7.4, 3.6, 4.4]] as const) rock(x, z, w, h, d);
@@ -147,24 +162,33 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
     const south: Gap[] = [[1.3, 3.3, 0, 2.2], [6, 7.8, 1, 1.95]], north: Gap[] = [[2.2, 4, 1, 1.95], [6.9, 8.9, 0, 2.2]], west: Gap[] = [[3.4, 5.4, 1, 1.95]], east: Gap[] = [[3.4, 5.4, 1, 1.95]];
     const wall = (x: number, z: number, along: boolean, len: number, gaps: Gap[], seed: number, out: 1 | -1) => { logWall(s, x, z, along, len, hh, gaps, seed, out); for (const [a, e, y0, y1] of wallParts(len, hh, gaps)) solid(along ? x : x + (a + e) / 2, y0, along ? z + (a + e) / 2 : z, along ? 0.34 : e - a, y1 - y0, along ? e - a : 0.34, 'soft'); };
     wall(hx0, hz1, false, hw, south, 1, 1); wall(hx0, hz0, false, hw, north, 2, -1); wall(hx0, hz0, true, hd, west, 3, 1); wall(hx1, hz0, true, hd, east, 4, -1);
-    b.box(mats.matte, hcx, 0, hcz, hw, 0.045, hd, { color: 0x4a382b }); for (let x = hx0 + 0.3; x < hx1; x += 0.32) b.box(mats.matte, x, 0.045, hcz, 0.02, 0.004, hd, { color: 0x1d1510 });
+    b.box(mats.matte, hcx, 0, hcz, hw, 0.03, hd, { color: 0x1a130f }); planks(s, 'flat', hx0, hx1, 0.02, 0.045, hz0, hz1, 0.21, 0x6a5442, 5); planks(s, 'flat', hx0, hx1, hh - 0.045, hh - 0.02, hz0, hz1, 0.24, 0x5a4838, 6);
     // Roof: two slopes under half a metre of snow, gable ends of planks
     const rise = 1.55, half = hd / 2 + 0.75, lean = Math.atan2(rise, half), len = Math.hypot(rise, half);
     for (const e of [-1, 1]) {
-      const y = hh + rise / 2 + 0.02, z = hcz + (e * half) / 2; s.box(SURF.wood, 0x3b2a20, hcx, y, z, hw + 1.4, 0.12, len, { rx: e * lean, r: 0.02 }); s.box(SNOW, 0xc9d9f0, hcx, y + 0.24, z + e * 0.05, hw + 1.5, 0.36, len + 0.1, { rx: e * lean, r: 0.15 }); icicles(s, hx0 - 0.6, hx1 + 0.6, hh - 0.02, hcz + e * (half + 0.02), 20 + e);
+      const y = hh + rise / 2 + 0.02, z = hcz + (e * half) / 2; s.box(SURF.wood, 0x3b2a20, hcx, y, z, hw + 1.4, 0.12, len, { rx: e * lean, r: 0.02 }); snowRoof(s, hcx, y + 0.055, z, hw + 1.4, len, 0.36, 21 + e, e * lean, 0.17); for (const [t, k] of e > 0 ? [[-0.6, 1.1], [3.3, 0.9], [8.6, 1.2]] : [[0.4, 1], [4.6, 1.2]]) fringe.push([t, hh - 0.03, hcz + e * (half + 0.03), k]); icicles(s, hx0 - 0.6, hx1 + 0.6, hh - 0.02, hcz + e * (half + 0.02), 20 + e);
       const gable = new THREE.Shape(); gable.moveTo(-hd / 2, 0); gable.lineTo(hd / 2, 0); gable.lineTo(0, rise); const g = new THREE.ExtrudeGeometry(gable, { depth: 0.12, bevelEnabled: false }); g.rotateY(E); s.add(g, SURF.wood, 0x4a3426, { x: e < 0 ? hx0 - 0.05 : hx1 - 0.06, y: hh - 0.02, z: hcz }); for (let i = -4; i <= 4; i++) s.box(SURF.wood, 0x2f2119, e < 0 ? hx0 - 0.09 : hx1 + 0.09, hh + (rise * (1 - Math.abs(i) / 5)) / 2 - 0.05, hcz + i * 0.86, 0.04, rise * (1 - Math.abs(i) / 5), 0.06, { r: 0.008 });
     }
-    s.box(SNOW, 0xc9d9f0, hcx, hh + rise + 0.24, hcz, hw + 1.5, 0.34, 0.9, { r: 0.16 }); for (let x = hx0 + 1.4; x < hx1; x += 2.5) s.box(SURF.wood, 0x3b2a20, x, hh - 0.08, hcz, 0.2, 0.22, hd, { r: 0.03 });
+    snowRoof(s, hcx, hh + rise + 0.12, hcz, hw + 1.42, 1.0, 0.34, 23, 0, 0.17); for (let x = hx0 + 1.4; x < hx1; x += 2.5) s.box(SURF.wood, 0x3b2a20, x, hh - 0.08, hcz, 0.2, 0.22, hd, { r: 0.03 });
     b.box(mats.matte, hcx, hh, hcz, hw, 0.05, hd, { color: 0x3b2a20 }); solid(hcx, hh, hcz, hw + 1.2, 0.6, hd + 1.4, 'soft'); unseen(hcx, hh + 0.6, hcz, hw + 1.2, 11, hd + 1.4);
     s.box(SURF.concrete, 0x5b6068, hx0 + 0.9, hh + 1.6, hz0 + 1.2, 0.6, 2.2, 0.6, { r: 0.03 }); snowCap(s, hx0 + 0.9, hh + 2.66, hz0 + 1.2, 0.6, 0.6, 0.14, 8); s.bake();
     generator(s, 6.6, -117.9, 0); solid(6.6, 0, -117.9, 2.7, 1.35, 1.1, 'metal'); s.rod(SURF.metal, 0x5a5148, 7.62, 2.1, -117.42, 0.055, 1.7, { seg: 10 });
     stove(s, hx0 + 0.75, hz0 + 0.8, 0.9, hh); solid(hx0 + 0.75, 0, hz0 + 0.8, 0.66, 1.1, 0.66, 'metal'); bulb(hx0 + 1.15, 0.62, hz0 + 1.25, 'fire', { color: '#ff7a30', power: 9, reach: 6, size: 0.5, glow: 0.8, drop: 0, flicker: 0.12 });
     desk(s, 0.05, -117.2, true, 1.9, 3); solid(-0.2, 0, -117.2, 0.9, 0.78, 1.9, 'soft'); s.box(SURF.wood, 0x5d4030, 3.65, 1.62, hz1 - 0.32, 2, 0.05, 0.3, { r: 0.01 }); for (let i = 0; i < 6; i++) s.rod(SURF.paint, [0xb8322c, 0xd9dde0, 0x2f5548, 0xc79a2e][i % 4], 2.9 + i * 0.3, 1.74, hz1 - 0.32, 0.07, 0.19, { seg: 12 }); s.bake();
+    { // What the keeper needs through a winter: tools, food, fuel, a bed, a map, the way out
+      const S = hz1 - 0.16, N = hz0 + 0.16, W = hx0 + 0.16, EE = hx1 - 0.16; toolBoard(s, 3.65, 1.22, S, Math.PI, 2); s.box(SURF.wood, 0x6b5138, 3.65, 0.76, S - 0.17, 1.95, 0.06, 0.34, { r: 0.012 }); cans(s, 3.65, S - 0.02, Math.PI, [0x7a2f24, 0x3e4f3a, 0x3e4f3a, 0x7a2f24]);
+      for (const [y, c] of [[0.72, 0x8c3a30], [1.72, 0x2f4d66]]) foldedBunk(s, 8.15, y, S, Math.PI, c); skiRack(s, W, -114.75, E, 3, 4); coats(s, W, -120.1, E, [0x5a3b2a, 0x31473f, 0x3d4350], 6); wallGear(s, 4.55, N, 0); shelves(s, 0.95, N, 0, 1.5, [[2.2, 'tins']], 7);
+      fuseBox(s, EE, -120.6, -E, hh, 3); print('route', EE, 1.62, -115.4, 0.8, -E, 0x3b2a1e); print('month', EE, 1.7, -114.2, 0.42, -E);
+      cable(s, [[7.95, 0.5, -117.9], [8.3, 0.08, -118.3], [8.9, 0.065, -119.1], [9.1, 0.07, -120.3], [9.2, 0.3, -120.6], [9.2, 1.08, -120.62]], 0.02); rug(s, 2.6, -118.2, 2.5, 1.5, [0x4e2724, 0x7d6c50, 0x26343c]);
+      for (let i = 0; i < 13; i++) s.rod(SURF.wood, new THREE.Color(0x7a5a3c).multiplyScalar(0.75 + (i * 7 % 5) * 0.1), W + 0.17, 0.115 + Math.floor(i / 5) * 0.12, hz0 + 1.55 + (i % 5) * 0.135 + (Math.floor(i / 5) % 2) * 0.06, 0.062, 0.32, { axis: 'x', seg: 9 });
+      radioSet(s, 0.0, 0.78, -117.55, E); chair(s, 0.42, -117.2, E); bottles.push([-0.2, 0.78, -118.05], [2.75, 1.645, hz1 - 0.32], [0.55, 2.215, N + 0.14], [1.45, 2.215, N + 0.12]); s.bake();
+      for (const [a, z, d] of [[6.9, hz1, -1], [3.1, hz0, 1]] as const) { frosted(hx0 + a, 1.475, z, 1.74, 0.9, 0, [0, 0, d]); s.box(SURF.wood, 0x36554d, hx0 + a, 1.475, z, 0.045, 0.92, 0.06, { r: 0.01 }); } for (const [x, d] of [[hx0, 1], [hx1, -1]] as const) { frosted(x, 1.475, hz0 + 4.4, 1.94, 0.9, E, [d, 0, 0]); s.box(SURF.wood, 0x36554d, x, 1.475, hz0 + 4.4, 0.06, 0.92, 0.045, { r: 0.01 }); }
+    }
     for (const [x, z] of [[2.4, -118], [6.6, -115.6]]) { s.rod(SURF.paint, 0x2f5548, x, hh - 0.42, z, 0.25, 0.15, { top: 0.06, seg: 18 }); s.rod(SURF.metal, 0x3a404a, x, hh - 0.2, z, 0.014, 0.34, { seg: 6 }); bulb(x, hh - 0.52, z, 'hut', { power: 22, reach: 9 }); }
     // A paraffin lamp by the door burns even without power, so the hut is found in a gust
     for (const [x, z, d] of [[hx0 + 3.75, hz1 + 0.4, 1], [hx0 + 6.4, hz0 - 0.4, -1]]) { s.box(SURF.metal, 0x4a4036, x, 2.12, z - d * 0.12, 0.05, 0.05, 0.3); s.rod(SURF.metal, 0x8a7446, x, 1.8, z, 0.075, 0.05, { seg: 12 }); s.rod(SURF.metal, 0x8a7446, x, 2.03, z, 0.07, 0.07, { top: 0.03, seg: 12 }); bulb(x, 1.91, z, 'fire', { color: '#ffa04a', power: 20, reach: 11, glow: 1.3, matters: 3, drop: 0 }); }
     s.rod(SURF.metal, 0x8a7446, 0.05, 0.84, -116.6, 0.075, 0.07, { seg: 12 }); s.rod(SURF.metal, 0x8a7446, 0.05, 1.08, -116.6, 0.07, 0.06, { top: 0.03, seg: 12 }); bulb(0.05, 0.97, -116.6, 'fire', { color: '#ffa04a', power: 16, reach: 11, glow: 0.9, size: 0.5, drop: -0.25 });
-    signs.place(b, mats.metal, signs.add('発電小屋', '#ffd9a0', { size: 70, plate: '#22160f', frame: false }), hx0 + 2.3, 2.62, hz1 + 0.26, 0.42, 0, 0.06, 0.45);
+    signs.place(b, mats.metal, signs.add('発電小屋', '#ffd9a0', { size: 70, plate: '#22160f', frame: false }), hx0 + 2.3, 2.62, hz1 + 0.26, 0.42, 0, 0.06, 0.2);
   }
   wood(-3.6, -124.6, 3, 1.25, 1.1); wood(-2.3, -115.4, 1, 1.35, 2.4); drums(s, -7, -111.5, [[-0.35, 0, 0x2f5a70], [0.3, 0.1, 0xb8322c], [-0.05, 0.62, 0x2f5a70]]); solid(-7, 0, -111.3, 1.4, 0.95, 1.2, 'metal');
   for (const [x, z, w, h, d] of [[-13.5, -117, 3.2, 2.2, 3.4], [15.4, -112, 3, 1.35, 2.2], [-12.6, -129.5, 3.4, 1.35, 2.2], [13.5, -130.5, 3.6, 2.2, 2.4], [5, -108.3, 3, 1.25, 1.7]] as const) rock(x, z, w, h, d);
@@ -179,14 +203,14 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
       b.box(mats.concrete, e * 3.95, -0.3, cz, 0.7, h + 0.5, len, { color: 0x7a8292 }); solid(e * 3.95, 0, cz, 0.7, 4, len);
       for (let z = z1 - 0.4; z > z0; z -= 2.05) { b.box(mats.concrete, e * 3.5, 0, z, 0.26, h, 0.5, { color: 0x8c94a4 }); s.box(SURF.metal, 0x59616e, e * 3.36, 2.55, z - 1, 0.06, 0.05, 1.6, { r: 0.012 }); }
       s.rod(SURF.metal, 0x8f6a34, e * 3.44, 2.8, cz, 0.05, len, { axis: 'z', seg: 10 }); s.rod(SURF.rubber, 0x15171b, e * 3.46, 2.66, cz, 0.03, len, { axis: 'z', seg: 8 }); s.box(SURF.concrete, 0x6b7280, e * 3.3, 0.12, cz, 0.3, 0.24, len, { r: 0.03 });
-      for (const z of [z0 - 0.1, z1 + 0.1]) { b.box(mats.concrete, e * 4.9, -0.4, z, 2.6, 5.2, 0.7, { color: 0x8a92a2 }); solid(e * 4.9, 0, z, 2.6, 5, 0.7); snowCap(s, e * 4.9, 4.78, z, 2.7, 0.8, 0.3, z + e); drift(s, e * 5.2, z + (z === z0 - 0.1 ? -0.5 : 0.5), 1.8, 1.3, 1.1); }
+      for (const z of [z0 - 0.1, z1 + 0.1]) { b.box(mats.concrete, e * 4.9, -0.4, z, 2.6, 5.2, 0.7, { color: 0x8a92a2 }); solid(e * 4.9, 0, z, 2.6, 5, 0.7); snowCap(s, e * 4.9, 4.78, z, 2.7, 0.8, 0.3, z + e); }
     }
     for (const z of [z0 - 0.1, z1 + 0.1]) { b.box(mats.concrete, 0, h, z, 7.4, 1.4, 0.7, { color: 0x8a92a2 }); snowCap(s, 0, 4.78, z, 7.4, 0.9, 0.34, z); icicles(s, -3.5, 3.5, h, z + (z < cz ? -0.38 : 0.38), z); }
-    b.box(mats.concrete, 0, h, cz, 7.6, 0.4, len, { color: 0x6d7585 }); solid(0, h, cz, 8.6, 0.6, len + 1.4); unseen(0, h + 0.6, cz, 14, 10, len + 1.6); snowCap(s, 0, h + 0.36, cz, 9, len, 0.7, 2);
+    b.box(mats.concrete, 0, h, cz, 7.6, 0.4, len, { color: 0x6d7585 }); solid(0, h, cz, 8.6, 0.6, len + 1.4); unseen(0, h + 0.6, cz, 14, 10, len + 1.6); snowRoof(s, 0, h + 0.36, cz, 9, len, 0.75, 2); fuseBox(s, 3.6, -144.4, -E, h, 9); cableTray(s, -3.0, h - 0.42, cz, len - 1, true, 5); for (const z of [z0 - 0.5, z1 + 0.5]) for (const [t, k] of [[-2.4, 1.2], [2.6, 1.4]]) fringe.push([t, h, z, k]);
     for (let z = z1 - 1.4; z > z0; z -= 2.05) b.box(mats.concrete, 0, h - 0.26, z + 1, 7.2, 0.28, 0.5, { color: 0x8c94a4 });
     crate(-0.5, -146.6, 2.2, 2.05, 1, 0xb9c1cc, false); // Something to start behind
     for (const z of [-141.5, -146]) { s.box(SURF.satin, 0x2a2e36, 0, h - 0.34, z, 1.3, 0.1, 0.22, { r: 0.02 }); bulb(0, h - 0.42, z, 'route', { power: 24, reach: 10 }); } s.bake();
-    signs.place(b, mats.metal, signs.add('雪崩注意 AVALANCHE', '#ffd23f', { size: 60, plate: '#14120a' }), 0, 4.1, z1 + 0.5, 0.5, 0, 0.06, 0.4);
+    signs.place(b, mats.metal, signs.add('雪崩注意 AVALANCHE', '#ffd23f', { size: 60, plate: '#14120a' }), 0, 4.1, z1 + 0.5, 0.5, 0, 0.06, 0.18);
     // The shutter itself: ribbed steel with a hazard stripe, one moving mesh
     const p = new Sculpt(); for (let i = 0; i < 14; i++) p.box(SURF.satin, i % 2 ? 0x6d7686 : 0x59616f, 0, 0.12 + i * 0.242, 0, 7, 0.23, 0.09, { r: 0.03 }); for (let i = 0; i < 22; i++) p.box(SURF.satin, i % 2 ? 0x17181b : 0xd99a1c, -3.35 + i * 0.32, 0.2, 0.052, 0.3, 0.32, 0.02, { r: 0.004 }); for (const e of [-1, 1]) p.box(SURF.metal, 0x3a404a, e * 3.45, 1.7, 0, 0.12, 3.4, 0.2, { r: 0.02 });
     shutter.add(p.build(mats.model)); shutter.position.set(0, 0, -139.2); scene.add(shutter);
@@ -201,7 +225,6 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
   // ---- 5: the relay station --------------------------------------------------------------
   const { x0: sx0, x1: sx1, z0: sz0, z1: sz1, h: sh } = STATION, sw = sx1 - sx0, sd = sz1 - sz0, scx = (sx0 + sx1) / 2, scz = (sz0 + sz1) / 2;
   const consoleAt = new THREE.Vector3(-1.5, 0, -245.9), terrace = new THREE.Vector3(-20.4, 0, -257);
-  const pane = new THREE.MeshStandardMaterial({ color: 0xffd6a0, transparent: true, opacity: 0.16, roughness: 0.1, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide, emissive: 0xffa850, emissiveIntensity: 0.22 });
   {
     /** Concrete outside with ribs and ledges, boards inside. `out` is the direction of the open air. */
     const wall = (x: number, z: number, along: boolean, len: number, gaps: Gap[], out: number) => {
@@ -209,34 +232,48 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
       const bar = (mat: THREE.Material, t: number, y: number, off: number, l: number, h: number, d: number, color: number) => { const [px, pz] = put(t, off); b.box(mat, px, y, pz, along ? d : l, h, along ? l : d, { color }); };
       const part = (surf: Parameters<Sculpt['box']>[0], c: THREE.ColorRepresentation, t: number, y: number, off: number, l: number, h: number, d: number, rr = 0.02) => { const [px, pz] = put(t, off); s.box(surf, c, px, y, pz, along ? d : l, h, along ? l : d, { r: rr }); };
       for (const [a, e, y0, y1] of wallParts(len, sh, gaps)) {
-        const m = (a + e) / 2, l = e - a, q = put(m, 0); bar(mats.concrete, m, y0, out * 0.08, l, y1 - y0, 0.26, 0x8b93a3); bar(mats.matte, m, y0, -out * 0.12, l, y1 - y0, 0.1, 0x6a5442); solid(q[0], y0, q[1], along ? 0.42 : l, y1 - y0, along ? l : 0.42);
-        if (y0 === 0) { part(SURF.wood, 0x3f3026, m, 0.5, -out * 0.18, l, 0.9, 0.04); part(SURF.wood, 0x2c211a, m, 0.97, -out * 0.19, l, 0.06, 0.07); part(SURF.concrete, 0x5b6270, m, 0.22, out * 0.24, l, 0.44, 0.1, 0.03); for (let t = a + 0.35; t < e; t += 0.7) part(SURF.wood, 0x4d3b2e, t, 0.5, -out * 0.2, 0.05, 0.84, 0.03, 0.008); }
+        const m = (a + e) / 2, l = e - a, q = put(m, 0); bar(mats.concrete, m, y0, out * 0.08, l, y1 - y0, 0.26, 0x8b93a3); bar(mats.matte, m, y0, -out * 0.12, l, y1 - y0, 0.1, 0x241b15); { const [ax, az] = put(a, -out * 0.182), [ex, ez] = put(e, -out * 0.182); planks(s, along ? 'z' : 'x', along ? ax - 0.012 : ax, along ? ax + 0.012 : ex, y0, y1, along ? az : az - 0.012, along ? ez : az + 0.012, 0.19, 0x7d6750, Math.round(a * 7 + x + z)); } solid(q[0], y0, q[1], along ? 0.42 : l, y1 - y0, along ? l : 0.42);
+        if (y0 === 0) { part(SURF.wood, 0x3d4a42, m, 0.5, -out * 0.2, l, 0.9, 0.03); part(SURF.wood, 0x2d3832, m, 0.97, -out * 0.21, l, 0.06, 0.06); part(SURF.concrete, 0x5b6270, m, 0.22, out * 0.24, l, 0.44, 0.1, 0.03); for (let t = a + 0.35; t < e; t += 0.7) part(SURF.wood, 0x46554c, t, 0.5, -out * 0.216, 0.05, 0.84, 0.02, 0.006); }
       }
       for (let t = 0; t <= len + 0.1; t += len / Math.round(len / 3.6)) if (!gaps.some(([a, e]) => t > a - 0.3 && t < e + 0.3)) { part(SURF.concrete, 0x7d8596, t, sh / 2, out * 0.27, 0.42, sh, 0.24, 0.04); part(SNOW, 0xc9d9f0, t, 0.5, out * 0.42, 0.5, 0.14, 0.16, 0.05); }
       for (const [a, e, y0, y1] of gaps) {
         const m = (a + e) / 2, l = e - a, c = 0x2b3f52; for (const k of [a, e]) part(SURF.satin, c, k, (y0 + y1) / 2, 0, 0.12, y1 - y0 + 0.1, 0.54); part(SURF.satin, c, m, y1, 0, l + 0.24, 0.12, 0.54); part(SNOW, 0xc9d9f0, m, y1 + 0.1, out * 0.27, l + 0.3, 0.1, 0.24, 0.04);
-        if (y0 > 0) { part(SURF.satin, c, m, y0, 0, l + 0.24, 0.1, 0.58); part(SNOW, 0xc9d9f0, m, y0 + 0.08, out * 0.2, l, 0.08, 0.2, 0.035); for (let k = 1; k < Math.round(l / 1.1); k++) part(SURF.satin, c, a + (k * l) / Math.round(l / 1.1), (y0 + y1) / 2, 0.0, 0.05, y1 - y0, 0.07, 0.01); const [px, pz] = put(m, 0); b.panel(pane, px, (y0 + y1) / 2, pz, l, y1 - y0, { ry: along ? E : 0 }); world.add(px, y0, pz, along ? 0.1 : l, y1 - y0, along ? l : 0.1, { bulletproof: false, kind: 'glass' }); }
+        if (y0 > 0) { part(SURF.satin, c, m, y0, 0, l + 0.24, 0.1, 0.58); part(SNOW, 0xc9d9f0, m, y0 + 0.08, out * 0.2, l, 0.08, 0.2, 0.035); for (let k = 1; k < Math.round(l / 1.1); k++) part(SURF.satin, c, a + (k * l) / Math.round(l / 1.1), (y0 + y1) / 2, 0.0, 0.05, y1 - y0, 0.07, 0.01); const [px, pz] = put(m, 0), n = Math.round(l / 1.1); for (let k = 0; k < n; k++) { const [wx, wz] = put(a + ((k + 0.5) * l) / n, 0); frosted(wx, (y0 + y1) / 2, wz, l / n - 0.04, y1 - y0, along ? E : 0, [along ? -out : 0, 0, along ? 0 : -out]); } world.add(px, y0, pz, along ? 0.1 : l, y1 - y0, along ? l : 0.1, { bulletproof: false, kind: 'glass' }); }
       }
       s.bake();
     };
     wall(sx0, sz1, false, sw, [[2, 5.4, 0.95, 2.25], [9.9, 12.3, 0, 2.45], [15.2, 19, 0.95, 2.25]], 1); wall(sx0, sz0, false, sw, [[4, 6.2, 0, 2.45], [15.6, 19, 0.95, 2.25]], -1);
     wall(sx0, sz0, true, sd, [[2.4, 5, 0.95, 2.25], [8.4, 11.4, 0.95, 2.25]], -1); wall(sx1, sz0, true, sd, [[3.6, 5.8, 0, 2.45], [8.6, 11.6, 0.95, 2.25]], 1);
-    b.box(mats.matte, scx, 0, scz, sw, 0.045, sd, { color: 0x574436 }); for (let x = sx0 + 0.3; x < sx1; x += 0.36) b.box(mats.matte, x, 0.045, scz, 0.02, 0.004, sd, { color: 0x1f1712 });
+    b.box(mats.matte, scx, 0, scz, sw, 0.03, sd, { color: 0x1b1410 }); planks(s, 'flat', sx0, sx1, 0.02, 0.045, sz0, sz1, 0.23, 0x6e5a48, 11);
     b.box(mats.concrete, scx, sh, scz, sw + 0.9, 0.34, sd + 0.9, { color: 0x7a8292 }); for (const e of [-1, 1]) { b.box(mats.concrete, scx, sh + 0.34, scz + e * (sd / 2 + 0.3), sw + 0.9, 0.35, 0.3, { color: 0x8b93a3 }); b.box(mats.concrete, scx + e * (sw / 2 + 0.3), sh + 0.34, scz, 0.3, 0.35, sd + 0.9, { color: 0x8b93a3 }); icicles(s, sx0 - 0.4, sx1 + 0.4, sh, scz + e * (sd / 2 + 0.44), 50 + e); }
-    snowCap(s, scx, sh + 0.34, scz, sw + 0.6, sd + 0.6, 0.5, 12); solid(scx, sh, scz, sw + 0.9, 0.7, sd + 0.9); unseen(scx, sh + 0.7, scz, sw + 0.9, 10, sd + 0.9);
-    for (let x = sx0 + 2.2; x < sx1; x += 2.9) b.box(mats.matte, x, sh - 0.26, scz, 0.24, 0.26, sd, { color: 0x3a2c22 });
+    snowRoof(s, scx, sh + 0.36, scz, sw + 0.35, sd + 0.35, 0.46, 12, 0, 0.02); for (const e of [-1, 1]) snowRoof(s, scx, sh + 0.69, scz + e * (sd / 2 + 0.3), sw + 0.95, 0.34, 0.15, 30 + e, 0, 0.05); for (const [t, k] of [[-12, 1.1], [-6, 1.3], [-4.4, 0.9], [1.4, 1.2], [7.6, 1]]) fringe.push([t, sh, sz1 + 0.46, k]); solid(scx, sh, scz, sw + 0.9, 0.7, sd + 0.9); unseen(scx, sh + 0.7, scz, sw + 0.9, 10, sd + 0.9);
+    for (let x = sx0 + 2.2; x < sx1; x += 2.9) s.box(SURF.wood, 0x4a3a2d, x, sh - 0.13, scz, 0.24, 0.26, sd, { r: 0.02 });
     // Two rows of radio racks split the room, so there are three ways through it
     for (const x of [-7.6, 3.6]) { racks(s, x, -240.2, true, 4, Math.round(x)); solid(x, 0, -240.2, 0.72, 2.15, 4, 'metal'); }
     desk(s, -2, -238.8, false, 2.6, 7); solid(-2, 0, -238.8, 2.6, 0.8, 0.85, 'soft'); desk(s, 6.9, -236.2, false, 2.2, 9); solid(6.9, 0, -236.2, 2.2, 0.8, 0.85, 'soft'); stove(s, -12.1, -235.1, 2.3, sh); solid(-12.1, 0, -235.1, 0.7, 1.1, 0.7, 'metal'); bulb(-11.6, 0.65, -235.6, 'fire', { color: '#ff7a30', power: 8, reach: 6, size: 0.5, glow: 0.8, drop: 0, flicker: 0.12 }); crate(-11.7, -243.5, 1.2, 1.1, 1.8, 0x7a5230, false); crate(7.6, -246.6, 1.5, 1.2, 1, 0x55606f, false);
-    for (const [x, z] of [[-10.2, -240], [-2, -237.4], [-2, -243.2], [6.4, -240.5]]) { s.rod(SURF.paint, 0x2f5548, x, sh - 0.62, z, 0.27, 0.16, { top: 0.06, seg: 18 }); s.rod(SURF.metal, 0x3a404a, x, sh - 0.33, z, 0.014, 0.5, { seg: 6 }); bulb(x, sh - 0.73, z, 'station', { power: 24, reach: 10 }); }
+    for (const [x, z] of [[-10.2, -240], [-2, -237.4], [-2, -243.2], [6.4, -240.5]]) { s.rod(SURF.paint, 0x2f5548, x, sh - 0.62, z, 0.27, 0.16, { top: 0.06, seg: 18 }); s.rod(SURF.metal, 0x3a404a, x, sh - 0.33, z, 0.014, 0.5, { seg: 6 }); bulb(x, sh - 0.73, z, 'station', { power: 34, reach: 12 }); }
     // Transmitter desk under the monitors
     s.box(SURF.satin, 0x2b303a, consoleAt.x, 0.45, -247.0, 5.6, 0.9, 0.8, { r: 0.03 }); s.box(SURF.metal, 0x59616f, consoleAt.x, 0.98, -246.85, 5.6, 0.07, 0.95, { rx: 0.22, r: 0.02 }); solid(consoleAt.x, 0, -247.1, 5.6, 1.05, 1); const q = seeded(77); for (let i = 0; i < 30; i++) s.box(SURF.glow, hdr(q() < 0.7 ? '#ffb84a' : '#7dffc0', 1.5), consoleAt.x - 2.5 + i * 0.172, 1.04 - (i % 3) * 0.035, -246.95 + (i % 3) * 0.17, 0.1, 0.02, 0.05, { rx: 0.22, r: 0.005 }); for (let i = 0; i < 9; i++) { s.rod(SURF.satin, 0x15171c, consoleAt.x - 2.3 + i * 0.57, 0.99, -246.5, 0.035, 0.07, { seg: 12 }); }
     s.limb(SURF.metal, 0x8a929f, [consoleAt.x + 0.3, 1.02, -246.75], [consoleAt.x + 0.18, 1.32, -246.55], [[0, 0.012, 0.012], [0.5, 0.012, 0.012, 0.03], [1, 0.012, 0.012]], { seg: 6 }); s.rod(SURF.rubber, 0x101114, consoleAt.x + 0.18, 1.35, -246.54, 0.035, 0.09, { seg: 12 }); s.bake();
+    { // The room of somebody who spends the winter here
+      const S = sz1 - 0.205, N = sz0 + 0.205, W = sx0 + 0.205, EE = sx1 - 0.205, C = consoleAt.x; s.bake();
+      print('net', -5.3, 1.75, S, 1.35, Math.PI, 0x2a2019); coats(s, 0.75, S, Math.PI, [0x8c3a22, 0x31473f, 0x3d4350, 0x6a5a3a], 12); shelves(s, 7.75, S, Math.PI, 1.9, [[0.35, 'gear'], [0.8, 'books'], [1.25, 'books'], [1.7, 'tins']], 14, true);
+      skiRack(s, W, -241.4, E, 4, 9); shelves(s, W, -247.0, E, 1.5, [[1.35, 'books'], [1.85, 'gear']], 15); print('route', EE, 1.7, -240.8, 0.85, -E, 0x2a2019); fuseBox(s, EE, -245.4, -E, sh, 6); shelves(s, EE, -235.3, -E, 1.5, [[1.35, 'tins'], [1.8, 'gear']], 17);
+      lockers(s, -11.3, N, 0, 4); wallGear(s, -5.55, N, 0); print('clock', 1.95, 2.6, N, 0.42, 0, 0x15171c); print('month', 1.95, 1.85, N, 0.42, 0); shelves(s, 7.7, N, 0, 1.9, [[1.55, 'gear'], [2.05, 'books']], 18);
+      // Cables: from the racks up to trays, along the ceiling, and across the floor to the desk
+      cableTray(s, C - 0.55, sh - 0.52, -243.6, 13, false, 21); for (const x of [-7.6, 3.6]) { cableTray(s, x, sh - 0.62, -241.2, 5.6, true, 22 + x); for (let i = 0; i < 6; i++) cable(s, [[x + (i % 3 - 1) * 0.12, sh - 0.58, -241.7 + i * 0.6], [x + (i % 2) * 0.15, sh - 0.95, -241.75 + i * 0.6], [x, 2.14, -241.7 + i * 0.6]], 0.013, [0x121418, 0x5a2a20, 0x2b3440][i % 3]); }
+      for (let i = 0; i < 4; i++) cable(s, [[-7.2, 0.055, -241.6 - i * 0.12], [-6.2 + i * 0.1, 0.055, -242.4 - i * 0.2], [-5.4 + i * 0.1, 0.055, -244 - i * 0.12], [-4.6, 0.055, -246.2 + i * 0.09], [-4.25, 0.06, -246.9]], 0.011 + (i % 2) * 0.004, [0x121418, 0x121418, 0x5a2a20, 0x2b3440][i]);
+      radioSet(s, -2.55, 0.78, -238.75, 0); radioSet(s, 6.3, 0.78, -236.25, Math.PI); chair(s, -2, -238.35, 0.2, 0x4a2f20); chair(s, 6.9, -236.62, Math.PI + 0.3, 0x2f3d36); chair(s, C + 2.3, -246.52, 0.25, 0x33281f); rug(s, -2.1, -241.4, 3.4, 2, [0x472525, 0x7d6c50, 0x212f37]);
+      bottles.push([7.15, 1.715, S - 0.15], [8.3, 1.715, S - 0.13], [EE - 0.14, 1.365, -235.7], [EE - 0.12, 1.365, -234.9], [-11.6, 1.1, -243.1], [-11.9, 1.1, -243.7], [-1.3, 0.78, -238.95], [7.5, 0.78, -236.1]); s.bake();
+      // Outside walls: pipes, a ladder; aerials on the roof
+      const O = sz1 + 0.44, T = sh + 0.7; for (const [y, k] of [[2.98, 0.032], [2.88, 0.024], [2.8, 0.024]]) s.rod(SURF.metal, 0x7b8492, -8.3, y, O, k, 8.6, { axis: 'x', seg: 9 }); for (let x = -12.3; x < -4; x += 1.3) s.box(SURF.metal, 0x4b525e, x, 2.89, O - 0.02, 0.05, 0.3, 0.09, { r: 0.008 }); for (const e of [-0.21, 0.21]) s.rod(SURF.metal, 0x8a6a34, 7.9 + e, 2.45, O, 0.022, 3.7, { seg: 8 }); for (let y = 0.75; y < 4.2; y += 0.3) s.rod(SURF.metal, 0x8a6a34, 7.9, y, O, 0.015, 0.42, { axis: 'x', seg: 7 });
+      yagi(s, -4.2, T, -236.4, 2.6, 0.7); yagi(s, 2.2, T, -237.2, 3.4, -0.9); yagi(s, 7.6, T, -238.4, 2.2, 2.2); s.bake();
+    }
     // Outside: lamps over the doors, name, dishes on the roof, the mast
     for (const [x, z] of [[-1.9, sz1 + 0.62], [sx1 + 0.62, -243.3], [-7.9, sz0 - 0.62]]) { s.rod(SURF.paint, 0x2f5548, x, 2.95, z, 0.26, 0.15, { top: 0.06, seg: 18 }); bulb(x, 2.84, z, 'station', { power: 20, reach: 13, size: 0.8, drop: 0.45 }); }
-    signs.place(b, mats.metal, signs.add('風峰中継所', '#ffd9a0', { size: 96, plate: '#1b140e', frame: false }), -1.9, 3.95, sz1 + 0.75, 0.85, 0, 0.1, 0.4); signs.place(b, mats.metal, signs.add('KAZAMINE RELAY', '#ffd9a0', { size: 60, plate: '#1b140e', frame: false }), -1.9, 3.3, sz1 + 0.75, 0.34, 0, 0.1, 0.4);
+    signs.place(b, mats.metal, signs.add('風峰中継所', '#ffd9a0', { size: 96, plate: '#1b140e', frame: false }), -1.9, 3.95, sz1 + 0.75, 0.85, 0, 0.1, 0.18); signs.place(b, mats.metal, signs.add('KAZAMINE RELAY', '#ffd9a0', { size: 60, plate: '#1b140e', frame: false }), -1.9, 3.3, sz1 + 0.75, 0.34, 0, 0.1, 0.18);
     dish(s, -9, sh + 0.8, -240, 2.5, 0.6, 0.35); dish(s, 5.6, sh + 0.8, -244, 1.9, -0.7, 0.5); for (let i = 0; i < 4; i++) s.rod(SURF.metal, 0x8a929f, -3 + i * 1.4, sh + 2.2, -236.2, 0.025, 3.4, { seg: 6 }); s.bake();
-    signs.place(b, mats.metal, signs.add('ORISON 管理区域', '#cfe6ff', { size: 60, plate: '#0f3a78' }), 6.4, 2.75, sz1 + 0.46, 0.42, 0, 0.05, 0.5);
+    signs.place(b, mats.metal, signs.add('ORISON 管理区域', '#cfe6ff', { size: 60, plate: '#0f3a78' }), 4.4, 2.75, sz1 + 0.46, 0.42, 0, 0.05, 0.22);
   }
   const MAST = { x: 16, z: -246, h: 46 };
   mast(s, MAST.x, MAST.z, MAST.h); for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { s.box(SURF.concrete, 0x6b7280, MAST.x + p * 1.7, 0.3, MAST.z + q * 1.7, 1, 0.7, 1, { r: 0.08 }); solid(MAST.x + p * 1.7, 0, MAST.z + q * 1.7, 1, 2.4, 1); } unseen(MAST.x, 2.4, MAST.z, 4.4, 12, 4.4);
@@ -265,10 +302,22 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
   // ---- Assemble ----------------------------------------------------------------------------------
   s.into(b, mats.model); const padGlow = pads.build();
   const PATH: [number, number][] = [[8, 2], [4.6, -6], [-1, -10], [5.6, -17], [-0.5, -24], [5, -32], [6.6, -40], [2, -49], [-1.5, -54], [0.2, -61], [-1, -70], [-3, -79], [-1.8, -85], [-6.5, -95], [-7.6, -101], [0, -109], [1.3, -113], [1.4, -118], [6.9, -122.8], [3, -127], [2.6, -132], [0, -138], [0, -150], [-2, -158], [1, -168], [1, -178], [-1, -190], [-6, -202], [-7.2, -209], [-4, -219], [-4.4, -226], [-1.9, -233], [-4.6, -238], [-1.6, -244]];
-  scene.add(b.build(34), padGlow, groundMesh(air, paintGround(world.boxes, PATH)), glows.build(air));
-  const trees = treeSpots(150), wooden = new Sculpt(); pine(wooden, 4); const forest = new THREE.InstancedMesh(wooden.merge(), mats.model, trees.length); trees.forEach((m, i) => forest.setMatrixAt(i, m)); forest.frustumCulled = false; scene.add(forest);
+  const ROAD: [number, number][] = [[12, 3.4], [11.2, -4], [10.7, -14], [10.5, -21], [9.4, -30], [6.8, -40], [4.4, -50], [3.5, -58], [3.5, -66]], SKIS: [number, number][] = [[-7.5, 1], [-8.2, -8], [-9.8, -18], [-8.6, -30], [-8.4, -42], [-9.6, -54], [-15.6, -66], [-13.4, -76], [-8.6, -84], [-8.4, -96], [-9.6, -106], [-3.6, -111.6]];
+  const bed = new SnowBed(world.boxes, { path: PATH, road: ROAD, skis: SKIS, clear: [...pads.list.map((p): [number, number, number] => [p.x, p.z, 1.25]), ...PATH.map(([x, z]): [number, number, number] => [x, z, 0.5])], roofs: ROOFS.map((q) => [q.x0, q.x1, q.z0, q.z1]) });
+  scene.add(b.build(34), padGlow, groundMesh(air, bed), glows.build(air));
+  // Trees next to the path are whole; the rest of the wood is one flat picture each. In three stretches, so those behind the player are not drawn.
+  const trees = treeSpots(430), whole = (x: number, z: number) => z < 9 && x < edgesAt(z).east + 10;
+  [[60, -34, 0, 3, 6], [-34, -78, 1, 0, 3], [-78, -170, 1, 2, 7]].forEach(([from, to, ...kinds], i) => { const wood = plantForest(renderer, trees.filter((t) => t.z <= from && t.z > to), { near: whole, seed: 5 + i, kind: (_, t) => kinds[Math.min(2, Math.floor((t * 1.12) ** 1.3 * 3))] }); for (const m of new Set(wood.children.filter((m) => m instanceof THREE.InstancedMesh).map((m) => (m as THREE.Mesh).material))) swaying(m as THREE.MeshStandardMaterial, air); scene.add(wood); });
   const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 10, 8), new THREE.MeshBasicMaterial(), bulbs.length); bulbs.forEach((l, i) => { beads.setMatrixAt(i, new THREE.Matrix4().makeScale(l.glow.size < 0.1 ? 0 : 1, 1, 1).setPosition(l.glow.x, l.glow.y, l.glow.z)); beads.setColorAt(i, l.color); }); beads.frustumCulled = false; scene.add(beads);
-  const snow = new Blizzard(air, 9000, ROOFS.map((q) => [q.x0, q.x1, q.z0, q.z1])); const eyes = new Eyes(air); scene.add(snow.mesh, eyes.points);
+  bulbs.forEach((l, i) => { if (l.lamp && !l.lamp.matters && l.glow.size > 0.7) breakables.add({ kind: 'lamp', at: { x: l.glow.x, y: l.glow.y + 0.05, z: l.glow.z }, size: { x: 0.34, y: 0.3, z: 0.34 }, hits: 1, mesh: beads, index: i, lamp: l.lamp, color: l.color, onBreak: () => { l.dead = true; } }); });
+  { // Many of a kind in one draw call each: bottles, and fringes of icicles
+    const one = (f: (p: Sculpt) => void) => { const p = new Sculpt(); f(p); return p.merge(); }, turn = new THREE.Matrix4(), size = new THREE.Vector3(), many = (g: THREE.BufferGeometry, n: number, at: (i: number) => void) => { const m = new THREE.InstancedMesh(g, mats.model, n); for (let i = 0; i < n; i++) { at(i); m.setMatrixAt(i, turn); } m.computeBoundingSphere(); scene.add(m); return m; };
+    const flask = many(one((p) => { p.add(new THREE.LatheGeometry([[0, 0], [0.036, 0.002], [0.038, 0.02], [0.038, 0.16], [0.03, 0.19], [0.014, 0.225], [0.013, 0.27], [0.016, 0.285], [0, 0.285]].map(([a, c]) => new THREE.Vector2(a, c)), 14), SURF.glass, 0x1f3d2c); p.rod(SURF.cloth, 0xddd2b2, 0, 0.095, 0, 0.0388, 0.075, { seg: 14 }); }), bottles.length, (i) => turn.makeRotationY(i * 2.1).setPosition(...bottles[i]));
+    bottles.forEach(([x, y, z], i) => breakables.add({ kind: 'bottle', at: { x: x, y: y + 0.14, z: z }, size: { x: 0.09, y: 0.29, z: 0.09 }, hits: 1, mesh: flask, index: i, color: 0x2f6a48 }));
+    const ice = many(one((p) => icicles(p, -0.5, 0.5, 0, 0, 3)), fringe.length, (i) => { const [x, y, z, k] = fringe[i]; turn.makeRotationY((i % 2) * Math.PI).scale(size.set(1, 0.9 * k, 1)).setPosition(x, y, z); });
+    fringe.forEach(([x, y, z, k], i) => breakables.add({ kind: 'ice', at: { x: x, y: y - 0.25 * k, z: z }, size: { x: 1, y: 0.5 * k, z: 0.12 }, hits: 1, mesh: ice, index: i, color: 0xbfe0f0 }));
+  }
+  const snow = new Blizzard(air, 9000, ROOFS.map((q) => [q.x0, q.x1, q.z0, q.z1])); const eyes = new Eyes(air), spin = new Spindrift(air, world.boxes, ROOFS.map((q) => [q.x0, q.x1, q.z0, q.z1])); scene.add(snow.mesh, eyes.points, spin.mesh);
   const RED = new THREE.Color('#ff2a1c').multiplyScalar(1.6), AMBER = new THREE.Color('#ff9a1a').multiplyScalar(1.6);
 
   // Rings of light that climb the mast while it sends
@@ -283,8 +332,8 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
   // Six monitors over the transmitter desk, one picture spread across them
   const [screen, sg] = canvas(1536, 768), screenTex = texture(screen, true, false), monitors = new THREE.MeshBasicMaterial({ map: screenTex }); monitors.color.setScalar(1.7);
   {
-    const parts = new Batcher(); for (let i = 0; i < 6; i++) { const c = i % 3, row = i < 3 ? 0 : 1; const x = consoleAt.x + (c - 1) * 1.62, y = 2.62 - row * 0.93; parts.panel(monitors, x, y, sz0 + 0.36, 1.5, 0.8, { region: [c / 3 + 0.004, row ? 0.005 : 0.505, (c + 1) / 3 - 0.004, row ? 0.495 : 0.995] }); parts.box(mats.metal, x, y - 0.44, sz0 + 0.26, 1.58, 0.88, 0.16, { color: 0x1b1e25 }); }
-    const g = parts.build(); for (const m of g.children as THREE.Mesh[]) if (m.material === monitors) m.geometry.deleteAttribute('color'); scene.add(g);
+    const parts = new Batcher(); for (let i = 0; i < 6; i++) { const c = i % 3, row = i < 3 ? 0 : 1; const x = consoleAt.x + (c - 1) * 1.62, y = 2.62 - row * 0.93; const one = new Batcher(); one.panel(monitors, 0, 0, 0, 1.5, 0.8, { region: [c / 3 + 0.004, row ? 0.005 : 0.505, (c + 1) / 3 - 0.004, row ? 0.495 : 0.995] }); const g = one.build(); g.position.set(x, y, sz0 + 0.36); for (const m of g.children as THREE.Mesh[]) m.geometry.deleteAttribute('color'); scene.add(g); breakables.add({ kind: 'screen', at: { x, y, z: sz0 + 0.36 }, size: { x: 1.5, y: 0.8, z: 0.1 }, hits: 2, mesh: g, color: 0x9fd0ff }); parts.box(mats.metal, x, y - 0.44, sz0 + 0.26, 1.58, 0.88, 0.16, { color: 0x1b1e25 }); }
+    scene.add(parts.build());
   }
   let onAir: OnAir = 'jammed', share = 0, redraw = 0;
   const text = (t: string, x: number, y: number, size: number, fill: string, font = LATIN, align: CanvasTextAlign = 'left', max?: number) => { sg.font = `700 ${size}px ${font}`; sg.fillStyle = fill; sg.textAlign = align; sg.fillText(t, x, y, max); };
@@ -315,7 +364,7 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
   const night = new THREE.Color(NIGHT), white = new THREE.Color(GUST), lampLit = new THREE.Color('#8a6a45'), tone = new THREE.Color(), beadTone = new THREE.Color();
 
   const map: MountainMap = {
-    scene, collision: world, nav, lights, mats, pads, mirror: null, unmirrored: [], tint: [0.94, 1.0, 1.08], footstep: 'snow',
+    scene, collision: world, nav, lights, mats, pads, mirror: null, breakables, unmirrored: [], tint: [0.94, 1.0, 1.08], footstep: 'snow',
     storm, generator: new THREE.Vector3(4.6, 0, -117.9), console: consoleAt, terrace,
     gate: { get open() { return gateOpen; }, set(open) { if (gateOpen === open) return; gateOpen = open; gateBox.enabled = !open; nav.rebuild(); } },
     setPower(on, atOnce = false) { if (!on || powered) return; powered = true; switchOn('hut', atOnce); switchOn('route', atOnce); },
@@ -332,13 +381,14 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
       let warm = 0; for (const l of bulbs) if (l.level > 0.1 && l.full > 0.9) warm += l.level * Math.max(0, 1 - Math.hypot(l.glow.x - eye.x, l.glow.y - eye.y, l.glow.z - eye.z) / 14) * 0.4;
       tone.copy(night).lerp(white, k).lerp(lampLit, Math.min(0.55, warm) * k); air.uFog.value.copy(tone);
       const fog = scene.fog as THREE.FogExp2; fog.color.copy(tone); fog.density = air.uThick.value; pads.haze.value = 0.012 + k * 0.09;
-      hemi.intensity = 0.8 + k * 0.6; moon.intensity = 0.95 * (1 - k * 0.92);
-      sky.position.copy(eye); valley.update(eye); snow.update(dt, eye); pads.update(dt, time);
+      hemi.intensity = 0.72 + k * 0.7; moon.intensity = 1.5 * (1 - k * 0.95);
+      for (const t of breakables.list) if (!t.broken && (t.kind === 'pane' || t.kind === 'screen')) t.mesh!.visible = Math.hypot(t.at.x - eye.x, t.at.z - eye.z) < 38; // Each is a draw call of its own
+      sky.position.copy(eye); valley.update(eye); snow.update(dt, eye); spin.update(dt); pads.update(dt, time);
       map.footstep = inRoof(eye.x, eye.z) ? 'metal' : 'snow';
       bulbs.forEach((l, i) => {
         if (l.power && l.level < 0.999 && (l.wait -= dt) <= 0) { l.level = Math.min(1, l.level + dt * 5); }
-        const f = l.level * (l.level > 0.05 && l.level < 0.95 ? Number(Math.sin(time * 60 + i) > -0.2) : 1);
-        l.glow.power = l.full * f; if (l.lamp) l.lamp.on = l.level > 0.5; beads.setColorAt(i, beadTone.copy(l.color).multiplyScalar(0.03 + 0.97 * f));
+        const f = l.dead ? 0 : l.level * (l.level > 0.05 && l.level < 0.95 ? Number(Math.sin(time * 60 + i) > -0.2) : 1);
+        l.glow.power = l.full * f; if (l.lamp) l.lamp.on = l.level > 0.5 && !l.dead; beads.setColorAt(i, beadTone.copy(l.color).multiplyScalar(0.03 + 0.97 * f));
       });
       glows.update(); beads.instanceColor!.needsUpdate = true;
       gateUp = damp(gateUp, gateOpen ? 1 : 0, 1.6, dt); shutter.position.y = gateUp * 3.3; shutter.visible = gateUp < 0.995;

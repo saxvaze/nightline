@@ -3,6 +3,13 @@ export type Surface = 'snow' | 'bridge' | 'tunnel';
 /** Metres per second. The train never moves; the mountains do. */
 export const TRAIN_SPEED = 44;
 
+/** The train itself: length of a carriage, and from one carriage to the next. The front of the first one is towards -z. */
+export const CAR_LENGTH = 22, CAR_STEP = 23.6;
+export const carZ = (i: number) => -i * CAR_STEP - CAR_LENGTH / 2;
+
+/** Top of the sleepers. The floor of the carriages is y 0. */
+export const RAIL_Y = -1.55;
+
 /** Every length is a multiple of this, so scenery chunks never straddle two surfaces. */
 export const CHUNK = 80;
 

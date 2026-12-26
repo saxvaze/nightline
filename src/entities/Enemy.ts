@@ -5,7 +5,7 @@ import type { Spot } from '../world/Nav';
 import { clamp, damp, lerp } from '../world/random';
 import type { GameMap } from '../maps/GameMap';
 import { droneModel, goDark, spinRotors } from './drone';
-import { GUARDS, HEAVY, HIP, humanoid } from './figures';
+import { Body, Carriage, Fall, GUARDS, HEAVY } from './figures';
 import { Trail } from './hunt';
 
 export type EnemyKind = 'guard' | 'heavy' | 'drone';
@@ -36,24 +36,13 @@ export interface Arena {
   shoot(e: Enemy, from: THREE.Vector3, hit: boolean): void;
 }
 
-interface Rig { root: THREE.Group; torso: THREE.Group; head: THREE.Group; legs: { thigh: THREE.Group; shin: THREE.Group }[] }
 /** How high the middle of a crashed drone lies. */
 const WRECK = 0.17;
-const cache = new WeakMap<Materials, Map<string, THREE.Group>>();
+const drones = new WeakMap<Materials, THREE.Group>();
+function drone(m: Materials) { let d = drones.get(m); if (!d) drones.set(m, (d = droneModel(m))); return d.clone(); }
 
 let next = 0;
-function model(m: Materials, kind: EnemyKind): Rig {
-  let kinds = cache.get(m);
-  if (!kinds) cache.set(m, (kinds = new Map()));
-  // Guards come in a few looks, so a group does not read as copies of one person.
-  const look = kind === 'guard' ? next++ % GUARDS.length : 0, key = kind + look;
-  if (!kinds.has(key)) kinds.set(key, kind === 'drone' ? droneModel(m) : humanoid(m, kind === 'heavy' ? HEAVY : GUARDS[look]));
-  const root = kinds.get(key)!.clone();
-  if (kind === 'drone') return { root, torso: root.children[0] as THREE.Group, head: root.children[0] as THREE.Group, legs: [] };
-  const [torso, l, r] = root.children as THREE.Group[];
-  const last = (g: THREE.Group) => g.children[g.children.length - 1] as THREE.Group;
-  return { root, torso, head: last(torso), legs: [l, r].map((t) => ({ thigh: t, shin: last(t) })) };
-}
+const UP = new THREE.Vector3(0, 1, 0);
 
 export class Enemy {
   readonly pos = new THREE.Vector3();
@@ -66,10 +55,18 @@ export class Enemy {
   gone = false;
   /** Set when a loot drop has been handled. */
   looted = false;
-  private rig: Rig;
+  private body: Body | null = null;
+  private carriage: Carriage | null = null;
+  private fall: Fall | null = null;
+  /** Ground covered on foot in this frame. */
+  private step = { x: 0, z: 0 };
+  /** Where on the body the last shot landed, and which way it pushed. Seen from the body. */
+  private wound = { x: 0, y: 1.2 };
+  private push = { x: 0, z: 1 };
+  private blow = 1;
+  private machine: THREE.Group | null = null;
   private vel = new THREE.Vector3();
   private pitch = 0;
-  private walk = Math.random() * 6;
   private duck = 0;
   private wantDuck = false;
   private path: Spot[] = [];
@@ -81,7 +78,6 @@ export class Enemy {
   private stagger = 0;
   private recoil = 0;
   private dying = 0;
-  private fallDir = 1;
   private sees = false;
   private lost = 0;
   private hover = 3;
@@ -101,20 +97,24 @@ export class Enemy {
   constructor(readonly kind: EnemyKind, mats: Materials, x: number, y: number, z: number, yaw: number) {
     this.spec = SPECS[kind];
     this.health = this.spec.health;
-    this.rig = model(mats, kind);
-    this.rig.root.scale.setScalar(this.spec.scale);
+    // Guards come in a few looks, so a group does not read as copies of one person.
+    if (kind === 'drone') this.machine = drone(mats);
+    else { const l = kind === 'heavy' ? HEAVY : GUARDS[next++ % GUARDS.length]; this.body = new Body(mats, l); this.body.root.scale.setScalar(this.spec.scale * l.tall * (0.988 + Math.random() * 0.02)); this.carriage = new Carriage(this.body); }
     this.pos.set(x, y, z); this.yaw = yaw; this.home = z;
     if (kind === 'drone') this.hover = 2.6 + Math.random() * 1.2;
     this.draw(0);
   }
 
-  get object() { return this.rig.root; }
+  get object() { return (this.body?.root ?? this.machine)!; }
   private get tall() { return (1 - this.duck * 0.33) * this.spec.scale; }
   eye() { return this.kind === 'drone' ? this.pos.clone() : new THREE.Vector3(this.pos.x, this.pos.y + 1.6 * this.tall, this.pos.z); }
+  /** Where shots are judged from: chest height, so cover protects the player as it looks. The drawn gun is higher, see `barrel`. */
   muzzle() {
     const s = this.kind === 'drone' ? new THREE.Vector3(0, -0.17, -0.35) : new THREE.Vector3(0.03, 1.2 * this.tall / this.spec.scale, -0.9);
-    return s.multiplyScalar(this.spec.scale).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).add(this.pos);
+    return s.multiplyScalar(this.spec.scale).applyAxisAngle(UP, this.yaw).add(this.pos);
   }
+  /** Where the flash and the beam start: the end of the gun in its hands. */
+  barrel() { return this.body ? this.body.tip().multiplyScalar(this.body.root.scale.x).applyAxisAngle(UP, this.yaw).add(this.pos) : this.muzzle(); }
 
   hitTest(o: P3, d: P3, max: number): { dist: number; head: boolean } | null {
     if (this.dead) return null;
@@ -122,7 +122,9 @@ export class Enemy {
     if (this.kind === 'drone') { const h = box(0.36, -0.25, 0.22); return h && { dist: h.dist, head: false }; }
     const t = this.tall, head = box(0.155 * this.spec.scale, 1.5 * t, 1.84 * t), body = box(0.29 * this.spec.scale, 0.72 * t, 1.5 * t), legs = box(0.24 * this.spec.scale, 0, 0.72 * t);
     const lower = !body ? legs : !legs ? body : body.dist < legs.dist ? body : legs;
-    if (head && (!lower || head.dist <= lower.dist + 0.05)) return { dist: head.dist, head: true };
+    const first = head && (!lower || head.dist <= lower.dist + 0.05) ? head : lower;
+    if (first) { const x = o.x + d.x * first.dist - p.x, z = o.z + d.z * first.dist - p.z; this.wound = { x: (x * Math.cos(this.yaw) - z * Math.sin(this.yaw)) / this.spec.scale, y: (o.y + d.y * first.dist - p.y) / this.spec.scale }; }
+    if (head && first === head) return { dist: head.dist, head: true };
     return lower && { dist: lower.dist, head: false };
   }
 
@@ -130,10 +132,10 @@ export class Enemy {
     if (this.dead) return false;
     this.health -= amount; this.alert = true; this.lost = 0; this.trail.hear(from, 2);
     if (amount > 24 && this.kind !== 'heavy') this.stagger = Math.max(this.stagger, 0.28);
+    const dx = this.pos.x - from.x, dz = this.pos.z - from.z, d = Math.hypot(dx, dz) || 1, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    this.push = { x: (dx * c - dz * s) / d, z: (dx * s + dz * c) / d }; this.blow = clamp(0.45 + amount / 45, 0.5, 1.6); this.carriage?.struck(this.push.x, this.push.z, this.wound, this.blow);
     if (this.health > 0) return false;
     this.dead = true;
-    const away = Math.sin(this.yaw) * (from.x - this.pos.x) + Math.cos(this.yaw) * (from.z - this.pos.z);
-    this.fallDir = away > 0 ? 1 : -1;
     return true;
   }
 
@@ -145,6 +147,7 @@ export class Enemy {
 
   update(dt: number, a: Arena) {
     this.clock += dt;
+    if (this.gone) { this.body?.dispose(); return; }
     if (this.dead) {
       this.dying += dt;
       if (this.kind === 'drone') {
@@ -154,8 +157,8 @@ export class Enemy {
         // It lands on its skids or on its back, whichever is nearer.
         if (over && this.settle === null && this.pos.y <= WRECK) this.settle = Math.round(this.tumble / Math.PI) * Math.PI + 0.16;
       }
-      this.gone = this.dying > 9;
-      this.draw(dt);
+      this.gone = this.dying > 9; if (this.gone) this.body?.dispose();
+      this.draw(dt, a);
       return;
     }
     const t = a.target, eye = this.eye();
@@ -259,8 +262,9 @@ export class Enemy {
       if (d < 0.95 && d > 0.01) { wx += (dx / d) * 1.6; wz += (dz / d) * 1.6; }
     }
     this.vel.x = damp(this.vel.x, wx, 9, dt); this.vel.z = damp(this.vel.z, wz, 9, dt); this.vel.y -= 14 * dt;
-    const r = a.map.collision.move(this.pos, this.vel.x * dt, this.vel.y * dt, this.vel.z * dt, 0.34, 1.75);
+    const { x, z } = this.pos, r = a.map.collision.move(this.pos, this.vel.x * dt, this.vel.y * dt, this.vel.z * dt, 0.34, 1.75);
     if (r.grounded) this.vel.y = -0.5;
+    this.step.x = this.pos.x - x; this.step.z = this.pos.z - z;
     // Off the edge of a roof: gone, so that no fight waits for somebody lying in the street.
     if (this.pos.y < a.map.collision.level - 12) { this.dead = this.gone = true; }
     if (r.hitWall && Math.hypot(this.vel.x, this.vel.z) < 0.25 && this.path.length && Math.random() < dt * 2) this.path = [];
@@ -288,42 +292,31 @@ export class Enemy {
     this.pos.y = damp(this.pos.y, y + Math.sin(this.clock * 1.8) * 0.16, 2.5, dt);
   }
 
-  private draw(dt: number) {
-    const { root, torso, head, legs } = this.rig;
-    root.position.copy(this.pos);
-    root.rotation.set(0, this.yaw, 0, 'YXZ');
-    if (this.kind === 'drone') {
-      const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
-      const [solid, rotors] = torso.children as [THREE.Mesh, THREE.InstancedMesh];
-      if (!this.dead) { this.tumble = this.pitch * 0.7 + (this.vel.x * s + this.vel.z * c) * 0.06; this.roll = -(this.vel.x * c - this.vel.z * s) * 0.07; }
-      else if (this.settle === null) { this.tumble += dt * 5; this.roll = damp(this.roll, 1, 6, dt); }
-      else { this.tumble = damp(this.tumble, this.settle, 14, dt); this.roll = damp(this.roll, 0.12, 14, dt); }
-      if (this.dead) goDark(solid);
-      torso.rotation.set(this.tumble, 0, this.roll);
-      this.spin += dt * 44 * (this.dead ? Math.max(0, 1 - this.dying / 1.6) : 1);
-      spinRotors(rotors, this.spin);
-      root.visible = !this.gone;
-      return;
-    }
-    const speed = Math.hypot(this.vel.x, this.vel.z);
-    this.walk += speed * dt * 2.5;
-    const fwd = -(this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw)), sign = fwd < -0.2 ? -1 : 1;
-    const swing = Math.sin(this.walk) * clamp(speed / 3, 0, 1) * 0.62 * sign, d = this.duck;
-    torso.position.y = HIP - d * 0.34 + Math.abs(Math.cos(this.walk)) * 0.03 * clamp(speed / 3, 0, 1);
-    torso.rotation.set(this.pitch - d * 0.18 - this.stagger * 0.7 + this.recoil * 0.03, 0, Math.sin(this.walk) * 0.03);
-    head.rotation.set(-this.stagger * 0.5, this.alert ? 0 : Math.sin(this.clock * 0.6) * 0.6, 0);
-    legs.forEach(({ thigh, shin }, i) => {
-      const k = i ? 1 : -1;
-      thigh.position.y = HIP - d * 0.34;
-      thigh.rotation.x = swing * k + d * (i ? 1.15 : 0.35); shin.rotation.x = -Math.max(0, -swing * k) * 1.1 - d * (i ? 1.45 : 1.5);
-    });
-    if (this.dead) {
-      const f = Math.min(1, this.dying / 0.55), e = f * f, dir = this.fallDir;
-      root.rotation.x = e * 1.48 * dir;
-      root.position.y = this.pos.y + e * 0.16 - Math.max(0, this.dying - 7) * 0.35;
-      torso.rotation.x = -0.25 * e * dir; head.rotation.set(0.3 * e * dir, 0.5 * e, 0);
-      legs.forEach(({ thigh, shin }, i) => { thigh.rotation.x = (i ? 0.45 : 0.1) * e; shin.rotation.x = -(i ? 0.8 : 0.25) * e; });
-      root.visible = !this.gone;
-    }
+  private draw(dt: number, a?: Arena) {
+    const root = this.object;
+    root.position.copy(this.pos); root.rotation.set(0, this.yaw, 0, 'YXZ');
+    if (this.machine) this.drawDrone(dt, this.machine);
+    else if (!this.dead) this.carriage!.update(dt, { pos: this.pos, yaw: this.yaw, step: this.step, mood: this.busy || (this.alert && this.sees) ? 'aim' : this.searching ? 'search' : this.alert ? 'ready' : 'ease', pitch: this.pitch, duck: this.duck, recoil: this.recoil });
+    else if (a) this.collapse(dt, a, root);
+    if (this.dead) root.visible = !this.gone;
+  }
+
+  /** Dead: the body falls by itself, then sinks away before it is removed. */
+  private collapse(dt: number, a: Arena, root: THREE.Object3D) {
+    const k = root.scale.x, c = Math.cos(this.yaw), s = Math.sin(this.yaw), world = (p: P3) => ({ x: this.pos.x + (p.x * c + p.z * s) * k, y: this.pos.y + p.y * k, z: this.pos.z + (p.z * c - p.x * s) * k });
+    this.fall ??= new Fall(this.body!, { x: this.vel.x * c - this.vel.z * s, z: this.vel.x * s + this.vel.z * c }, this.push, this.wound, this.blow);
+    this.fall.update(dt, (p, q) => a.map.collision.clear(world(p), world(q)));
+    root.position.y -= Math.max(0, this.dying - 7) * 0.3;
+  }
+
+  private drawDrone(dt: number, root: THREE.Group) {
+    const frame = root.children[0] as THREE.Group, c = Math.cos(this.yaw), s = Math.sin(this.yaw), [solid, rotors] = frame.children as [THREE.Mesh, THREE.InstancedMesh];
+    if (!this.dead) { this.tumble = this.pitch * 0.7 + (this.vel.x * s + this.vel.z * c) * 0.06; this.roll = -(this.vel.x * c - this.vel.z * s) * 0.07; }
+    else if (this.settle === null) { this.tumble += dt * 5; this.roll = damp(this.roll, 1, 6, dt); }
+    else { this.tumble = damp(this.tumble, this.settle, 14, dt); this.roll = damp(this.roll, 0.12, 14, dt); }
+    if (this.dead) goDark(solid);
+    frame.rotation.set(this.tumble, 0, this.roll);
+    this.spin += dt * 44 * (this.dead ? Math.max(0, 1 - this.dying / 1.6) : 1);
+    spinRotors(rotors, this.spin);
   }
 }

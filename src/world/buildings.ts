@@ -22,7 +22,7 @@ function part(name: string, make: (s: Sculpt) => void): THREE.BufferGeometry {
   return g;
 }
 
-const cooler = (k: number) => part('cooler' + k, (s) => {
+export const cooler = (k: number) => part('cooler' + k, (s) => {
   const c = [0xb9bdc4, 0x9a9f98, 0xc7bfae][k];
   s.box(SURF.satin, c, 0, 0, 0.24, 0.92, 0.6, 0.32, { r: 0.025 }); s.rod(SURF.rubber, 0x0c0d10, -0.14, 0, 0.402, 0.235, 0.012, { axis: 'z', seg: 20 });
   for (let i = 0; i < 2; i++) s.add(new THREE.TorusGeometry(0.11 + i * 0.112, 0.007, 3, 14), SURF.metal, 0x7d838d, { x: -0.14, z: 0.415 });
@@ -81,6 +81,48 @@ const plant = () => part('plant', (s) => {
   s.box(SURF.satin, 0x8b9099, 0, 0.95, 0, 2.8, 1.5, 1.9, { r: 0.05 }); for (const x of [-0.7, 0.7]) { s.rod(SURF.metal, 0x5d626d, x, 1.78, 0, 0.55, 0.2, { seg: 20 }); s.rod(SURF.rubber, 0x0c0d10, x, 1.885, 0, 0.48, 0.02, { seg: 20 }); }
   for (let i = 0; i < 9; i++) s.box(SURF.satin, 0x565b66, 0, 0.45 + i * 0.12, 0.96, 2.5, 0.06, 0.04, { rx: 0.5 }); s.box(SURF.metal, 0x6d727d, 2.1, 0.6, 0, 1.6, 0.5, 0.6, { r: 0.03 }); s.box(SURF.metal, 0x3a3d46, 0, 0.1, 0, 3, 0.2, 2);
 });
+
+/** Where red lamps belong on far towers, collected while they are built. */
+export type Masts = [x: number, y: number, z: number, size?: number][];
+
+/**
+ * A tower nobody ever reaches: steps back as it rises, and ends in something you can tell apart against the sky.
+ * Walls stay square to the world, because the rooms behind the glass need that. `y0` is its foot.
+ */
+export function farTower(b: Batcher, mats: Materials, x: number, y0: number, z: number, w: number, d: number, h: number, seed: number, tint: THREE.ColorRepresentation, masts: Masts) {
+  const r = seeded(seed), style = Math.floor(r() * 4), kind = Math.floor(r() * 5), stone = new THREE.Color(tint).multiplyScalar(0.5), neon = pick(r, ['#ff2f7d', '#22d3ff', '#ffb02e', '#7a4dff', '#dfe8ff']), shift = (): [number, number] => [Math.floor(r() * 8) / 8, Math.floor(r() * 16) / 16];
+  const wall = (px: number, y: number, pz: number, pw: number, ph: number, pd: number, s = style) => b.box(mats.facades[s], px, y, pz, pw, ph, pd, { color: tint, uvShift: shift() }), slab = (px: number, y: number, pz: number, pw: number, ph: number, pd: number, k = 1) => b.box(mats.concrete, px, y, pz, pw, ph, pd, { color: stone.clone().multiplyScalar(k) });
+  const line = (px: number, y: number, pz: number, pw: number, ph: number, pd: number, k = 1.1) => b.box(mats.glow, px, y, pz, pw, ph, pd, { color: hdr(neon, k) });
+  /** Boxes, a tank and a mast on a roof of pw by pd. */
+  const top = (px: number, y: number, pz: number, pw: number, pd: number, mast: number) => {
+    slab(px, y, pz, pw + 0.5, 1.1, pd + 0.5); slab(px + pw * (r() - 0.5) * 0.3, y + 1.1, pz + pd * (r() - 0.5) * 0.3, pw * 0.42, 2.6 + r() * 2.4, pd * 0.4, 0.8);
+    for (let i = 0; i < 3; i++) b.box(mats.concrete, px + pw * (r() - 0.5) * 0.75, y + 1.1, pz + pd * (r() - 0.5) * 0.75, 1.4 + r() * 2.4, 1 + r() * 1.6, 1.4 + r() * 2, { color: 0x4c515d }); if (r() < 0.5) { const tx = px + pw * (r() < 0.5 ? -0.3 : 0.3), tz = pz + pd * 0.24; b.cyl(mats.concrete, tx, y + 2.6, tz, 1.3, 2.6, { seg: 12, color: 0x4a3c33 }); b.cyl(mats.concrete, tx, y + 5.2, tz, 1.5, 1.0, { top: 0.1, seg: 12, color: 0x2b2d34 }); for (const e of [-0.8, 0.8]) b.box(mats.concrete, tx + e, y + 1, tz, 0.16, 1.7, 1.7, { color: 0x2b2d34 }); }
+    if (mast > 0) { b.cyl(mats.concrete, px, y + 1, pz, 0.3, mast * 0.6, { top: 0.16, seg: 6, color: 0x3a3d46 }); b.cyl(mats.concrete, px, y + 1 + mast * 0.6, pz, 0.12, mast * 0.4, { top: 0.05, seg: 5, color: 0x3a3d46 }); for (const k of [0.3, 0.5, 0.62]) b.box(mats.concrete, px, y + 1 + mast * k, pz, 2.4 * (1 - k), 0.1, 0.1, { ry: k * 9, color: 0x3a3d46 }); masts.push([px, y + mast + 1.2, pz, 1.1]); masts.push([px, y + mast * 0.55, pz, 0.6]); }
+  };
+  const tall = h > 90 ? 10 + r() * 16 : r() < 0.4 ? 5 + r() * 6 : 0;
+  if (kind === 0) { // Three steps
+    const a = h * (0.5 + r() * 0.12), c = h * 0.8; wall(x, y0, z, w, a, d); slab(x, y0 + a, z, w + 0.8, 0.9, d + 0.8); wall(x, y0 + a, z, w * 0.78, c - a, d * 0.8); slab(x, y0 + c, z, w * 0.78 + 0.7, 0.8, d * 0.8 + 0.7); wall(x, y0 + c, z, w * 0.52, h - c, d * 0.56); top(x, y0 + h, z, w * 0.52, d * 0.56, tall); line(x, y0 + a + 0.9, z, w * 0.79, 0.35, d * 0.81);
+  } else if (kind === 1) { // A crown of blades round a lit core
+    wall(x, y0, z, w, h, d); slab(x, y0 + h, z, w + 0.8, 1, d + 0.8); const c = 5 + r() * 5, n = 8; b.box(mats.glow, x, y0 + h + 1, z, w * 0.6, c * 0.7, d * 0.6, { color: hdr(neon, 0.16) }); for (let i = 0; i <= n; i++) for (const e of [-1, 1]) { const k = c * (0.7 + 0.3 * Math.sin((i / n) * 3.14)); slab(x + (i / n - 0.5) * w * 0.94, y0 + h + 1, z + e * d * 0.46, 0.45, k, 0.8, 0.9); slab(x + e * w * 0.46, y0 + h + 1, z + (i / n - 0.5) * d * 0.94, 0.8, k, 0.45, 0.9); } if (tall) { b.cyl(mats.concrete, x, y0 + h, z, 0.3, c + tall, { top: 0.08, seg: 6, color: 0x3a3d46 }); masts.push([x, y0 + h + c + tall, z, 1.1]); }
+  } else if (kind === 2) { // Two slabs of different height with a bridge between them
+    const long = w > d, a = h * (0.72 + r() * 0.12); for (const e of [-1, 1]) { const hh = e > 0 ? h : a, px = x + (long ? e * w * 0.29 : 0), pz = z + (long ? 0 : e * d * 0.29), pw = long ? w * 0.42 : w, pd = long ? d : d * 0.42; wall(px, y0, pz, pw, hh, pd, e > 0 ? style : (style + 1) % 4); top(px, y0 + hh, pz, pw, pd, e > 0 ? tall : 0); } for (const k of [0.36, 0.62]) { slab(x, y0 + h * k, z, long ? w * 0.3 : w * 0.7, 3.6, long ? d * 0.7 : d * 0.3); line(x, y0 + h * k + 1.4, z, long ? w * 0.3 : w * 0.71, 0.7, long ? d * 0.71 : d * 0.3, 0.7); }
+  } else if (kind === 3) { // Slab with a lift shaft on its side and a sloping head
+    wall(x, y0, z, w, h, d); const e = r() < 0.5 ? -1 : 1; slab(x + e * (w / 2 + 1.2), y0, z, 2.6, h + 6, d * 0.34, 0.85); for (let i = 0; i < 6; i++) slab(x - (w * i) / 14, y0 + h + i * 1.1, z, w * (1 - i / 7), 1.15, d * (1 - i * 0.05), 0.95 - i * 0.05); line(x + e * (w / 2 + 2.52), y0 + h * 0.2, z, 0.12, h * 0.82, 0.5); masts.push([x + e * (w / 2 + 1.2), y0 + h + 7, z, 0.9]);
+  } else { // Plain block with floors for machines, and a lit parapet
+    wall(x, y0, z, w, h, d); for (const k of [0.33, 0.66]) slab(x, y0 + Math.round((h * k) / FLOOR) * FLOOR, z, w + 0.35, 3.2, d + 0.35, 0.8); top(x, y0 + h, z, w, d, tall); line(x, y0 + h + 0.2, z, w + 0.7, 0.35, d + 0.7, 0.9);
+  }
+  // A sign down the side, legible only as colour
+  if (r() < 0.5) { const e = r() < 0.5 ? -1 : 1, sh = Math.min(26, h * 0.3), sy = y0 + h * (0.45 + r() * 0.2), c = pick(r, ['#ff2f7d', '#22d3ff', '#ffb02e', '#ff5a3a', '#4dff9d']), n = Math.floor(sh / 3.1); for (const f of [-1, 1]) { b.box(mats.concrete, x + e * w * 0.36, sy - 0.4, z + f * (d / 2 + 0.35), 3.3, sh + 0.8, 0.5, { color: 0x101218 }); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const up = r() < 0.33; b.box(mats.glow, x + e * w * 0.36 + (up ? (k - 1) * 0.8 : 0), sy + i * 3.1 + 0.5 + (up ? 0 : k * 0.85), z + f * (d / 2 + 0.62), up ? 0.34 : 2.2 - k * 0.3, up ? 2.1 : 0.34, 0.06, { color: hdr(c, 1.5) }); } } }
+}
+
+/** Building crane, `h` high with its arm along `ry`. */
+export function crane(b: Batcher, mats: Materials, x: number, y0: number, z: number, h: number, ry: number, masts: Masts, color = 0x8a6a2a) {
+  const c = Math.cos(ry), s = Math.sin(ry), m = mats.concrete, bar = (a: [number, number], q: [number, number], t: number) => { const dx = q[0] - a[0], dy = q[1] - a[1], l = Math.hypot(dx, dy), mx = (a[0] + q[0]) / 2, my = (a[1] + q[1]) / 2; b.geo(m, new THREE.BoxGeometry(l, t, t), x + c * mx, y0 + my, z - s * mx, { ry, rz: Math.atan2(dy, dx), color }); };
+  for (const e of [-0.8, 0.8]) for (const f of [-0.8, 0.8]) b.box(m, x + e, y0, z + f, 0.24, h, 0.24, { color }); for (let y = 0; y < h; y += 3) for (const e of [-1, 1]) { b.geo(m, new THREE.BoxGeometry(3.4, 0.14, 0.14), x, y0 + y + 1.5, z + e * 0.8, { rz: e * 1.08, color }); b.geo(m, new THREE.BoxGeometry(0.14, 0.14, 3.4), x + e * 0.8, y0 + y + 1.5, z, { rx: e * 1.08, color }); }
+  b.box(m, x + c * 1.7, y0 + h, z - s * 1.7, 2, 2.4, 1.8, { ry, color: 0x9aa0ab }); b.box(mats.glow, x + c * 2.72, y0 + h + 1.1, z - s * 2.72, 0.05, 0.9, 1.4, { ry, color: hdr('#ffd9a0', 0.9) });
+  bar([-14, h + 3], [40, h + 3], 0.34); bar([-14, h + 4.7], [36, h + 4.7], 0.26); for (let i = 0; i < 18; i++) bar([-14 + i * 3, h + (i % 2 ? 4.7 : 3)], [-11 + i * 3, h + (i % 2 ? 3 : 4.7)], 0.16); bar([0, h + 3], [0, h + 11], 0.4); bar([0, h + 11], [26, h + 4.8], 0.12); bar([0, h + 11], [-13, h + 4.8], 0.12); b.box(m, x - c * 12, y0 + h + 0.6, z + s * 12, 3.4, 2.4, 1.6, { ry, color: 0x70747d });
+  b.cyl(m, x + c * 29, y0 + h - 14, z - s * 29, 0.05, 17, { seg: 4, color: 0x22242a }); b.box(m, x + c * 29, y0 + h - 15.2, z - s * 29, 0.7, 1.2, 0.7, { color: 0xb08a2a }); masts.push([x, y0 + h + 11.4, z, 1.1], [x + c * 40, y0 + h + 3.6, z - s * 40, 0.9], [x - c * 14, y0 + h + 3.6, z + s * 14, 0.7]);
+}
 
 /** Adds a roof's worth of machinery. */
 export function dressRoof(b: Batcher, small: Batcher, mats: Materials, x: number, y: number, z: number, w: number, d: number, seed: number) {

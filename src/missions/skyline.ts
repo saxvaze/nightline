@@ -2,13 +2,14 @@ import type { Game } from '../core/Game';
 import type { EnemyKind } from '../entities/Enemy';
 import { RIDE_SECS } from '../maps/bargeRide';
 import { LIFT_SECS, PLACE, TRAIN_TOP, TRAIN_Z } from '../maps/skyline';
+import { START, TOWER_CREW } from '../maps/towerShape';
 import type { MissionDef } from './MissionRunner';
 
 type Crew = [EnemyKind, number, number][];
 const S = Math.PI;
 /** Who waits where: kind, x, z. */
 const CREWS: Record<string, Crew> = {
-  tower: [['guard', -7.5, 27], ['guard', 7.6, 21.4], ['guard', -5.8, 14.6], ['guard', 1, 11.4], ['guard', 8.8, 8.6], ['drone', 15, 24], ['drone', -15, 12]],
+  tower: TOWER_CREW,
   // Two and two, out of earshot of each other, so a roof is a run of small fights and never a firing squad
   tanks: [['guard', 1.6, -20], ['guard', -2.8, -26.5]], tanksRear: [['guard', 5, -34], ['guard', -1, -39.4]],
   billboard: [['guard', 5.6, -76.2], ['guard', -5, -80.6]], billboardRear: [['guard', 4, -91]],
@@ -38,7 +39,7 @@ export function skyline(): MissionDef<Game> {
     kit: { weapon: 'smg', stims: 2, ammo: { pistol: { mag: 12, reserve: 0 }, smg: { mag: 32, reserve: 128 } } },
     objectives: [
       {
-        id: 'tower', text: 'Get to the lift', spawn: { x: 0, y: 0, z: 43, yaw: 0 }, marker: () => ({ x: 0, y: 1.6, z: 1 }),
+        id: 'tower', text: 'Get to the lift', spawn: { x: START.x, y: 0, z: START.z, yaw: 0 }, marker: () => ({ x: 0, y: 1.6, z: 1 }),
         enter: (g) => { crew(g, 'tower'); loot(g); say(g, 'Twelfth floor. The lift still works. I checked. Twice.'); },
         done: (g) => g.player.pos.z < 2.4 && Math.abs(g.player.pos.x) < 3.4,
       },

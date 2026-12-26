@@ -11,12 +11,18 @@ import { SURF, Sculpt, tube, type Ring, type Surf } from './sculpt';
 export type FlyerKind = 'taxi' | 'police' | 'sedan' | 'pale' | 'racer' | 'bus' | 'hauler' | 'courier';
 
 /** Rings run from the tail (negative) to the nose (positive): position, half width, half height, 0, middle height. */
-const hull = (rings: Ring[], square = 3, seg = 18, smooth = 3) => tube(rings, { seg, square, smooth }).rotateX(-Math.PI / 2);
+const hull = (rings: Ring[], square = 3, seg = 20, smooth = 3) => tube(rings, { seg, square, smooth }).rotateX(-Math.PI / 2);
 const JET = hdr('#7fdcff', 2.6), HEAD = hdr('#e6f0ff', 4), TAIL = hdr('#ff1a22', 2.6);
 
+/** An open duct: from below one looks up past the lip and the vanes to the light inside. */
 function jet(s: Sculpt, x: number, y: number, z: number, r: number, color = JET) {
-  s.rod(SURF.satin, 0x23272f, x, y, z, r, r * 0.9, { seg: 16, top: r * 1.12 }); s.rod(SURF.metal, 0x6d737f, x, y - r * 0.42, z, r * 0.98, r * 0.12, { seg: 16 });
-  s.rod(SURF.glow, color, x, y - r * 0.5, z, r * 0.74, 0.02, { seg: 16 }); for (const a of [0, 1.05, 2.1]) s.box(SURF.metal, 0x3a3e48, x, y - r * 0.53, z, r * 1.5, 0.03, 0.05, { ry: a });
+  const cut = [[0.74, 0.02], [0.8, -0.3], [0.9, -0.5], [1.02, -0.52], [1.1, -0.38], [1.12, 0.05], [0.98, 0.4], [0.6, 0.52], [0.01, 0.54]].map(([a, h]) => new THREE.Vector2(a * r, h * r));
+  s.add(new THREE.LatheGeometry(cut, 14), SURF.satin, 0x2a2e37, { x, y, z }, 50); s.rod(SURF.metal, 0x8a909c, x, y - r * 0.44, z, r * 0.2, r * 0.34, { seg: 10, top: r * 0.3 });
+  s.rod(SURF.glow, color, x, y - r * 0.04, z, r * 0.78, 0.02, { seg: 16 }); for (const a of [0.2, 1.25, 2.3]) s.box(SURF.metal, 0x3a3e48, x, y - r * 0.36, z, r * 1.62, r * 0.2, 0.025, { ry: a });
+}
+/** Folded landing gear: a skid and two struts on each side of the belly. */
+function gear(s: Sculpt, x: number, y: number, z0: number, z1: number) {
+  for (const e of [-1, 1]) { s.limb(SURF.metal, 0x5d636f, [e * x, y, z0], [e * x, y, z1], [[0, 0.02, 0.02], [0.06, 0.035, 0.035], [0.94, 0.035, 0.035], [1, 0.02, 0.02]], { seg: 6, smooth: 1 }); for (const t of [0.22, 0.78]) s.limb(SURF.satin, 0x2c3038, [e * x, y, z0 + (z1 - z0) * t], [e * x * 0.72, y + 0.14, z0 + (z1 - z0) * t], [[0, 0.03, 0.03], [1, 0.045, 0.045]], { seg: 6, smooth: 1 }); }
 }
 
 /** Small cars of the air share one body; paint and fittings differ. */
@@ -27,9 +33,9 @@ function skycar(s: Sculpt, paint: number, second: number, o: { taxi?: boolean; p
   s.box(SURF.paint, paint, 0, 1.0 + 0.375 * low, 0.35, 0.86, 0.05, 1.0, { r: 0.02 }); for (const e of [-1, 1]) s.box(SURF.satin, 0x14161b, e * 0.6, 1.03, 0.3, 0.05, 0.5 * low, 0.07, { rz: e * 0.2 });
   // Belly: dark tray, panels, strobe
   s.box(SURF.satin, 0x1a1d24, 0, 0.32, 0.1, 1.15, 0.14, 3.2 * long, { r: 0.04 }); for (let i = 0; i < 4; i++) s.box(SURF.metal, 0x343842, 0, 0.245, -1.0 + i * 0.68, 0.8, 0.03, 0.5, { r: 0.01 }); s.box(SURF.glow, hdr(o.police ? '#5aa2ff' : '#ffffff', 2), 0, 0.225, 0.02, 0.09, 0.02, 0.09);
-  s.box(SURF.satin, second, 0, 0.53, 0.1, 1.98, 0.08, 2.7, { r: 0.03 });
+  s.box(SURF.satin, second, 0, 0.53, 0.1, 1.98, 0.08, 2.7, { r: 0.03 }); gear(s, 0.44, 0.17, -0.95, 1.15); for (const e of [-1, 1]) s.limb(SURF.metal, 0x6a5038, [e * 0.5, 0.27, -1.3], [e * 0.5, 0.27, 1.5], [[0, 0.03, 0.03], [1, 0.03, 0.03]], { seg: 6, smooth: 1 });
   for (const x of [-1, 1]) {
-    for (const z of o.racer ? [-1.25] : [-1.25, 1.35]) { const wx = x * (z < 0 && !o.racer ? 0.98 : o.racer ? 0.86 : 1.0); s.box(SURF.paint, second, wx, 0.6, z, 0.72, 0.26, 0.86, { r: 0.09 }); jet(s, wx, 0.46, z, 0.31); }
+    for (const z of o.racer ? [-1.25] : [-1.25, 1.35]) { const wx = x * (z < 0 && !o.racer ? 0.98 : o.racer ? 0.86 : 1.0); s.add(hull([[-0.52, 0.12, 0.05], [-0.4, 0.29, 0.13], [0, 0.37, 0.165], [0.36, 0.3, 0.13], [0.6, 0.12, 0.04]], 2.6, 12, 1), SURF.paint, second, { x: wx, y: 0.62, z }, 50); jet(s, wx, 0.46, z, 0.31); }
     s.box(SURF.glow, HEAD, x * 0.44, 0.53, -L + 0.09, 0.36, 0.055, 0.06, { ry: x * -0.3 }); s.box(SURF.glow, TAIL, x * 0.42, 0.78, L - 0.05, 0.42, 0.06, 0.05); s.box(SURF.satin, 0x0d0e11, x * 0.97, 0.72, -0.2, 0.04, 0.05, 1.5);
     if (o.racer) { s.rod(SURF.satin, 0x2a2e37, x * 0.62, 0.8, 1.9, 0.32, 1.7, { axis: 'z', seg: 18 }); s.rod(SURF.metal, 0x7a808c, x * 0.62, 0.8, 2.78, 0.33, 0.1, { axis: 'z', seg: 18 }); s.rod(SURF.glow, hdr('#ff8a3a', 4), x * 0.62, 0.8, 2.82, 0.24, 0.04, { axis: 'z', seg: 16 }); s.rod(SURF.rubber, 0x050608, x * 0.62, 0.8, 1.03, 0.26, 0.05, { axis: 'z', seg: 16 }); s.box(SURF.paint, paint, x * 1.15, 1.05, 2.1, 0.9, 0.05, 0.6, { rz: x * 0.35, r: 0.02 }); s.box(SURF.paint, paint, x * 0.95, 0.5, -1.7, 0.8, 0.045, 0.45, { rz: x * -0.12, r: 0.02 }); }
   }
@@ -38,7 +44,7 @@ function skycar(s: Sculpt, paint: number, second: number, o: { taxi?: boolean; p
 }
 
 function bus(s: Sculpt) {
-  s.add(hull([[-5.4, 1.05, 0.9, 0, 1.6], [-5.1, 1.3, 1.15, 0, 1.6], [4.5, 1.3, 1.15, 0, 1.6], [5.3, 1.05, 0.85, 0, 1.45], [5.5, 0.7, 0.5, 0, 1.3]], 5, 22, 2), SURF.paint, 0x1b6d74, {}, 34);
+  s.add(hull([[-5.4, 1.05, 0.9, 0, 1.6], [-5.1, 1.3, 1.15, 0, 1.6], [4.5, 1.3, 1.15, 0, 1.6], [5.3, 1.05, 0.85, 0, 1.45], [5.5, 0.7, 0.5, 0, 1.3]], 5, 24, 2), SURF.paint, 0x1b6d74, {}, 34);
   for (const x of [-1, 1]) {
     s.box(SURF.glow, hdr('#ffdca8', 0.95), x * 1.3, 2.05, 0.2, 0.03, 0.72, 8.6); for (let i = 0; i < 9; i++) s.box(SURF.satin, 0x12333a, x * 1.315, 2.05, -4.1 + i * 1.075, 0.04, 0.8, 0.12);
     const r = seeded(12 + x); for (let i = 0; i < 9; i++) if (r() < 0.7) { const z = -3.6 + i * 1.0 + r() * 0.3; s.ball(SURF.rubber, 0x0a0806, x * 1.312, 1.98, z, 0.02, 0.13, 0.12, 8); s.box(SURF.rubber, 0x0a0806, x * 1.312, 1.76, z, 0.03, 0.22, 0.36); }
@@ -47,11 +53,11 @@ function bus(s: Sculpt) {
     s.box(SURF.glow, HEAD, x * 0.7, 1.05, -5.42, 0.4, 0.12, 0.06); s.box(SURF.glow, TAIL, x * 0.85, 1.4, 5.36, 0.22, 0.5, 0.06);
   }
   s.box(SURF.glass, 0x101820, 0, 1.85, -5.35, 1.7, 0.75, 0.3, { r: 0.1, rx: -0.2 }); s.box(SURF.glow, hdr('#ffb52e', 2.4), 0, 2.45, -5.08, 1.2, 0.2, 0.1);
-  s.box(SURF.satin, 0x1a1d24, 0, 0.5, 0, 1.6, 0.2, 9.4, { r: 0.05 }); for (let i = 0; i < 8; i++) s.box(SURF.metal, 0x343842, 0, 0.38, -4 + i * 1.14, 1.2, 0.05, 0.9); s.box(SURF.satin, 0x2c3138, 0, 2.85, 1.2, 1.4, 0.25, 3.2, { r: 0.08 });
+  s.box(SURF.satin, 0x1a1d24, 0, 0.5, 0, 1.6, 0.2, 9.4, { r: 0.05 }); for (let i = 0; i < 8; i++) s.box(SURF.metal, 0x343842, 0, 0.38, -4 + i * 1.14, 1.2, 0.05, 0.9); s.box(SURF.satin, 0x2c3138, 0, 2.85, 1.2, 1.4, 0.25, 3.2, { r: 0.08 }); gear(s, 0.72, 0.28, -3.6, 3.8);
 }
 
 function hauler(s: Sculpt) {
-  s.add(hull([[3.4, 1.35, 1.0, 0, 1.5], [4.6, 1.4, 1.15, 0, 1.55], [5.6, 1.25, 0.9, 0, 1.35], [6.1, 0.9, 0.5, 0, 1.1]], 4.4, 20, 2), SURF.paint, 0xb9702a, {}, 34);
+  s.add(hull([[3.4, 1.35, 1.0, 0, 1.5], [4.6, 1.4, 1.15, 0, 1.55], [5.6, 1.25, 0.9, 0, 1.35], [6.1, 0.9, 0.5, 0, 1.1]], 4.4, 22, 2), SURF.paint, 0xb9702a, {}, 34);
   s.box(SURF.glass, 0x101820, 0, 2.0, -5.62, 2.0, 0.7, 0.5, { r: 0.1, rx: -0.45 }); s.box(SURF.satin, 0x24282f, 0, 0.75, 1.0, 1.3, 0.55, 11.4, { r: 0.05 });
   const boxes: [number, number][] = [[-1.6, 0x7c2f2a], [1.35, 0x2f5a6a], [4.3, 0x585c66]];
   for (const [z, c] of boxes) { s.box(SURF.satin, c, 0, 2.05, z, 2.5, 2.1, 2.8, { r: 0.03 }); for (const x of [-1, 1]) for (let i = 0; i < 9; i++) s.box(SURF.satin, c, x * 1.27, 2.05, z - 1.2 + i * 0.3, 0.07, 1.8, 0.16); for (let i = 0; i < 7; i++) s.box(SURF.satin, new THREE.Color(c).multiplyScalar(0.7), 0, 0.98, z - 1.2 + i * 0.4, 2.4, 0.08, 0.12); }

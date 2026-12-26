@@ -67,7 +67,7 @@ export class App {
     this.input.active = false; this.input.free(); this.paused = true;
     this.hud.show(false);
     this.game?.dispose(); this.game = null;
-    if (this.backdrop) disposeMap(this.backdrop);
+    if (this.backdrop) disposeMap(this.backdrop, this.view.renderer);
     this.backdrop = null;
   }
 
@@ -142,6 +142,7 @@ export class App {
 
   private loop = (now: number) => {
     requestAnimationFrame(this.loop);
+    if (this.game && !this.paused && this.game.time > 2) this.view.keepPace(now - this.last); // The first seconds are spent preparing shaders
     const dt = Math.min(MAX_STEP, (now - this.last) / 1000 || 0.016);
     this.last = now;
     this.step(dt);

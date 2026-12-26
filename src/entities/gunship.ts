@@ -21,28 +21,28 @@ export interface Hunt {
 
 function body(): Sculpt {
   const s = new Sculpt(), hull = (rings: Ring[], square = 3.4) => tube(rings, { seg: 26, square, smooth: 3 }).rotateX(-Math.PI / 2);
-  s.add(hull([[-5.6, 0.3, 0.22, 0, 0.6], [-4.4, 0.5, 0.42, 0, 0.5], [-2.2, 0.95, 0.85, 0, 0.2], [0.4, 1.3, 1.12, 0, 0], [2.4, 1.22, 1.02, 0, -0.08], [4.2, 0.92, 0.74, 0, -0.25], [5.4, 0.5, 0.36, 0, -0.45], [5.8, 0.2, 0.12, 0, -0.52]]), SURF.armour, WHITE, {}, 40);
+  s.add(hull([[-5.6, 0.3, 0.22, 0, 0.6], [-4.4, 0.5, 0.42, 0, 0.5], [-2.2, 0.95, 0.85, 0, 0.2], [0.4, 1.3, 1.12, 0, 0], [2.4, 1.22, 1.02, 0, -0.08], [4.2, 0.92, 0.74, 0, -0.25], [5.4, 0.5, 0.36, 0, -0.45], [5.8, 0.2, 0.12, 0, -0.52]]), SURF.paint, WHITE, {}, 40);
   s.add(hull([[1.0, 0.78, 0.2, 0, 0.92], [1.9, 0.86, 0.5, 0, 0.72], [3.4, 0.74, 0.5, 0, 0.42], [4.7, 0.46, 0.3, 0, 0.05], [5.2, 0.2, 0.08, 0, -0.18]], 2.6), SURF.glass, 0x080b12, {}, 60);
   s.box(SURF.glow, hdr('#ff2a22', 3), 0, -0.02, -5.18, 0.85, 0.05, 0.12); for (const e of [-1, 1]) s.box(SURF.glow, hdr('#ff2a22', 3), e * 0.55, 0.04, -4.86, 0.36, 0.05, 0.1, { ry: e * -0.8 });
   // Belly, spine, panels
-  s.box(SURF.satin, DARK, 0, -1.08, 0.2, 1.5, 0.3, 5.2, { r: 0.08 }); s.box(SURF.armour, GREY, 0, 1.12, 1.0, 0.7, 0.34, 3.6, { r: 0.1 }); for (let i = 0; i < 7; i++) s.box(SURF.rubber, BLACK, 0, 1.3, -0.4 + i * 0.4, 0.44, 0.02, 0.18);
+  s.box(SURF.polymer, DARK, 0, -1.08, 0.2, 1.5, 0.3, 5.2, { r: 0.08 }); s.box(SURF.armour, GREY, 0, 1.12, 1.0, 0.7, 0.34, 3.6, { r: 0.1 }); for (let i = 0; i < 7; i++) s.box(SURF.rubber, BLACK, 0, 1.3, -0.4 + i * 0.4, 0.44, 0.02, 0.18);
   for (const z of [-2.6, -0.9, 0.9, 2.3]) for (const e of [-1, 1]) s.box(SURF.rubber, 0x3a3f49, e * (z < -2 ? 1.17 : z > 2 ? 0.94 : 1.27), 0.0, z, 0.05, 1.3, 0.035);
-  for (const e of [-1, 1]) { s.box(SURF.paint, BLUE, e * 1.22, 0.34, -0.2, 0.18, 0.3, 3.4, { r: 0.05 }); s.box(SURF.armour, GREY, e * 1.24, -0.5, -0.6, 0.24, 0.34, 2.6, { r: 0.06 }); s.box(SURF.satin, BLACK, e * 1.31, -0.05, -1.6, 0.05, 0.62, 1.0, { r: 0.02 }); }
+  for (const e of [-1, 1]) { s.box(SURF.paint, BLUE, e * 1.22, 0.34, -0.2, 0.18, 0.3, 3.4, { r: 0.05 }); s.box(SURF.armour, GREY, e * 1.24, -0.5, -0.6, 0.24, 0.34, 2.6, { r: 0.06 }); s.box(SURF.polymer, BLACK, e * 1.31, -0.05, -1.6, 0.05, 0.62, 1.0, { r: 0.02 }); }
   // Fans in the shoulders, wings, engines
   for (const e of [-1, 1]) {
-    s.box(SURF.armour, WHITE, e * 2.1, 0.32, 1.7, 2.0, 0.28, 2.0, { rz: e * -0.05, ry: e * 0.18, r: 0.1 }); s.box(SURF.paint, BLUE, e * 2.0, 0.47, 1.0, 1.7, 0.04, 0.2, { ry: e * 0.18, r: 0.01 });
-    s.box(SURF.satin, GREY, e * 1.75, 0.0, -2.0, 1.0, 0.22, 0.8, { r: 0.06 }); s.rod(SURF.armour, WHITE, e * 2.65, 0.0, -2.0, 0.92, 0.42, { seg: 32 }); s.rod(SURF.rubber, BLACK, e * 2.65, 0.215, -2.0, 0.76, 0.02, { seg: 28 }); s.rod(SURF.rubber, BLACK, e * 2.65, -0.215, -2.0, 0.76, 0.02, { seg: 28 }); s.rod(SURF.glow, hdr('#7fc8ff', 2.2), e * 2.65, -0.235, -2.0, 0.5, 0.015, { seg: 24 }); for (let i = 0; i < 6; i++) for (const y of [0.235, -0.25]) s.box(SURF.metal, GREY, e * 2.65, y, -2.0, 1.48, 0.02, 0.12, { ry: (i * Math.PI) / 6 });
+    s.box(SURF.paint, WHITE, e * 2.1, 0.32, 1.7, 2.0, 0.28, 2.0, { rz: e * -0.05, ry: e * 0.18, r: 0.1 }); s.box(SURF.paint, BLUE, e * 2.0, 0.47, 1.0, 1.7, 0.04, 0.2, { ry: e * 0.18, r: 0.01 });
+    s.box(SURF.alu, GREY, e * 1.75, 0.0, -2.0, 1.0, 0.22, 0.8, { r: 0.06 }); s.rod(SURF.paint, WHITE, e * 2.65, 0.0, -2.0, 0.92, 0.42, { seg: 32 }); s.rod(SURF.rubber, BLACK, e * 2.65, 0.215, -2.0, 0.76, 0.02, { seg: 28 }); s.rod(SURF.rubber, BLACK, e * 2.65, -0.215, -2.0, 0.76, 0.02, { seg: 28 }); s.rod(SURF.glow, hdr('#7fc8ff', 2.2), e * 2.65, -0.235, -2.0, 0.5, 0.015, { seg: 24 }); for (let i = 0; i < 6; i++) for (const y of [0.235, -0.25]) s.box(SURF.alu, GREY, e * 2.65, y, -2.0, 1.48, 0.02, 0.12, { ry: (i * Math.PI) / 6 });
     const [x, y, z] = ENGINE;
-    s.rod(SURF.armour, WHITE, e * x, y, z - 0.35, 0.94, 2.5, { axis: 'z', seg: 32, top: 0.98 }); s.rod(SURF.armour, GREY, e * x, y, z - 1.75, 0.98, 0.4, { axis: 'z', seg: 32, top: 0.9 }); s.rod(SURF.rubber, BLACK, e * x, y, z - 1.96, 0.72, 0.03, { axis: 'z', seg: 28 }); for (let i = 0; i < 8; i++) s.box(SURF.metal, GREY, e * x, y, z - 1.98, 1.4, 0.05, 0.03, { rz: (i * Math.PI) / 8 });
-    s.rod(SURF.metal, 0x454b56, e * x, y, z + 1.15, 0.94, 0.6, { axis: 'z', seg: 32, top: 0.72 }); for (const q of [-1.0, -0.2, 0.55]) s.rod(SURF.metal, DARK, e * x, y, z + q, 0.99, 0.06, { axis: 'z', seg: 32 }); s.box(SURF.paint, BLUE, e * (x + 0.93), y + 0.1, z - 0.4, 0.12, 0.5, 1.2, { r: 0.04 });
-    for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; s.box(SURF.metal, 0x59606c, e * x + Math.cos(a) * 0.84, y + Math.sin(a) * 0.84, z + 1.25, 0.24, 0.1, 0.56, { rz: a, r: 0.02 }); }
+    s.rod(SURF.paint, WHITE, e * x, y, z - 0.35, 0.94, 2.5, { axis: 'z', seg: 32, top: 0.98 }); s.rod(SURF.armour, GREY, e * x, y, z - 1.75, 0.98, 0.4, { axis: 'z', seg: 32, top: 0.9 }); s.rod(SURF.rubber, BLACK, e * x, y, z - 1.96, 0.72, 0.03, { axis: 'z', seg: 28 }); for (let i = 0; i < 8; i++) s.box(SURF.alu, GREY, e * x, y, z - 1.98, 1.4, 0.05, 0.03, { rz: (i * Math.PI) / 8 });
+    s.rod(SURF.steel, 0x6e5a4a, e * x, y, z + 1.15, 0.94, 0.6, { axis: 'z', seg: 32, top: 0.72 }); for (const q of [-1.0, -0.2, 0.55]) s.rod(SURF.steel, DARK, e * x, y, z + q, 0.99, 0.06, { axis: 'z', seg: 32 }); s.box(SURF.paint, BLUE, e * (x + 0.93), y + 0.1, z - 0.4, 0.12, 0.5, 1.2, { r: 0.04 });
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; s.box(SURF.steel, 0x5e5148, e * x + Math.cos(a) * 0.84, y + Math.sin(a) * 0.84, z + 1.25, 0.24, 0.1, 0.56, { rz: a, r: 0.02 }); }
     // Tail fins and lamps
-    s.box(SURF.armour, WHITE, e * 0.75, 1.35, 4.7, 0.13, 1.7, 1.3, { rz: e * -0.42, rx: 0.3, r: 0.05 }); s.box(SURF.paint, BLUE, e * 1.04, 2.0, 4.95, 0.15, 0.42, 1.05, { rz: e * -0.42, rx: 0.3, r: 0.04 }); s.box(SURF.glow, hdr(e < 0 ? '#ff2a2a' : '#4dff9d', 4), e * 4.08, y, z - 0.6, 0.06, 0.1, 0.3); s.box(SURF.satin, GREY, e * 1.6, -0.5, 0.4, 0.9, 0.16, 0.4, { rz: e * 0.3 });
-    s.box(SURF.satin, DARK, e * 1.75, -0.72, 0.2, 0.52, 0.42, 1.5, { r: 0.05 }); for (const a of [-0.12, 0.12]) for (const b of [-0.1, 0.1]) s.rod(SURF.rubber, BLACK, e * 1.75 + a, -0.72 + b, -0.56, 0.075, 0.03, { axis: 'z', seg: 12 });
+    s.box(SURF.paint, WHITE, e * 0.75, 1.35, 4.7, 0.13, 1.7, 1.3, { rz: e * -0.42, rx: 0.3, r: 0.05 }); s.box(SURF.paint, BLUE, e * 1.04, 2.0, 4.95, 0.15, 0.42, 1.05, { rz: e * -0.42, rx: 0.3, r: 0.04 }); s.box(SURF.glow, hdr(e < 0 ? '#ff2a2a' : '#4dff9d', 4), e * 4.08, y, z - 0.6, 0.06, 0.1, 0.3); s.box(SURF.alu, GREY, e * 1.6, -0.5, 0.4, 0.9, 0.16, 0.4, { rz: e * 0.3 });
+    s.box(SURF.polymer, DARK, e * 1.75, -0.72, 0.2, 0.52, 0.42, 1.5, { r: 0.05 }); for (const a of [-0.12, 0.12]) for (const b of [-0.1, 0.1]) s.rod(SURF.rubber, BLACK, e * 1.75 + a, -0.72 + b, -0.56, 0.075, 0.03, { axis: 'z', seg: 12 });
   }
   // Chin gun and searchlight housing
-  s.ball(SURF.satin, DARK, 0, -1.05, -3.0, 0.42, 0.4, 0.42, 18); s.box(SURF.satin, GREY, 0, -1.42, -3.1, 0.36, 0.3, 0.8, { r: 0.05 }); for (const e of [-0.1, 0.1]) { s.rod(SURF.metal, 0x4a505b, e, -1.5, -3.75, 0.045, 1.0, { axis: 'z', seg: 12 }); s.rod(SURF.metal, BLACK, e, -1.5, -4.2, 0.065, 0.2, { axis: 'z', seg: 12 }); }
-  s.rod(SURF.satin, DARK, 0, -1.24, -1.6, 0.42, 0.36, { seg: 24 }); s.rod(SURF.glow, hdr('#eaf4ff', 6), 0, -1.43, -1.6, 0.33, 0.02, { seg: 24 });
+  s.ball(SURF.polymer, DARK, 0, -1.05, -3.0, 0.42, 0.4, 0.42, 18); s.box(SURF.alu, GREY, 0, -1.42, -3.1, 0.36, 0.3, 0.8, { r: 0.05 }); for (const e of [-0.1, 0.1]) { s.rod(SURF.steel, 0x4a505b, e, -1.5, -3.75, 0.045, 1.0, { axis: 'z', seg: 12 }); s.rod(SURF.steel, BLACK, e, -1.5, -4.2, 0.065, 0.2, { axis: 'z', seg: 12 }); }
+  s.rod(SURF.polymer, DARK, 0, -1.24, -1.6, 0.42, 0.36, { seg: 24 }); s.rod(SURF.glow, hdr('#eaf4ff', 6), 0, -1.43, -1.6, 0.33, 0.02, { seg: 24 });
   return s;
 }
 
