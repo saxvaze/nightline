@@ -1,0 +1,383 @@
+import * as THREE from 'three';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Batcher } from './Batcher';
+
+/** How a surface reacts to light: roughness, metalness, own light (0 or 1), strength of reflections. */
+export type Surf = readonly [rough: number, metal: number, glow: number, shine: number];
+export const SURF = {
+  paint: [0.27, 0.4, 0, 1.7], armour: [0.34, 0.25, 0, 1.5], satin: [0.5, 0.4, 0, 1.1], metal: [0.38, 0.85, 0, 1.6], chrome: [0.12, 1, 0, 2.6],
+  glass: [0.05, 0.75, 0, 2.8], rubber: [0.82, 0, 0, 0.6], cloth: [0.95, 0, 0, 0.5], leather: [0.55, 0, 0, 1], skin: [0.58, 0, 0, 0.7],
+  concrete: [0.93, 0, 0, 0.5], wood: [0.85, 0, 0, 0.5], glow: [1, 0, 1, 0],
+} satisfies Record<string, Surf>;
+
+/** What the weather and the place do to every model: `wet` 0 to 1 for rain on it, `rim` for the light of the sky on its outline. */
+export interface Climate { wet: number; rim: THREE.ColorRepresentation }
+
+/**
+ * One material for every detailed model. The surface type is stored per vertex, so a whole car or a
+ * whole arm is a single draw call no matter how many different surfaces it has.
+ * Weave, grain, chips and raindrops are worked out per pixel, and only up close.
+ */
+export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
+  const uniforms = { uWet: { value: climate.wet }, uRim: { value: new THREE.Color(climate.rim) } };
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 surf; varying vec4 vSurf; varying vec3 vObj, vObjN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = surf; vObj = position; vObjN = normal;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec4 vSurf; varying vec3 vObj, vObjN; uniform float uWet; uniform vec3 uRim;
+        float mHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+        float mNoise(vec3 p) {
+          vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); i += 400.0;
+          return mix(mix(mix(mHash(i), mHash(i + vec3(1, 0, 0)), f.x), mix(mHash(i + vec3(0, 1, 0)), mHash(i + vec3(1, 1, 0)), f.x), f.y),
+                     mix(mix(mHash(i + vec3(0, 0, 1)), mHash(i + vec3(1, 0, 1)), f.x), mix(mHash(i + vec3(0, 1, 1)), mHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+        }
+        float is(float kind) { return 1.0 - step(0.006, abs(vSurf.x - kind)); }
+        // One layer of raindrops on a surface, as a height. Cells of 1/size metres.
+        float drops(vec2 q, float size, float dry, out float covered) {
+          q *= size; vec2 cell = floor(q); float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+          vec2 c = fract(q) - 0.5 - (vec2(h, fract(h * 17.3)) - 0.5) * 0.5; float r = 0.10 + 0.24 * fract(h * 7.7);
+          float d = length(c) / r; covered = step(dry, fract(h * 31.7)) * (1.0 - smoothstep(0.75, 1.0, d));
+          return covered * sqrt(max(0.0, 1.0 - d * d)) * r / size;
+        }`)
+      // Wear: big soft stains everywhere, fine grain only on rough surfaces and only up close.
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 ownLight = diffuseColor.rgb * vSurf.z;
+        float far = length(vViewPosition), close = 1.0 - smoothstep(4.0, 11.0, far), touch = 1.0 - smoothstep(1.2, 4.5, far);
+        float stain = mNoise(vObj * 4.3) * 0.65 + mNoise(vObj * 11.0) * 0.35;
+        float fine = close > 0.0 ? mNoise(vObj * 95.0) - 0.5 : 0.0;
+        float rough = smoothstep(0.3, 0.9, vSurf.x), cloth = is(0.95), stone = is(0.93), timber = is(0.85), plate = is(0.34), skinny = is(0.58) + is(0.55);
+        // Small height map of the surface itself: folds and weave, pores, wood grain, hammered metal.
+        float bump = 0.0;
+        if (close > 0.0 && vSurf.z < 0.5) {
+          if (cloth > 0.5) bump = (mNoise(vObj * vec3(70.0, 46.0, 70.0)) * 0.0016 + (sin(vObj.x * 1150.0) + sin(vObj.y * 1150.0) + sin(vObj.z * 1150.0)) * 0.00006 * touch) * close;
+          else if (stone > 0.5) bump = (fine * 0.0024 + mNoise(vObj * 26.0) * 0.003 - 0.004 * smoothstep(0.72, 0.8, mNoise(vObj * 41.0))) * close;
+          else if (timber > 0.5) bump = mNoise(vObj * vec3(9.0, 120.0, 40.0)) * 0.0022 * close;
+          else if (skinny > 0.5) bump = mNoise(vObj * 210.0) * 0.0004 * touch;
+          else if (vSurf.y > 0.8 && vSurf.x > 0.2) bump = mNoise(vObj * vec3(60.0, 420.0, 26.0)) * 0.00016 * touch;
+        }
+        // Paint knocked off armour, down to the grey underneath
+        float chip = plate * close * smoothstep(0.735, 0.76, mNoise(vObj * 19.0) * 0.6 + mNoise(vObj * 57.0) * 0.4);
+        bump -= chip * 0.0007;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.105, 0.115), chip * 0.7);
+        diffuseColor.rgb *= (1.0 - vSurf.z) * (1.0 + (stain - 0.5) * mix(0.1, 0.5, rough) + fine * 0.4 * rough * close);
+        // Rain: beads on hard surfaces (never on skin, where they look like warts), dark soaked cloth on top.
+        float bead = 0.0, soak = uWet * (1.0 - vSurf.z);
+        if (soak > 0.0) {
+          vec3 an = abs(vObjN); vec2 q = an.y > max(an.x, an.z) ? vObj.xz : an.x > an.z ? vObj.zy : vObj.xy;
+          float hard = (1.0 - rough) * (1.0 - is(0.58)), dry = mix(0.8, 0.42, smoothstep(-0.1, 0.8, vObjN.y));
+          if (hard > 0.1 && far < 7.0) {
+            float a = 0.0, b2 = 0.0;
+            if (far < 1.1) bump += drops(q, 260.0, dry, a) * 0.7 * hard; else bump += (drops(q, 105.0, dry, a) + drops(q + 3.7, 170.0, dry, b2)) * 0.65 * hard * (1.0 - smoothstep(3.0, 7.0, far));
+            bead = max(a, b2) * hard * (1.0 - smoothstep(4.0, 7.0, far));
+          }
+          diffuseColor.rgb *= 1.0 - soak * rough * 0.38 * smoothstep(-0.2, 0.9, vObjN.y);
+        }`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(vSurf.x + (stain - 0.5) * 0.16 + chip * 0.2 - soak * rough * 0.3 * smoothstep(-0.2, 0.9, vObjN.y), 0.04, 1.0);
+        roughnessFactor = mix(roughnessFactor, 0.05, bead);`)
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(vSurf.y, 0.75, chip);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+          float det = dot(sx, r1); vec2 dh = vec2(dFdx(bump), dFdy(bump));
+          vec3 grad = sign(det) * (dh.x * r1 + dh.y * r2);
+          // A cap keeps a single steep pixel from sparkling.
+          float g2 = length(grad) / max(abs(det), 1e-12); grad *= min(1.0, 1.2 / max(g2, 1e-6));
+          normal = normalize(abs(det) * normal - grad);
+        }`)
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += ownLight;
+        totalEmissiveRadiance += uRim * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0) * (1.0 - vSurf.z) * (0.55 + 0.45 * vObjN.y) * min(1.0, vSurf.w);`)
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\nradiance *= mix(vSurf.w, 2.4, bead);\n#endif')
+      // A lamp mirrored in chrome or a raindrop may shine, but not burn out the picture.
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(2.2));');
+  };
+  mat.customProgramCacheKey = () => 'model';
+  return mat;
+}
+
+export type V3 = [number, number, number];
+const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+
+/** Turns a grid of points into a surface. `ring` joins the last column back to the first. */
+export function grid(rows: V3[][], o: { ring?: boolean; caps?: boolean } = {}): THREE.BufferGeometry {
+  const n = rows[0].length, pos: number[] = [], idx: number[] = [];
+  for (const row of rows) for (const p of row) pos.push(...p);
+  for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < (o.ring ? n : n - 1); j++) {
+    const a = i * n + j, b = i * n + ((j + 1) % n), c = a + n, d = b + n;
+    idx.push(a, c, b, b, c, d);
+  }
+  if (o.caps) for (const [i, flip] of [[0, false], [rows.length - 1, true]] as const) {
+    const row = rows[i], c = pos.length / 3;
+    pos.push(...([0, 1, 2].map((k) => row.reduce((s, p) => s + p[k], 0) / n) as V3));
+    for (let j = 0; j < n; j++) { const a = i * n + j, b = i * n + ((j + 1) % n); idx.push(...(flip ? [c, b, a] : [c, a, b])); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+/** Makes a surface face away from a point, so callers need not care about winding order. */
+export function outward(g: THREE.BufferGeometry, from: V3): THREE.BufferGeometry {
+  const p = g.attributes.position, idx = g.index!.array as Uint16Array;
+  let sum = 0;
+  for (let i = 0; i < idx.length; i += 3) {
+    X.fromBufferAttribute(p, idx[i]); Y.fromBufferAttribute(p, idx[i + 1]).sub(X); Z.fromBufferAttribute(p, idx[i + 2]).sub(X);
+    sum += Y.cross(Z).dot(X.sub(Z.set(...from)));
+  }
+  if (sum < 0) for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
+  return g;
+}
+
+/** Height, half width, half depth, and optional shift in x and z. */
+export type Ring = [y: number, rx: number, rz: number, x?: number, z?: number];
+
+/**
+ * A soft tube through a list of rings: arms, legs, torsos, heads.
+ * `square` above 2 flattens the sides; `folds` wrinkles it like cloth.
+ */
+export function tube(rings: Ring[], o: { seg?: number; square?: number; folds?: number; seed?: number; smooth?: number } = {}): THREE.BufferGeometry {
+  const seg = o.seg ?? 12, e = 2 / (o.square ?? 2), k = o.smooth ?? 2, rows: V3[][] = [], s0 = o.seed ?? 0;
+  const at = (i: number, c: number) => rings[Math.min(rings.length - 1, Math.max(0, i))][c] ?? 0;
+  for (let i = 0; i < rings.length - 1; i++) for (let q = 0; q < k || (i === rings.length - 2 && q === k); q++) {
+    const t = q / k, v = [0, 1, 2, 3, 4].map((c) => { // Catmull-Rom, so few rings still look round
+      const a = at(i - 1, c), b = at(i, c), d = at(i + 1, c), f = at(i + 2, c);
+      return b + 0.5 * t * (d - a + t * (2 * a - 5 * b + 4 * d - f + t * (3 * (b - d) + f - a)));
+    });
+    const row: V3[] = [];
+    for (let j = 0; j < seg; j++) {
+      const a = (j / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      const w = 1 + (o.folds ?? 0) * (Math.sin(v[0] * 47 + a * 2 + s0) * 0.6 + Math.sin(v[0] * 83 - a * 3 + s0 * 2) * 0.4);
+      row.push([v[3] + Math.sign(c) * Math.abs(c) ** e * Math.max(0.001, v[1]) * w, v[0], v[4] + Math.sign(s) * Math.abs(s) ** e * Math.max(0.001, v[2]) * w]);
+    }
+    rows.push(row);
+  }
+  const mid = rows[rows.length >> 1];
+  return outward(grid(rows, { ring: true, caps: true }), [mid.reduce((s, p) => s + p[0], 0) / seg, mid[0][1], mid.reduce((s, p) => s + p[2], 0) / seg]);
+}
+
+/**
+ * A curved armour plate that follows a body: part of a tube, standing off it by `thick`, with crisp bevelled edges.
+ * `mid` is the direction it faces in degrees (-90 is the front, 0 the right side) and `spread` how far it reaches
+ * to each side, at the bottom and at the top.
+ */
+export function plate(rings: Ring[], mid: number, spread: [number, number], thick: number, o: { square?: number; edge?: number; nx?: number; ny?: number; sink?: number } = {}): THREE.BufferGeometry {
+  const e = 2 / (o.square ?? 2.4), nx = o.nx ?? 10, ny = o.ny ?? 3, edge = o.edge ?? 0.005, sink = o.sink ?? 0.012, y0 = rings[0][0], y1 = rings[rings.length - 1][0];
+  const ys = [y0, y0 + edge, ...Array.from({ length: (rings.length - 1) * ny - 1 }, (_, i) => y0 + ((y1 - y0) * (i + 1)) / ((rings.length - 1) * ny)), y1 - edge, y1];
+  const rows = ys.map((y, i) => {
+    let k = 0; while (k < rings.length - 2 && y > rings[k + 1][0]) k++;
+    const a = rings[k], b = rings[k + 1], t = (y - a[0]) / (b[0] - a[0]), at = (c: number) => (a[c] ?? 0) + ((b[c] ?? 0) - (a[c] ?? 0)) * t;
+    const rx = at(1), rz = at(2), half = ((spread[0] + (spread[1] - spread[0]) * ((y - y0) / (y1 - y0))) * Math.PI) / 180, eu = Math.min(0.2, edge / (half * (rx + rz)));
+    const us = [0, eu, ...Array.from({ length: nx - 1 }, (_, j) => eu + ((1 - 2 * eu) * (j + 1)) / nx), 1 - eu, 1], rim = i === 0 || i === ys.length - 1;
+    return us.map((u, j) => {
+      const h = rim || j === 0 || j === us.length - 1 ? -sink : thick, w = (mid * Math.PI) / 180 + (u * 2 - 1) * half, c = Math.cos(w), s = Math.sin(w);
+      return [at(3) + Math.sign(c) * Math.abs(c) ** e * (rx + h), y, at(4) + Math.sign(s) * Math.abs(s) ** e * (rz + h)] as V3;
+    });
+  });
+  return outward(grid(rows), [rings[0][3] ?? 0, (y0 + y1) / 2, rings[0][4] ?? 0]);
+}
+
+/** Box with rounded-looking edges for only 44 triangles. */
+export function bevelBox(w: number, h: number, d: number, r: number): THREE.BufferGeometry {
+  r = Math.min(r, w * 0.49, h * 0.49, d * 0.49);
+  const half = [w / 2, h / 2, d / 2], pos: number[] = [], nor: number[] = [], idx: number[] = [], id = new Map<string, number>();
+  const vert = (s: number[], axis: number) => {
+    const key = s.join() + axis;
+    let i = id.get(key);
+    if (i === undefined) {
+      id.set(key, (i = pos.length / 3));
+      for (let k = 0; k < 3; k++) { pos.push(s[k] * (half[k] - (k === axis ? 0 : r))); nor.push(k === axis ? s[k] : 0); }
+    }
+    return i;
+  };
+  const tri = (a: number, b: number, c: number) => {
+    const p = (i: number, v: THREE.Vector3) => v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+    p(a, X); const flip = p(b, Y).sub(X).cross(p(c, Z).sub(X)).dot(X) < 0;
+    idx.push(a, flip ? c : b, flip ? b : c);
+  };
+  const S = [-1, 1];
+  for (let k = 0; k < 3; k++) { // Faces
+    const u = (k + 1) % 3, v = (k + 2) % 3;
+    for (const s of S) {
+      const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const c = [0, 0, 0]; c[k] = s; c[u] = a; c[v] = b; return vert(c, k); });
+      tri(q[0], q[1], q[2]); tri(q[0], q[2], q[3]);
+    }
+    for (const a of S) for (const b of S) { // Edges that run along axis k
+      const c0 = [0, 0, 0], c1 = [0, 0, 0]; c0[u] = c1[u] = a; c0[v] = c1[v] = b; c0[k] = -1; c1[k] = 1;
+      const q = [vert(c0, u), vert(c1, u), vert(c1, v), vert(c0, v)];
+      tri(q[0], q[1], q[2]); tri(q[0], q[2], q[3]);
+    }
+  }
+  for (const a of S) for (const b of S) for (const c of S) tri(vert([a, b, c], 0), vert([a, b, c], 1), vert([a, b, c], 2));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+type P2 = [number, number];
+/** Outline with rounded corners. */
+function outline(pts: P2[], r: number, path: THREE.Path) {
+  pts.forEach((p, i) => {
+    const a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length];
+    const toward = (q: P2): P2 => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]), k = Math.min(r, l * 0.45) / l; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; };
+    const [s, e] = [toward(a), toward(b)];
+    if (i) path.lineTo(...s); else path.moveTo(...s);
+    path.quadraticCurveTo(p[0], p[1], e[0], e[1]);
+  });
+  path.closePath();
+  return path;
+}
+
+/**
+ * A flat shape cut from a side view and given thickness, with bevelled edges: gun frames, stocks, brackets.
+ * Points are [z, y] and the thickness runs along x. With `front`, points are [x, y] and it runs along z.
+ */
+export function profile(pts: P2[], w: number, o: { bevel?: number; round?: number; hole?: P2[]; front?: boolean } = {}): THREE.BufferGeometry {
+  const bevel = Math.min(o.bevel ?? 0.003, w * 0.45), round = o.round ?? 0.004, shape = outline(pts, round, new THREE.Shape()) as THREE.Shape;
+  if (o.hole) shape.holes.push(outline(o.hole, round, new THREE.Path()));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: w - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 3 });
+  g.translate(0, 0, bevel - w / 2);
+  if (!o.front) g.rotateY(-Math.PI / 2);
+  g.deleteAttribute('normal'); g.deleteAttribute('uv');
+  return g;
+}
+
+export interface Place { x?: number; y?: number; z?: number; rx?: number; ry?: number; rz?: number }
+const m4 = new THREE.Matrix4(), quat = new THREE.Quaternion(), eul = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
+export const place = (o: Place) => new THREE.Matrix4().compose(new THREE.Vector3(o.x ?? 0, o.y ?? 0, o.z ?? 0), quat.setFromEuler(eul.set(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0, 'YXZ')), one);
+
+/** Directions and distances (in cells) used to feel how closed-in a point is. */
+const RAYS = (() => { const v: number[] = []; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) { const l = Math.hypot(x, y, z); if (l) v.push(x / l, y / l, z / l); } return new Float32Array(v); })();
+const REACHES = [0.6, 1.5, 2.6, 4, 6, 9, 13];
+
+/** Collects the parts of a detailed model into one shape. All positions are centres, unlike in Batcher. */
+export class Sculpt {
+  private parts: THREE.BufferGeometry[] = [];
+  private baked = 0;
+  /** Sharp boxes with a quarter of the triangles, for things nobody gets close to. */
+  plain = false;
+  /** Applied to everything added after it is set. */
+  base: THREE.Matrix4 | null = null;
+
+  /** `crease` is the angle in degrees above which an edge stays sharp. Shapes with their own normals keep them. */
+  add(geo: THREE.BufferGeometry, surf: Surf, color: THREE.ColorRepresentation, at: Place | THREE.Matrix4 = {}, crease = 40): this {
+    let g = geo;
+    if (!g.attributes.normal) g = toCreasedNormals(g, (crease * Math.PI) / 180);
+    else g = g.index ? g.toNonIndexed() : g.clone();
+    for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal') g.deleteAttribute(n);
+    g.applyMatrix4(at instanceof THREE.Matrix4 ? at : place(at));
+    if (this.base) g.applyMatrix4(this.base);
+    const n = g.attributes.position.count, c = new Float32Array(n * 3), s = new Float32Array(n * 4);
+    col.set(color);
+    for (let i = 0; i < n; i++) { c.set([col.r, col.g, col.b], i * 3); s.set(surf, i * 4); }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    g.setAttribute('surf', new THREE.BufferAttribute(s, 4));
+    this.parts.push(g);
+    return this;
+  }
+
+  box(surf: Surf, color: THREE.ColorRepresentation, x: number, y: number, z: number, w: number, h: number, d: number, o: Place & { r?: number } = {}) {
+    return this.add(this.plain ? new THREE.BoxGeometry(w, h, d) : bevelBox(w, h, d, o.r ?? Math.min(0.02, Math.min(w, h, d) * 0.2)), surf, color, { ...o, x, y, z });
+  }
+
+  /** Cylinder along an axis. */
+  rod(surf: Surf, color: THREE.ColorRepresentation, x: number, y: number, z: number, r: number, len: number, o: { axis?: 'x' | 'y' | 'z'; top?: number; seg?: number } = {}) {
+    const g = new THREE.CylinderGeometry(o.top ?? r, r, len, o.seg ?? 12);
+    if (o.axis === 'x') g.rotateZ(-Math.PI / 2); else if (o.axis === 'z') g.rotateX(Math.PI / 2);
+    return this.add(g, surf, color, { x, y, z });
+  }
+
+  ball(surf: Surf, color: THREE.ColorRepresentation, x: number, y: number, z: number, rx: number, ry = rx, rz = rx, seg = 12) {
+    return this.add(new THREE.SphereGeometry(1, seg, Math.ceil(seg * 0.7)).scale(rx, ry, rz), surf, color, { x, y, z });
+  }
+
+  /** A limb between two joints. Ring heights run from 0 at `a` to 1 at `b`. */
+  limb(surf: Surf, color: THREE.ColorRepresentation, a: V3, b: V3, rings: Ring[], o: Parameters<typeof tube>[1] = {}) {
+    const from = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(from), len = dir.length();
+    const g = tube(rings.map(([y, ...rest]) => [y * len, ...rest] as Ring), o);
+    return this.add(g, surf, color, m4.clone().compose(from, new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()), one), 60);
+  }
+
+  /**
+   * Works out how closed-in every point is and darkens it: seams, armpits, wheel arches, the foot of a crate.
+   * Covers the parts added since the last call, so call it once per object. `ground` counts the floor at y 0 as well.
+   */
+  bake(o: { ground?: boolean; strength?: number } = {}): this {
+    const parts = this.parts.slice(this.baked); this.baked = this.parts.length;
+    if (!parts.length) return this;
+    const box = new THREE.Box3(), size = new THREE.Vector3();
+    for (const g of parts) { g.computeBoundingBox(); box.union(g.boundingBox!); }
+    box.getSize(size);
+    const cell = Math.max(size.x, size.y, size.z) / 72, pad = 2, inv = 1 / cell;
+    const nx = Math.ceil(size.x * inv) + pad * 2 + 1, ny = Math.ceil(size.y * inv) + pad * 2 + 1, nz = Math.ceil(size.z * inv) + pad * 2 + 1;
+    const ox = box.min.x - pad * cell, oy = box.min.y - pad * cell, oz = box.min.z - pad * cell, full = new Uint8Array(nx * ny * nz);
+    const floor = o.ground ? 0.004 : -Infinity;
+    for (const g of parts) {
+      const p = g.attributes.position.array, s = g.attributes.surf.array;
+      for (let i = 0; i < p.length; i += 9) {
+        if (s[(i / 3) * 4 + 2] > 0.5) continue; // Lamps cast no shade
+        const ax = p[i], ay = p[i + 1], az = p[i + 2], ux = p[i + 3] - ax, uy = p[i + 4] - ay, uz = p[i + 5] - az, vx = p[i + 6] - ax, vy = p[i + 7] - ay, vz = p[i + 8] - az;
+        const n = Math.max(1, Math.ceil(Math.hypot(ux, uy, uz) * inv * 1.2)), m = Math.max(1, Math.ceil(Math.hypot(vx, vy, vz) * inv * 1.2));
+        for (let a = 0; a <= n; a++) for (let b = 0; b <= m * (1 - a / n) + 1e-6; b++) {
+          const u = a / n, v = b / m;
+          full[(((ax + ux * u + vx * v - ox) * inv) | 0) + nx * ((((ay + uy * u + vy * v - oy) * inv) | 0) + ny * (((az + uz * u + vz * v - oz) * inv) | 0))] = 1;
+        }
+      }
+    }
+    const strength = o.strength ?? 0.8;
+    for (const g of parts) {
+      const p = g.attributes.position.array, q = g.attributes.normal.array, c = g.attributes.color.array, s = g.attributes.surf.array;
+      for (let i = 0, k = 0; i < p.length; i += 3, k += 4) {
+        if (s[k + 2] > 0.5) continue;
+        const X0 = p[i] + q[i] * cell * 1.7, Y0 = p[i + 1] + q[i + 1] * cell * 1.7, Z0 = p[i + 2] + q[i + 2] * cell * 1.7;
+        let hit = 0, all = 0;
+        for (let d = 0; d < RAYS.length; d += 3) {
+          const w = RAYS[d] * q[i] + RAYS[d + 1] * q[i + 1] + RAYS[d + 2] * q[i + 2];
+          if (w < 0.2) continue;
+          all += w;
+          for (const t of REACHES) {
+            const y = Y0 + RAYS[d + 1] * cell * t;
+            if (y < floor) { hit += w * (1 - t / 16); break; }
+            const ix = ((X0 + RAYS[d] * cell * t - ox) * inv) | 0, iy = ((y - oy) * inv) | 0, iz = ((Z0 + RAYS[d + 2] * cell * t - oz) * inv) | 0;
+            if (ix < 0 || iy < 0 || iz < 0 || ix >= nx || iy >= ny || iz >= nz) break;
+            if (full[ix + nx * (iy + ny * iz)]) { hit += w * (1 - t / 16); break; }
+          }
+        }
+        const ao = 1 - strength * Math.min(1, (hit / Math.max(all, 1e-6)) * 1.25);
+        c[i] *= ao; c[i + 1] *= ao; c[i + 2] *= ao; s[k + 3] *= ao * ao;
+      }
+    }
+    return this;
+  }
+
+  merge(): THREE.BufferGeometry {
+    const g = mergeGeometries(this.parts, false);
+    this.parts.forEach((p) => p.dispose());
+    this.parts = []; this.baked = 0;
+    return g;
+  }
+
+  /** Shades several collections as one object, then finishes each on its own. */
+  static together(all: Sculpt[], o: { ground?: boolean } = {}): THREE.BufferGeometry[] {
+    const one = new Sculpt();
+    for (const s of all) one.parts.push(...s.parts);
+    one.bake(o); one.parts = [];
+    return all.map((s) => s.merge());
+  }
+
+  /** Hands everything to a map's batch. */
+  into(b: Batcher, mat: THREE.Material) { for (const g of this.parts) b.put(mat, g); this.parts = []; this.baked = 0; }
+
+  build(mat: THREE.Material): THREE.Group {
+    this.bake();
+    const mesh = new THREE.Mesh(this.merge(), mat), g = new THREE.Group();
+    mesh.matrixAutoUpdate = false;
+    g.add(mesh);
+    return g;
+  }
+}

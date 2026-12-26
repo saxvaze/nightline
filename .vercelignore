@@ -1,0 +1,6 @@
+# Not needed to build or play the game
+.claude
+docs
+tests
+dist
+CLAUDE.md

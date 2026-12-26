@@ -1,0 +1,101 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import type { WetMirror } from '../world/WetGround';
+import type { Quality } from './Save';
+
+const QUALITY: Record<Quality, { ratio: number; mirror: number; samples: number }> = {
+  low: { ratio: 1, mirror: 0.25, samples: 0 },
+  medium: { ratio: 1.25, mirror: 0.4, samples: 2 },
+  high: { ratio: 1.75, mirror: 0.5, samples: 4 },
+};
+
+const GRADE = {
+  uniforms: {
+    tDiffuse: { value: null }, uTime: { value: 0 }, uHurt: { value: 0 }, uLow: { value: 0 }, uFade: { value: 0 },
+    uTint: { value: new THREE.Vector3(1, 1, 1) }, uJolt: { value: 0 },
+  },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float uTime, uHurt, uLow, uFade, uJolt; uniform vec3 uTint; varying vec2 vUv;
+    void main() {
+      vec2 c = vUv - 0.5; float r2 = dot(c, c);
+      vec2 ab = c * r2 * (0.010 + uHurt * 0.05 + uJolt * 0.06);
+      vec3 col = vec3(texture2D(tDiffuse, vUv + ab).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - ab).b);
+      float l = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(vec3(l), col, 1.12 - uLow * 0.75) * mix(vec3(1.0), uTint, 1.0 - l);
+      col *= 1.0 - r2 * 0.75;
+      col = mix(col, vec3(0.62, 0.02, 0.04), clamp(uHurt * smoothstep(0.06, 0.5, r2), 0.0, 0.85));
+      float n = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 91.7, vec2(12.9898, 78.233))) * 43758.5453);
+      col += (n - 0.5) * 0.030;
+      gl_FragColor = vec4(col * (1.0 - uFade), 1.0);
+    }`,
+};
+
+/** Owns the canvas, the camera and the picture finish: glow, tone, grain, damage tint. */
+export class View {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly camera = new THREE.PerspectiveCamera(78, 1, 0.04, 900);
+  scene = new THREE.Scene();
+  mirror: WetMirror | null = null;
+  /** Hidden while the mirror is drawn: rain, the gun in your hands, sparks. */
+  unmirrored: THREE.Object3D[] = [];
+  readonly grade: ShaderPass;
+  private composer!: EffectComposer;
+  private bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.34, 0.6, 1.0);
+  private renderPass = new RenderPass(this.scene, this.camera);
+  private quality: Quality = 'high';
+  private time = 0;
+
+  constructor(host: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.info.autoReset = false;
+    host.append(this.renderer.domElement);
+    this.grade = new ShaderPass(GRADE);
+    this.camera.rotation.order = 'YXZ';
+    this.setQuality('high');
+    addEventListener('resize', () => this.resize());
+  }
+
+  setQuality(q: Quality) {
+    this.quality = q;
+    this.composer?.dispose();
+    const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: QUALITY[q].samples });
+    this.composer = new EffectComposer(this.renderer, target);
+    for (const p of [this.renderPass, this.bloom, new OutputPass(), this.grade]) this.composer.addPass(p);
+    this.resize();
+  }
+
+  setScene(scene: THREE.Scene, mirror: WetMirror | null, unmirrored: THREE.Object3D[]) {
+    this.scene = scene;
+    this.renderPass.scene = scene;
+    this.mirror = mirror;
+    this.unmirrored = unmirrored;
+    this.resize();
+  }
+
+  resize() {
+    const w = Math.max(2, innerWidth), h = Math.max(2, innerHeight), q = QUALITY[this.quality];
+    const ratio = Math.min(devicePixelRatio, q.ratio);
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h);
+    this.composer.setPixelRatio(ratio);
+    this.composer.setSize(w, h);
+    this.mirror?.setSize(w * ratio, h * ratio, q.mirror);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  render(dt: number) {
+    this.time += dt;
+    this.grade.uniforms.uTime.value = this.time % 100;
+    this.renderer.info.reset();
+    this.mirror?.render(this.renderer, this.scene, this.camera, this.time, this.unmirrored);
+    this.composer.render(dt);
+  }
+}

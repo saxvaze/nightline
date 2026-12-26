@@ -1,0 +1,10 @@
+import type { Game } from '../core/Game';
+import { deadDrop } from './deadDrop';
+import type { MissionDef } from './MissionRunner';
+import { northbound } from './northbound';
+import { skyline } from './skyline';
+import { whiteout } from './whiteout';
+
+/** Story order. Each entry is a function so every run starts with clean mission state. */
+export const MISSIONS: Record<string, () => MissionDef<Game>> = { 'dead-drop': deadDrop, skyline, northbound, whiteout };
+export const MISSION_LIST = Object.values(MISSIONS).map((f) => f());

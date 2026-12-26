@@ -1,0 +1,94 @@
+import * as THREE from 'three';
+import type { App } from '../core/App';
+import type { WeaponId } from '../core/Save';
+import type { Act } from '../entities/acting';
+import { GUARDS, HEAVY, humanoid } from '../entities/figures';
+import { Mako } from '../entities/mako';
+import { droneModel } from '../entities/drone';
+import { STILL } from '../entities/Player';
+import { WEAPON_ORDER, weaponModel } from '../entities/weapons';
+import { carModel, motorbike, type CarKind } from '../world/cars';
+import { makeMaterials, neonEnvironment } from '../world/materials';
+import { flyerModel, type FlyerKind } from '../world/flyers';
+import { crate, planter, roadBarrier, shieldBarrier, vendingMachine } from '../world/props';
+import { Sculpt } from '../world/sculpt';
+
+type V = [number, number, number];
+
+/**
+ * Development only: a still camera, for looking closely at what was changed.
+ * `look.at([x, y, z], [tx, ty, tz])` freezes the picture there; `look.show('cars')` puts models on a
+ * lit table; `look.off()` gives the game back.
+ */
+export function makeLook(app: App) {
+  const step = app.step.bind(app), ui = document.getElementById('ui')!;
+  let time = 0;
+  const hold = (draw: (dt: number) => void) => { ui.style.visibility = 'hidden'; app.step = (dt) => { time += dt; draw(dt); app.view.render(dt); }; };
+  const aim = (from: V, to: V, fov: number) => {
+    const cam = app.view.camera;
+    cam.position.set(...from); cam.rotation.order = 'YXZ'; cam.up.set(0, 1, 0); cam.lookAt(...to); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+  };
+  let paper: HTMLCanvasElement | null = null;
+  return {
+    /** Several pictures on one page: `look.sheet([() => look.hands('smg', { reload: 0.3 }), ...], 3)`. */
+    sheet(shots: (() => void)[], cols = 3, warm = 3) {
+      const gl = app.view.renderer.domElement, w = innerWidth / cols, h = (w * gl.height) / gl.width;
+      paper?.remove(); paper = document.createElement('canvas'); paper.width = innerWidth * 2; paper.height = innerHeight * 2; paper.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:99;background:#000';
+      const g = paper.getContext('2d')!; g.scale(2, 2);
+      shots.forEach((f, i) => { f(); for (let k = 0; k < warm; k++) app.step(0.033); g.drawImage(gl, (i % cols) * w, Math.floor(i / cols) * h, w - 2, h - 2); });
+      app.step = () => {}; document.body.append(paper);
+    },
+    /** Starts a mission without waiting for its title card. */
+    async start(id: string) {
+      const wait = window.setTimeout; window.setTimeout = ((f: TimerHandler, t?: number) => wait(f, Math.min(t ?? 0, 20))) as typeof window.setTimeout;
+      await (app as unknown as { play(id: string, from: null): Promise<void> }).play(id, null); window.setTimeout = wait;
+    },
+    /** Works in a mission and on the title screen (which shows the city). */
+    at(from: V, to: V, fov = 60, o: { gun?: boolean; live?: boolean } = {}) {
+      const map = app.game?.map ?? (app as unknown as { backdrop: { update(dt: number, t: number, eye: THREE.Vector3): void } }).backdrop;
+      if (app.game) app.game.player.rig.visible = !!o.gun;
+      hold((dt) => { aim(from, to, fov); map.update(o.live === false ? 0 : dt, time, app.view.camera.position); });
+    },
+    show(what: 'cars' | 'guns' | 'people' | 'props' | 'drone' | 'flyers' | CarKind | WeaponId, turn = 0.6, zoom = 1, height = 0.35) {
+      const scene = new THREE.Scene(), mats = makeMaterials({ wet: 1, rim: 0x1c2a4c }), row: THREE.Object3D[] = [];
+      scene.background = new THREE.Color(0x14171f); scene.environment = neonEnvironment(app.view.renderer, 'city'); scene.environmentIntensity = 0.42;
+      const key = new THREE.PointLight('#ffd9a8', 60, 30, 1.7), rim = new THREE.PointLight('#58c8ff', 50, 30, 1.7);
+      key.position.set(-3, 4, 4); rim.position.set(4, 3, -3.5); scene.add(key, rim, new THREE.HemisphereLight(0x4a62a0, 0x1a0f1c, 1.1));
+      let gap = 3, eye = 0.7, size = 1.6;
+      const car = (k: CarKind) => carModel(mats, k, { paint: { coupe: 0xc01b24, sedan: 0x18307e, hatch: 0xf0efe9, wedge: 0x20242e, van: 0x8f979f }[k], under: k === 'wedge' ? '#ff2f7d' : k === 'coupe' ? '#35e0ff' : undefined, taxi: k === 'sedan', stripe: k === 'coupe' ? 0xf0f0f0 : undefined });
+      const prop = (f: (s: Sculpt) => void) => { const s = new Sculpt(); f(s); return s.build(mats.model); };
+      if (what === 'cars') { row.push(...(['coupe', 'sedan', 'hatch', 'wedge', 'van'] as const).map(car)); gap = 3.4; size = 2.4; }
+      else if (what === 'people') { row.push(...GUARDS.map((l) => humanoid(mats, l)), humanoid(mats, HEAVY), (() => { const m = new Mako(mats, 0, 0, 0, 0); m.update(0.03, { eye: new THREE.Vector3(0, 1.6, -4), line: null, threat: null }); return m.root; })()); gap = 1.05; eye = 0.95; size = 1.05; }
+      else if (what === 'guns') { row.push(...WEAPON_ORDER.map((w) => weaponModel(w, mats, false).root)); gap = 0.7; eye = 0; size = 0.3; }
+      else if (what === 'props') { row.push(prop((s) => roadBarrier(s, 0, 0, false, 3)), prop((s) => shieldBarrier(s, 0, 0, false)), prop((s) => crate(s, 'case', 0, 0, 0, 1.6, 1.1, 1.2, 0x2f5a4c)), prop((s) => crate(s, 'wood', 0, 0, 0, 1.4, 1.3, 1.4, 0x7a5230)), prop((s) => vendingMachine(s, 0, 0, 0, '#35e0ff', 2)), prop((s) => planter(s, 0, 0, 5)), prop((s) => motorbike(s, 0, 0, 0, 0.5, 0x8f1420, '#35e0ff'))); gap = 3; size = 2.4; }
+      else if (what === 'flyers') { row.push(...(['courier', 'taxi', 'police', 'racer', 'sedan', 'bus', 'hauler'] as FlyerKind[]).map((k) => { const g = new THREE.Group(); g.add(new THREE.Mesh(flyerModel(k), mats.model)); return g; })); gap = 5; eye = 1; size = 4; }
+      else if (what === 'drone') { row.push(droneModel(mats)); eye = 0; size = 0.5; }
+      else if (what === 'pistol' || what === 'smg' || what === 'shotgun') { row.push(weaponModel(what, mats, true).root); eye = 0; size = 0.25; }
+      else { row.push(car(what)); size = 1.4; }
+      row.forEach((o, i) => { o.position.x += (i - (row.length - 1) / 2) * gap; o.rotation.y = turn; scene.add(o); });
+      const wide = ((row.length - 1) * gap) / 2 + size, d = (Math.max(wide / app.view.camera.aspect, size) * 2.4) / zoom;
+      if (app.game) app.game.player.rig.visible = false;
+      app.view.setScene(scene, null, []);
+      hold(() => aim([0, eye + d * height, d], [0, eye, 0], 45));
+    },
+    /** Your own hands during a mission: `reload` from 0 to 1, `aim` from 0 to 1, or a sprint at some point of a stride. */
+    hands(id: WeaponId, o: { reload?: number; aim?: number; sprint?: number; stride?: number; at?: V; yaw?: number; pitch?: number } = {}) {
+      const g = app.game!, p = g.player as unknown as Record<string, number>, kit = g.player;
+      kit.ammo[id] ??= { mag: 6, reserve: 40 }; kit.weapon = id; kit.rig.visible = true;
+      if (o.at) kit.pos.set(...o.at);
+      kit.yaw = o.yaw ?? kit.yaw; kit.pitch = o.pitch ?? 0;
+      hold((dt) => {
+        p.swap = p.kickBack = p.recoil = p.thud = 0; p.aim = o.aim ?? 0; p.sprint = o.sprint ?? 0; p.stride = o.stride ?? 0; kit.grounded = true; kit.vel.set(0, 0, o.sprint ? 7 : 0);
+        p.reloadLeft = o.reload ? kit.spec.reload * (1 - o.reload) : 0;
+        g.map.update(dt, time, kit.eye()); kit.pose(0, app.view.camera, app.save.data.settings, STILL); app.view.camera.updateMatrixWorld(true);
+      });
+    },
+    /** Mako in the city, `share` of the way through a gesture, or saying `text`. `from` is metres in front, to the side, and the height of the camera. */
+    mako(o: { act?: Act; share?: number; text?: string; t?: number; from?: V; fov?: number; y?: number; secs?: number } = {}) {
+      const g = app.game!, m = g.mako!, [far, side, high] = o.from ?? [1.6, 0, 1.75], yaw = 2.3, p = m.pos, eye = new THREE.Vector3(p.x - Math.sin(yaw) * far + Math.cos(yaw) * side, high, p.z - Math.cos(yaw) * far - Math.sin(yaw) * side);
+      g.player.rig.visible = false; m.hold = o.act ? { act: o.act, k: o.share ?? 0.5 } : null; let t = o.t ?? 0;
+      hold((dt) => { m.update(dt, { eye, line: o.text ? { text: o.text, t: o.secs === undefined ? t : (t += dt), secs: o.secs ?? 4 } : null, threat: null }); g.map.update(dt, time, eye); aim(eye.toArray() as V, [p.x, o.y ?? 1.5, p.z], o.fov ?? 40); });
+    },
+    off() { if (app.game?.mako) app.game.mako.hold = null; paper?.remove(); ui.style.visibility = ''; app.step = step; },
+  };
+}

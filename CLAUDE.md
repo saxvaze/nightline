@@ -1,0 +1,172 @@
+# Nightline
+
+A first-person shooter that runs in the browser. You are a courier carrying stolen data out of a rain-soaked cyberpunk city, then north on the last night train through snowy mountains.
+
+Design and story: `docs/superpowers/specs/2026-12-25-nightline-design.md`. Read it before adding a mission.
+
+## Commands
+```bash
+npm run dev        # http://localhost:5190
+npm test           # rules: saving, collision, boost pads, big pads and falling, barge, gunship, pathfinding, train route, storm, searching guards, mountain edges, mission steps, gestures and lips
+npm run typecheck
+npm run build      # typecheck + production build in dist/
+```
+
+**Live at https://nightline-ecru.vercel.app** (Vercel project `nightline`, team `night-line`). Publish only when the user asks, after the tests pass:
+```bash
+vercel deploy --prod --scope night-line
+```
+This uploads the folder as it is and builds it there. `.vercelignore` lists what stays out. Saves live in each browser, separately for the live site and `localhost`.
+
+## What the game must always be
+1. **Atmosphere first.** Every view should look good as a still picture: a light source, something reflecting it, and depth behind it.
+2. **Gunfights are the core.** Every mission needs cover, more than one line of attack, and a reason to move.
+3. **Places change how you play.** The train's shaking disturbs aim and footing; it is not decoration. New maps need their own rule like this.
+4. **Progress is never lost.** Every objective is a checkpoint and saves by itself.
+5. **Comfort is a setting.** Any new camera motion must be scaled by `settings.shake`. At 0% the train and running must not move the camera at all; only a quarter of the walking bob is left.
+
+## Art style
+- Stylised low-poly shapes with rich light. Not photorealistic, not cartoon.
+- **Everything is generated in code**: models, textures, signs, sounds, music. No downloaded assets. The only outside asset is the Chakra Petch font.
+- Always night. Light comes from things you can see: signs, screens, lamps, windows, muzzle flashes.
+
+| Place | Main colours | Rule |
+|---|---|---|
+| City | near-black blue, magenta, cyan, amber | Wet ground everywhere. Screens on most tall buildings. |
+| Rooftops | deep indigo, teal haze, magenta and cyan cloud below | Everything walked on is at y 0 with a drop round it. One huge light per roof: work lamps, billboard, violet garden, helipad. |
+| Train inside | dark green, brick red, warm lamp yellow | The one warm place. Lamps fail in tunnels. |
+| Train outside | cold blue snow, green aurora | Wind, no warm light except from the train. |
+| Mountain | cold blue snow, black rock, green aurora | Warm light only from the train, the hut, the station and the lamps on the path. In a gust everything goes pale. |
+| Orison (the enemy) | clean white and blue; red when hostile | Their adverts look polite. |
+
+- **Cars:** mix futuristic wedges with 1990s Japanese-style coupes, sedans and hatches. Original shapes only: no real badges, brands or model names, in the world or in text.
+- **Signs:** invented shops and companies, in English and Japanese. Check that Japanese text is correct and short.
+- **Interface:** a railway departure board. Amber on black, plain rows, yellow for whatever needs attention, red only for danger. In play, keep the middle of the screen empty.
+- **Glow:** use `hdr(color, k)` with `k` above 1. If words on a sign cannot be read, it is too bright.
+
+- **Shots are light.** Each gun has one energy colour (`WEAPONS.tracer`) for its flash, beam, hits and wall marks: cyan pistol, violet SMG, mint shotgun. Enemy fire is always red or orange, so the player can tell at a glance who is shooting.
+- **Running is felt.** A sprint lands on each foot, rolls from side to side and swings the gun (`src/entities/gait.ts`). It fades while aiming, and firing brings the gun back up at once: it is there for the feeling, never to spoil a shot.
+- **Hits read as electronics, not blood:** hexagons light up on armour, current runs over the body, and gear shorts out when somebody falls.
+- **An effect must not hide the target.** The flash shrinks when aiming, and the SMG's stays dim because it repeats 14 times a second.
+- **Shots sound like energy, with weight:** a falling `zap` over a low thump. Your guns are high and clean, enemy guns low and rough, so the ear can tell them apart as the colours do. Sounds that repeat a lot (shots, misses, hits) stay short and vary slightly.
+- **Big pads cross gaps.** Same pink, with arrowheads for the way they throw and a ring where they land. A big pad and its ring are always both visible from the run-up.
+- **Boost pads are pink** (`PAD_COLOR`), and nothing else the player can use is. Rings of light rise from them, so they are found at a glance in a fight.
+- **Cars, cover and people** are sculpted: rounded sections, bevelled edges, seams, bolts, cloth folds. A plain box is fine for a wall, never for something the player stands next to.
+- **Buildings:** no flat walls beside the player. Every front has relief (frames, ledges, balconies, pipes) and real-looking rooms behind the glass. What a shop holds follows its sign.
+- **The sky is busy:** taxis, buses, haulers, racers, police, delivery drones, one airship. People see them from below, so detail goes on the belly. Red lamps in front stay reserved for enemy drones.
+- **People:** guards come in three looks, so a group never reads as copies. Every enemy keeps a glowing visor or eyepiece (red for guards, amber for the heavy), so they can be found in the dark.
+
+- **Anybody the player talks to must look alive:** breathing, blinking, eyes that find the player, lips that follow the words, a gesture for each line. They stand under a lamp, so they are found from across the street.
+
+## Writing
+Short, dry, spoken lines. One idea per line. People say what they need and nothing about how they feel. Buttons and objectives are plain instructions: "Clear the dining car", not "Eliminate all hostiles".
+
+## Code map
+| Folder | Holds |
+|---|---|
+| `src/core` | `App` (menus and flow), `Game` (one mission being played), `Save`, `Input`, `Audio`, `View` (renderer and effects) |
+| `src/world` | Reusable parts: collision, pathfinding, batching, textures, signs, screens, sculpting, building fronts (`buildings.ts`, `facadeMaterial.ts`), cars, air traffic (`flyers.ts`), cover (`props.ts`, `roofProps.ts`), falling (`falling.ts`), lights, wet ground, weather, things that stand in snow (`alpine.ts`) |
+| `src/maps` | `city.ts`, `train.ts` and what moves outside the train; `skyline.ts` (roofs, lift, barge, train), `stage.ts` (a place that slides as one), `highSky.ts`, `bargeRide.ts` (the flight as a table); `mountain.ts` (layout), `mountainScenery.ts` (sky, valley, ground, snow), `mountainShape.ts` (heights and edges), `storm.ts` (the gusts) |
+| `src/missions` | One file per mission, plus `MissionRunner` |
+| `src/entities` | Player, enemies, how people look (`figures.ts`), Paracetamol, the contact (`mako.ts`, gestures and lips in `acting.ts`), drones, weapons, effects, how a guard searches (`hunt.ts`), the gunship (`gunship.ts` flies and draws it, `gunshipMind.ts` decides) |
+| `src/ui` | HUD, menus, CSS |
+| `src/dev` | Test bot and still camera (`look`). Never imported in a production build |
+
+### Rules that are easy to break
+- **`leave()` must finish the world on its own** (doors open, barriers down). Continue calls it for every earlier objective without calling `enter()`.
+- **Build static shapes through `Batcher`**, using the shared `materials`. One mesh per object would mean thousands of draw calls.
+- **Detailed shapes go through `Sculpt`** (`src/world/sculpt.ts`) and the one material `mats.model`. Each part picks a surface from `SURF`, so a whole car or limb is one draw call. Do not add a material per surface.
+- **`Sculpt` positions are centres; `Batcher` positions are undersides.**
+- **Solid boxes must match what is drawn.** Change the shape of cover and its `world.add` together. A box lower than 0.45 m gets stepped onto.
+- **Guns:** cut frames and stocks with `profile()` from a side view, points as [z, y]. The player sees the left side, top and back, so put detail there. Keep `muzzle` and `sight` true to the model, keep stocks low so they do not block the view when aiming, and leave the magazine and slide as separate parts.
+- **Reloads are tables** in `src/entities/reload.ts`: poses of gun, left hand, magazine and slide by share of the reload, with the sounds in the same table. Change the time in `WEAPONS`, the movement in the table. Start and end at rest; `tests/handling.test.ts` checks both.
+- **The left hand is its own group** (`WeaponModel.hand`) and the screen on the gun (`counter`) shows the real rounds left. Keep both out of the sight line: check with `look.hands(id, { aim: 1 })`.
+- **Call `bake()` once per object** after adding its parts, so corners and seams are darkened. Things nobody gets close to use `s.plain = true` for sharp boxes with a quarter of the triangles.
+- **Armour is made with `plate()`**, a piece of the body's own curve standing off it. Do not put boxes on limbs.
+- **`makeMaterials({ wet, rim })` sets the weather** for every model: raindrops and soaked cloth in the city, none on the train.
+- **Facade textures are 8 bays by 16 floors** (`BAY` 2.5 m, `FLOOR` 3.2 m). Shift them by whole bays and floors only, or windows will not match their frames. Shops are 4 m wide. Room shaders need walls square to the world.
+- **Hang screens and signs first.** They add themselves to `keep`, and `dressFront` then leaves room for them. Window frames and balconies go in the `small` batch, which puddles do not reflect and which is hidden beyond 75 m.
+- **`Batcher.build(metres)` cuts a map into blocks**, so what is behind the player is not drawn.
+- **Air lanes must keep clear of walls.** The paths in `flyers.ts` pass between or above the buildings in `city.ts`; the skyline leaves the lane over the highway open.
+- **The joints of a person are fixed:** torso, left thigh, right thigh, with the head and shins as last children. `Enemy.ts` moves them by position in that list. Hit boxes are there too, so keep the head between 1.5 and 1.84 m.
+- **Paracetamol (called `mako` in the code) acts from tables** in `src/entities/acting.ts`: hand positions, head and face by share of a gesture. Start and end at rest; `tests/acting.test.ts` checks this, the reach of the arms and the lips. Give a line its gesture with `act` in `g.say(...)`. Place them with `g.meet(x, z, yaw)`; `hide` and `rise` handle a fight.
+- **Faces and coats blend between shapes** (`blend` in `mako.ts`). A shape may move points but never add or remove any, whatever the expression.
+- **A lamp with `matters`** stays a real light from further away. Only for somebody the player must find: it takes the place of another lamp.
+- **Drones** (`src/entities/drone.ts`) are two meshes: the body and one `InstancedMesh` of four rotors, in that order. Red lamps face forward and white ones back, so the player can tell which way one is looking. A wreck's lamps go out (`goDark`), so a lit drone is always a live one.
+- **Boost pads** (`src/world/boost.ts` for the rules, `pads.ts` for the look) are the way out when the player is taking damage. `leap` is for open places, `dash` for under a train roof. They throw the player the way they are running. Enemies hit a flying player a quarter as often, and the player's own aim is not made worse. Creeping, aiming or crouching across does nothing. Add them in a map with `pads.add(kind, x, z)` before `props.into(...)`.
+- **A pad needs a way past it** and stands near a fight, never on an objective's spawn. A leap must peak under 3.2 m, or the player can get onto ledges and carriage roofs. Close off any new open place next to a roof, as at both ends of the flatcar.
+- **A body must never be pushed through a wall.** `CollisionWorld.move` refuses corrections larger than the body, and treats a crate with too little room above it as a wall. Keep both: without them, jumping on a crate threw the player out of the train.
+- **Guns are accurate on purpose.** An aimed burst must stay on a guard at 20 m without the player correcting it. The gun may jump on screen, but the aim springs back. The train's shaking is what spoils aim, not the gun.
+- **New effects go through the pools in `Effects.ts`** (`beams`, `glyphs`, particles). Each pool is one draw call however many shapes are alive. Do not add a mesh per shot, or more flash lights than the three there are.
+- **Never keep geometry in `userData`.** `clone()` copies it through JSON and breaks it. Use a `WeakMap`.
+- **Lamps go through `LightPool`.** Only the nearest few are real lights. Do not add `PointLight`s to a map.
+- **After changing solid boxes during play, call `nav.rebuild()`**, or enemies walk into walls.
+- **Leave at least 1 m between solid objects** where people should pass. Pathfinding treats narrower gaps as closed.
+- **Invisible edge walls need `{ bulletproof: false }`**, or bullet marks hang in the air.
+- **The train never moves; the outside does.** Train sections are multiples of 80 m (`CHUNK`). The player walks towards -z.
+- **On the roofs the player never moves with anything; the world does.** Each place is a `Stage` (`src/maps/stage.ts`). Add its boxes, lamps, pads and ground through the stage, or they stay behind when it slides. Only solid stages count for `world.ground`, so call `refresh()` when that changes.
+- **`world.ground` lists what can be stood on.** With it set, paths keep 0.6 m from every edge and a fall of 9 m brings the player back for 20 health, never below 15 (`src/world/falling.ts`). Two pieces that touch need a third laid over the seam, or the seam counts as an edge. Maps without edges leave it null.
+- **A gap is 13 m and the far roof at least 16 m wide**, or a big pad misses it. Use `sure: true` for a narrow target (barge, train): it lands exactly on `to`. `tests/skyline.test.ts` tries every run-up.
+- **`reach` and `theirAim` on a map** say how far enemies shoot and how well. Open maps need them, or guards duel across gaps nobody can close.
+- **The barge is a table** (`TURNS` in `src/maps/bargeRide.ts`). A turn is announced 3 s ahead by horn and board, and crouching must always be enough to stay on.
+- **The gunship can be hurt properly only while it turns away** and its engines glow amber. Keep cover on every side of the helipad.
+- **The storm is a table** (`STORM` in `src/maps/storm.ts`): timing, how far guards see, wind and thickness of the air. The player's view and the guards' view must change together; `tests/storm.test.ts` checks that. Weather in the picture comes from `storm.strength` only.
+- **The mountain is flat where people walk** (y 0, between `edgesAt(z)`). The climb is told by the valley sinking (`climb`), the slopes and the height signs. Change an edge in `mountainShape.ts` and the walls, ground and stakes follow.
+- **Moon shadows are painted** by `paintGround` from the solid boxes, once, when the map is built. Anything solid gets one by itself; something that moves gets none.
+- **A lamp on the mountain is a `bulb`** in a group (`halt`, `fire`, `hut`, `route`, `station`), so a mission can switch it. It adds the light, the bead and the glow that carries through a gust.
+- **Clear ground needs something to hide behind before a gust ends.** Guards see 46 m again at once, so keep cover no more than 12 m apart.
+- **Yaw 0 faces -z.** Units are metres and seconds.
+- **No game keys on Ctrl, Cmd or Alt.** Ctrl+W closes the tab in most browsers.
+- **`screenMaterial()` is shared by all maps.** Never dispose it.
+- **Changing the shape of the save:** raise `version`, convert old saves, and add a test. A save that cannot be read is ignored, never a crash.
+
+## Adding a mission
+1. Write its story and steps in the design document.
+2. Create `src/missions/<name>.ts` returning a `MissionDef`: `id`, `title`, `map`, `brief`, `next`, and `objectives`. Copy the shape of `deadDrop.ts`.
+3. Give each objective a `spawn` that is safe to restart from, with cover and no enemy in sight.
+4. Start enemies with `g.once(name, ...)` and group them, so `done` can ask `g.alive(group) === 0`.
+5. Set `kit` to what the player would normally carry by then. It is used when starting from the mission list. Every mission is open from the start, so the kit must be enough to finish it.
+6. Add it to `MISSIONS` in `src/missions/index.ts`, in story order, and set `next` on the mission before it.
+7. Play it with the bot, then by hand.
+
+## Adding a map
+1. Create `src/maps/<name>.ts` returning a `GameMap` (see `GameMap.ts`).
+2. Add its name to `MissionDef['map']`, and build it in `Game.ts`.
+3. Give it its own colours, its own weather or motion, and its own rule that changes a fight.
+4. Check `unreachable(app.game, spots)` in the browser console.
+
+## Limits
+- About 300 draw calls, 1.5 million triangles and 10 real lights in the busiest view. Distant traffic uses `far: true`.
+- 60 frames a second on a laptop at High. Low quality must still show reflections.
+- Nothing may download during play.
+
+## Testing
+- Rules without graphics (`Save`, `Collision`, `Nav`, `trainRoute`, `MissionRunner`) get a failing test first.
+- In development the console has `app` and `bot`. The bot plays using the same inputs as a player:
+  ```js
+  bot(400, { immortal: true })           // can this mission be finished?
+  bot(500)                               // is it fair? stops when it dies
+  bot(200, { until: 'flatcar' })         // jump ahead to an objective
+  ```
+- Difficulty target: the bot finishes each mission with 0 to 2 deaths on average. Results vary a lot, so judge by at least 10 runs, never by 3.
+- `campaign` plays whole missions over and over, going back to the last checkpoint after each death:
+  ```js
+  await campaign.many('skyline', 10)     // deaths, falls and time of each run; also in window.runs
+  await campaign.start('skyline')        // straight into a mission, without the title card
+  ```
+- `look` in the same console is a still camera for checking the art:
+  ```js
+  look.show('people', 2.7)               // cars, guns, people, props, flyers, drone, or one car or gun
+  look.at([0, 1.7, 54], [-3, 5, 20])     // from, to, in the current mission; look.off() ends it
+  look.hands('smg', { reload: 0.4 })     // also aim, sprint, stride
+  look.mako({ act: 'wave', share: 0.4 }) // Paracetamol in the city; also text, t, from, y, fov
+  app.game.mountain.storm.hold = 1       // freeze the storm: 1 gust, 0 clear, null lets it go
+  look.sheet([() => ..., () => ...], 2)  // several of these on one page
+  ```
+- Test at `http://[::1]:5190`. It is the same game with its own save, so the owner's progress at `localhost` stays untouched.
+- Frame times depend on what else the computer is doing and on battery level. Compare with and without a change in the same run, never with an earlier number.
+- After changing movement, collision or pads, let the player run, jump, duck and dash at random through every map for some thousands of simulated minutes, calling `player.update` directly, and check that nobody leaves the map.
+- In a gust the bot only shoots at what is within 11 m, because it does not look at the picture.
+- The bot has no eyes. Look at every changed place yourself, in the browser.
+- Sound can be measured without playing it: give `Sound` an `OfflineAudioContext` and compare loudness, brightness and clipping with the old version. Keep a new sound within a few dB of the one it replaces.
+- The bot cannot judge mouse feel or sound. Ask the owner about those.

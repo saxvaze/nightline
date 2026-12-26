@@ -1,0 +1,108 @@
+import { DEFAULT_SETTINGS, type SaveStore, type Settings } from '../core/Save';
+import { MISSION_LIST } from '../missions';
+import { el } from './dom';
+
+export interface MenuActions {
+  resume(): void; start(mission: string): void; continueSaved(): void; retry(): void; quit(): void;
+  settings(s: Settings): void; click(): void;
+}
+interface Row { time: string; name: string; note?: string; mark?: string; go?: () => void; hot?: boolean }
+
+/** All menus share one idea: the departure board of the last train. */
+export class Menu {
+  readonly root = el('div', 'menu');
+  constructor(host: HTMLElement, private save: SaveStore, private act: MenuActions) { host.append(this.root); }
+
+  get open() { return !this.root.hidden; }
+  hide() { this.root.hidden = true; this.root.replaceChildren(); }
+
+  private show(cls: string, ...parts: (Node | null)[]) {
+    this.root.hidden = false; this.root.className = `menu ${cls}`;
+    this.root.replaceChildren(...parts.filter((p): p is Node => !!p));
+    this.root.querySelector<HTMLElement>('button.hot, button')?.focus({ preventScroll: true });
+  }
+
+  private board(rows: Row[], head = ['Dep.', 'Destination', 'Remarks']): HTMLElement {
+    const b = el('div', 'board', el('div', 'head', ...head.map((h) => el('span', '', h))));
+    rows.forEach((r, i) => {
+      const row = el('button', r.hot ? 'hot' : '', el('span', 't', r.time), el('span', 'n', r.name, r.note ? el('small', '', r.note) : null), el('span', 'm', r.mark ?? ''));
+      row.type = 'button'; row.disabled = !r.go; row.style.setProperty('--i', String(i));
+      row.onclick = () => { this.act.click(); r.go?.(); };
+      b.append(row);
+    });
+    return b;
+  }
+
+  title() {
+    const { current } = this.save.data, m = current && MISSION_LIST.find((x) => x.id === current.missionId);
+    const step = m?.objectives[Math.min(current!.checkpoint, m.objectives.length - 1)];
+    const rows: Row[] = [];
+    if (m && step) rows.push({ time: 'Now', name: 'Continue', note: `${m.title}: ${step.text}`, mark: 'Boarding', hot: true, go: () => this.act.continueSaved() });
+    rows.push({ time: '23:40', name: 'New game', note: m ? 'Starts the story again from the beginning' : undefined, mark: m ? '' : 'Boarding', hot: !m, go: () => (m ? this.confirmNew(m.title) : this.act.start(MISSION_LIST[0].id)) });
+    rows.push({ time: '', name: 'Missions', go: () => this.missions() }, { time: '', name: 'Settings', go: () => this.settings(() => this.title()) }, { time: '', name: 'Controls', go: () => this.controls(() => this.title()) });
+    this.show('title', el('header', '', el('h1', '', 'Nightline'), el('p', '', '夜行  Last train north')), this.board(rows),
+      this.save.persistent ? null : el('p', 'warn', 'This browser is blocking storage, so progress will be lost when you close the tab.'));
+  }
+
+  private confirmNew(title: string) {
+    this.show('title', el('header', '', el('h2', '', 'Start again?'), el('p', '', `Your place in ${title} will be replaced.`)),
+      this.board([{ time: '', name: 'Keep my place', hot: true, go: () => this.title() }, { time: '', name: 'Start again', go: () => this.act.start(MISSION_LIST[0].id) }], ['', 'Choose', '']));
+  }
+
+  private missions() {
+    const { completed } = this.save.data;
+    this.show('title', el('header', '', el('h2', '', 'Missions'), el('p', '', 'Starting a mission replaces your current checkpoint.')), this.board([
+      ...MISSION_LIST.map((m, i) => ({ time: `${i + 1}`, name: m.title, note: m.brief, mark: completed.includes(m.id) ? 'Complete' : { city: 'City', skyline: 'Roofs', train: 'Train', mountain: 'Mountain' }[m.map], go: () => this.act.start(m.id) })),
+      { time: '', name: 'Back', go: () => this.title() }], ['No.', 'Mission', 'Status']));
+  }
+
+  pause(objective: string) {
+    this.show('pause', el('header', '', el('h2', '', 'Paused'), el('p', '', objective)), this.board([
+      { time: '', name: 'Resume', hot: true, go: () => this.act.resume() },
+      { time: '', name: 'Restart from checkpoint', go: () => this.act.retry() },
+      { time: '', name: 'Settings', go: () => this.settings(() => this.pause(objective)) },
+      { time: '', name: 'Controls', go: () => this.controls(() => this.pause(objective)) },
+      { time: '', name: 'Quit to title', note: 'Your last checkpoint is saved', go: () => this.act.quit() }], ['', 'Choose', '']));
+  }
+
+  dead(objective: string) {
+    this.show('dead', el('header', '', el('h2', '', 'You missed the train'), el('p', '', objective)), this.board([
+      { time: '', name: 'Try again', note: 'From the last checkpoint', hot: true, go: () => this.act.retry() }, { time: '', name: 'Quit to title', go: () => this.act.quit() }], ['', 'Choose', '']));
+  }
+
+  complete(title: string, next: { title: string } | null, s: { time: number; kills: number; shots: number; hits: number }) {
+    const acc = s.shots ? Math.round((s.hits / s.shots) * 100) : 0, mins = `${Math.floor(s.time / 60)}:${String(Math.floor(s.time % 60)).padStart(2, '0')}`;
+    this.show('complete', el('header', '', el('h2', '', `${title} complete`), el('p', '', next ? 'Progress saved.' : 'That is the end of the line for now. Progress saved.')),
+      el('dl', 'stats', ...[['Time', mins], ['Enemies', String(s.kills)], ['Accuracy', `${acc}%`]].map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v)))),
+      this.board([...(next ? [{ time: '23:40', name: next.title, note: 'Next mission', mark: 'Boarding', hot: true, go: () => this.act.continueSaved() }] : []), { time: '', name: 'Quit to title', hot: !next, go: () => this.act.quit() }]));
+  }
+
+  loading(title: string, brief: string) { this.show('loading', el('header', '', el('h2', '', title), el('p', '', brief))); }
+
+  private controls(back: () => void) {
+    const keys: [string, string][] = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Fire'], ['Right click', 'Aim'], ['Shift', 'Sprint'], ['C', 'Crouch, and brace on the train or in wind'], ['Space', 'Jump'], ['R', 'Reload'], ['E', 'Use'], ['Q', 'Med stim'], ['1 2 3, wheel', 'Change weapon'], ['Esc', 'Pause']];
+    this.show('title', el('header', '', el('h2', '', 'Controls')), el('dl', 'keys', ...keys.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v)))), this.board([{ time: '', name: 'Back', hot: true, go: back }], ['', '', '']));
+  }
+
+  private settings(back: () => void) {
+    const s = { ...this.save.data.settings }, apply = () => this.act.settings(s);
+    const slider = (label: string, key: 'sensitivity' | 'fov' | 'volume' | 'music' | 'shake', min: number, max: number, step: number, show: (v: number) => string, note?: string) => {
+      const out = el('output', '', show(s[key])), input = el('input');
+      input.type = 'range'; input.min = String(min); input.max = String(max); input.step = String(step); input.value = String(s[key]);
+      input.oninput = () => { s[key] = Number(input.value); out.textContent = show(s[key]); apply(); };
+      return el('label', '', el('span', '', label, note ? el('small', '', note) : null), input, out);
+    };
+    const toggle = (label: string, key: 'invertY' | 'easy', note?: string) => {
+      const input = el('input'); input.type = 'checkbox'; input.checked = s[key]; input.onchange = () => { s[key] = input.checked; apply(); };
+      return el('label', '', el('span', '', label, note ? el('small', '', note) : null), input, el('output'));
+    };
+    const pct = (v: number) => `${Math.round(v * 100)}%`;
+    const quality = el('select'); for (const q of ['low', 'medium', 'high'] as const) { const o = el('option', '', q[0].toUpperCase() + q.slice(1)); o.value = q; quality.append(o); }
+    quality.value = s.quality; quality.onchange = () => { s.quality = quality.value as Settings['quality']; apply(); };
+    this.show('title', el('header', '', el('h2', '', 'Settings')), el('form', 'settings',
+      slider('Mouse speed', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2)), slider('Field of view', 'fov', 60, 105, 1, (v) => `${v}°`),
+      slider('Shake', 'shake', 0, 1, 0.05, pct, 'Running, the train and wind. Turn down if it makes you feel sick'), slider('Volume', 'volume', 0, 1, 0.05, pct), slider('Music', 'music', 0, 1, 0.05, pct),
+      el('label', '', el('span', '', 'Picture quality'), quality, el('output')), toggle('Easier fights', 'easy', 'Enemies miss more and hurt less'), toggle('Invert mouse', 'invertY')),
+      this.board([{ time: '', name: 'Back', hot: true, go: back }, { time: '', name: 'Reset settings', go: () => { this.act.settings({ ...DEFAULT_SETTINGS }); this.settings(back); } }], ['', '', '']));
+  }
+}
