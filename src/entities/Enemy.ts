@@ -64,6 +64,8 @@ export class Enemy {
   private wound = { x: 0, y: 1.2 };
   private push = { x: 0, z: 1 };
   private blow = 1;
+  /** Thrown off its feet, and how fast. */
+  private thrown: THREE.Vector3 | null = null;
   private machine: THREE.Group | null = null;
   private vel = new THREE.Vector3();
   private pitch = 0;
@@ -93,6 +95,8 @@ export class Enemy {
   /** Where it believes the player is. */
   private goal: Spot = { x: 0, z: 0 };
   private searching = false;
+  /** Where it stands to look at the player it helped to kill, and how long it waits before it goes there. */
+  private vigil: { at: Spot; wait: number } | null = null;
 
   constructor(readonly kind: EnemyKind, mats: Materials, x: number, y: number, z: number, yaw: number) {
     this.spec = SPECS[kind];
@@ -140,8 +144,19 @@ export class Enemy {
     return true;
   }
 
+  /** The last shot was one to remember: it lifts the body and throws it back. */
+  fling(d: P3) {
+    const l = Math.hypot(d.x, d.z) || 1, k = this.kind === 'heavy' ? 0.7 : 1; this.thrown = new THREE.Vector3((d.x / l) * 3.8 * k, 2.7 * k, (d.z / l) * 3.8 * k);
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw); this.push = { x: (d.x * c - d.z * s) / l, z: (d.x * s + d.z * c) / l }; this.wound = { x: Math.random() < 0.5 ? -0.05 : 0.05, y: 1.66 }; this.blow = 1.5;
+  }
+  /** The middle of the body, wherever it has fallen. */
+  middle() { return this.body ? this.body.bones.hips.position.clone().multiplyScalar(this.body.root.scale.x).applyAxisAngle(UP, this.yaw).add(this.pos) : this.pos.clone(); }
+
   /** Somebody fired out of sight. Only matters while searching. */
   hear(from: P3) { this.trail.hear(from, Math.hypot(from.x - this.pos.x, from.z - this.pos.z)); }
+
+  /** The player is down: walk over and look. */
+  visit(at: Spot, wait: number) { this.vigil = { at, wait }; this.path = []; }
 
   /** A jolt of the train knocks them about as well. */
   shove(power: number) { if (this.kind !== 'drone') this.stagger = Math.max(this.stagger, 0.35 + power * 0.35); }
@@ -189,7 +204,7 @@ export class Enemy {
       this.yaw += clamp(diff, -5 * dt, 5 * dt);
       this.pitch = damp(this.pitch, Math.atan2(t.eye.y - 0.25 - eye.y, dist), 8, dt);
       this.fight(dt, a, dist);
-    }
+    } else if (this.alert && !t.alive) this.standDown(dt, a, dist);
     if (this.kind === 'drone') this.fly(dt, a, dist); else this.walkOn(dt, a);
     this.draw(dt);
   }
@@ -202,6 +217,14 @@ export class Enemy {
     if (this.path.length || (this.rest -= dt) > 0 || this.kind === 'drone') return;
     this.rest = 0.5 + Math.random() * 0.9;
     const s = this.trail.next(); this.path = a.map.nav.find(this.pos.x, this.pos.z, s.x, s.z);
+  }
+
+  /** Nobody left to shoot at: guns down, eyes on the body. */
+  private standDown(dt: number, a: Arena, dist: number) {
+    this.shots = this.aiming = 0; this.wantDuck = false; if (!this.vigil) this.path = [];
+    this.pitch = damp(this.pitch, -Math.atan2(0.9, Math.max(1.5, dist)), 3, dt);
+    const v = this.vigil; if (v && (v.wait -= dt) <= 0 && v.wait > -90) { v.wait = -99; this.path = a.map.nav.find(this.pos.x, this.pos.z, v.at.x, v.at.z); }
+    const p = this.path[0] ?? a.target.pos, want = Math.atan2(this.pos.x - p.x, this.pos.z - p.z); this.yaw += clamp(Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)), -2.6 * dt, 2.6 * dt);
   }
 
   private fight(dt: number, a: Arena, dist: number) {
@@ -255,7 +278,7 @@ export class Enemy {
     if (this.path.length && this.stagger <= 0 && this.duck < 0.4) {
       const p = this.path[0], dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz);
       if (d < 0.35) this.path.shift();
-      else { const s = this.spec.speed * (this.busy ? 0.35 : this.searching ? 0.6 : 1); wx = (dx / d) * s; wz = (dz / d) * s; }
+      else { const s = this.spec.speed * (this.busy ? 0.35 : this.vigil ? 0.42 : this.searching ? 0.6 : 1); wx = (dx / d) * s; wz = (dz / d) * s; }
     }
     for (const e of a.enemies) {
       if (e === this || e.dead || e.kind === 'drone') continue;
@@ -276,14 +299,14 @@ export class Enemy {
   private fly(dt: number, a: Arena, dist: number) {
     const t = a.target;
     let wx = 0, wz = 0, y = this.hover;
-    if (this.alert && t.alive) {
-      this.orbit += dt * 0.45;
-      const [near, far] = this.spec.range, r = (near + far) / 2;
+    if (this.alert) {
+      this.orbit += dt * (t.alive ? 0.45 : 0.2);
+      const [near, far] = this.spec.range, r = t.alive ? (near + far) / 2 : 4.2;
       const b = a.map.nav.bounds, train = b.maxX - b.minX < 10;
       // Beside a train they stay with their own carriage, so none can hide along a windowless wall.
       const tz = this.goal.z + Math.sin(this.orbit) * r, gz = (train ? clamp(tz, this.home - 7, this.home + 7) : tz) - this.pos.z;
       const gx = this.goal.x + Math.cos(this.orbit) * (train ? r * 0.6 : r) - this.pos.x, d = Math.hypot(gx, gz) || 1;
-      const s = Math.min(this.spec.speed, d) * (this.busy ? 0.3 : 1);
+      const s = Math.min(this.spec.speed, d) * (this.busy || !t.alive ? 0.3 : 1);
       wx = (gx / d) * s; wz = (gz / d) * s; y += dist > 20 ? 1 : 0;
     }
     this.vel.x = damp(this.vel.x, wx, 2.4, dt); this.vel.z = damp(this.vel.z, wz, 2.4, dt);
@@ -305,8 +328,10 @@ export class Enemy {
   /** Dead: the body falls by itself, then sinks away before it is removed. */
   private collapse(dt: number, a: Arena, root: THREE.Object3D) {
     const k = root.scale.x, c = Math.cos(this.yaw), s = Math.sin(this.yaw), world = (p: P3) => ({ x: this.pos.x + (p.x * c + p.z * s) * k, y: this.pos.y + p.y * k, z: this.pos.z + (p.z * c - p.x * s) * k });
-    this.fall ??= new Fall(this.body!, { x: this.vel.x * c - this.vel.z * s, z: this.vel.x * s + this.vel.z * c }, this.push, this.wound, this.blow);
-    this.fall.update(dt, (p, q) => a.map.collision.clear(world(p), world(q)));
+    const v = this.thrown ?? this.vel, { collision } = a.map;
+    this.fall ??= new Fall(this.body!, { x: v.x * c - v.z * s, y: this.thrown?.y, z: v.x * s + v.z * c }, this.push, this.wound, this.blow, !!this.thrown);
+    // Whoever is thrown may land on something else than the ground they stood on, or on nothing at all
+    this.fall.update(dt, (p, q) => collision.clear(world(p), world(q)), this.thrown ? (p) => { const w = world(p), h = collision.raycast({ x: w.x, y: w.y + 0.3, z: w.z }, { x: 0, y: -1, z: 0 }, 40); return ((h ? w.y + 0.3 - h.dist : -60) - this.pos.y) / k; } : undefined);
     root.position.y -= Math.max(0, this.dying - 7) * 0.3;
   }
 

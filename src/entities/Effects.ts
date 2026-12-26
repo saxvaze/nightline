@@ -524,6 +524,11 @@ export class Effects {
     this.beams.add(0.24, 0, width, a, b, { x: c.r, y: c.g, z: c.b });
   }
 
+  /** One piece of the trail that hangs behind a bullet seen in slow motion. */
+  wake(a: P3, b: P3, tint: string) { const c = SHADE2.set(tint); this.beams.add(0.1, 0, 0.05, a, b, { x: c.r, y: c.g, z: c.b }); }
+  /** The ring it leaves in the air. */
+  shock(p: P3, dir: P3, tint: string) { this.glyph(1, p, SHADE2.set(tint).lerp(WHITE, 0.4).multiplyScalar(0.5), 0.34, 0.06, dir); }
+
   /** Takes over the dimmest light, so a small hit never cuts off a gun flash. */
   flash(p: P3, color: string, power: number) {
     const f = this.flashes.reduce((a, b) => (b.power * b.life < a.power * a.life ? b : a));

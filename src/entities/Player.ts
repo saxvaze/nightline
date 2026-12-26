@@ -72,6 +72,8 @@ export class Player {
 
   get spec() { return WEAPONS[this.weapon]; }
   get alive() { return this.health > 0; }
+  /** The glow of a hot barrel, which is not seen until somebody fires twice. */
+  get glow() { return this.models.get('pistol')!.heat!; }
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
   get eyeHeight() { return lerp(STAND, DUCK, this.crouch); }
   eye(out = new THREE.Vector3()) { return out.set(this.pos.x, this.pos.y + this.eyeHeight, this.pos.z); }

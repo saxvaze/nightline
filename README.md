@@ -39,6 +39,8 @@ Every mission can be started from the menu. Each objective is a checkpoint and s
 | 1 2 3 or wheel | Change weapon |
 | Esc | Pause |
 
+Now and then, a long headshot is shown from outside in slow motion. Space or Enter ends it early.
+
 ### Phone and tablet
 The controls appear by themselves. Hold the phone sideways.
 
@@ -66,7 +68,7 @@ On an iPhone, tap Share and then Add to Home Screen to play in full screen.
 Enemy fire is always red or orange, so you can tell who is shooting.
 
 ## Settings
-Mouse or look speed, field of view, volume, music, picture quality (Low, Medium, High), inverted mouse and easier fights. **Shake** turns down the movement of the camera from running, the train and the wind. Use it if the game makes you feel sick. Phones and tablets also have button size, aim help and a mode that fires by itself.
+Mouse or look speed, field of view, volume, music, picture quality (Low, Medium, High), inverted mouse and easier fights. **Show great shots** switches off the short slow-motion scene after a long headshot. **Shake** turns down the movement of the camera from running, the train and the wind. Use it if the game makes you feel sick. Phones and tablets also have button size, aim help and a mode that fires by itself.
 
 ## Graphics
 Everything you see and hear is generated in code: models, textures, signs, sounds and music. Nothing is downloaded during play. The only outside asset is the Chakra Petch font.

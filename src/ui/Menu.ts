@@ -70,8 +70,8 @@ export class Menu {
       { time: '', name: 'Quit to title', note: 'Your last checkpoint is saved', go: () => this.act.quit() }], ['', 'Choose', '']));
   }
 
-  dead(objective: string) {
-    this.show('dead', el('header', '', el('h2', '', 'You missed the train'), el('p', '', objective)), this.board([
+  dead(objective: string, how: string) {
+    this.show('dead', el('header', '', el('h2', '', 'You missed the train'), el('p', 'how', how), el('p', '', objective)), this.board([
       { time: '', name: 'Try again', note: 'From the last checkpoint', hot: true, go: () => this.act.retry() }, { time: '', name: 'Quit to title', go: () => this.act.quit() }], ['', 'Choose', '']));
   }
 
@@ -98,7 +98,7 @@ export class Menu {
       input.oninput = () => { s[key] = Number(input.value); out.textContent = show(s[key]); apply(); };
       return el('label', '', el('span', '', label, note ? el('small', '', note) : null), input, out);
     };
-    const toggle = (label: string, key: 'invertY' | 'easy' | 'aimHelp' | 'autoFire', note?: string) => {
+    const toggle = (label: string, key: 'invertY' | 'easy' | 'aimHelp' | 'autoFire' | 'showShots', note?: string) => {
       const input = el('input'); input.type = 'checkbox'; input.checked = s[key]; input.onchange = () => { s[key] = input.checked; apply(); };
       return el('label', '', el('span', '', label, note ? el('small', '', note) : null), input, el('output'));
     };
@@ -109,7 +109,7 @@ export class Menu {
       ...(thumbs ? [slider('Look speed', 'touchSpeed', 0.3, 2.5, 0.05, (v) => v.toFixed(2)), toggle('Aim help', 'aimHelp', 'Slows the swipe on an enemy and leans towards them'), toggle('Fire by itself', 'autoFire', 'Shoots while an enemy is in your sight'), slider('Button size', 'buttons', 0.8, 1.3, 0.05, pct)] : [slider('Mouse speed', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2))]),
       slider('Field of view', 'fov', 50, 105, 1, (v) => `${v}°`),
       slider('Shake', 'shake', 0, 1, 0.05, pct, 'Running, the train and wind. Turn down if it makes you feel sick'), slider('Volume', 'volume', 0, 1, 0.05, pct), slider('Music', 'music', 0, 1, 0.05, pct),
-      el('label', '', el('span', '', 'Picture quality'), quality, el('output')), toggle('Easier fights', 'easy', 'Enemies miss more and hurt less'), toggle(thumbs ? 'Invert up and down' : 'Invert mouse', 'invertY')),
+      el('label', '', el('span', '', 'Picture quality'), quality, el('output')), toggle('Show great shots', 'showShots', 'Now and then, a long headshot in slow motion'), toggle('Easier fights', 'easy', 'Enemies miss more and hurt less'), toggle(thumbs ? 'Invert up and down' : 'Invert mouse', 'invertY')),
       this.board([{ time: '', name: 'Back', hot: true, go: back }, { time: '', name: 'Reset settings', go: () => { this.act.settings({ ...this.save.defaults }); this.settings(back); } }], ['', '', '']));
   }
 }

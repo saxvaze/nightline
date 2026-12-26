@@ -6,7 +6,7 @@ import { GUARDS, HEAVY, humanoid } from '../entities/figures';
 import { Mako } from '../entities/mako';
 import { droneModel } from '../entities/drone';
 import { STILL } from '../entities/Player';
-import { WEAPON_ORDER, weaponModel } from '../entities/weapons';
+import { WEAPONS, WEAPON_ORDER, weaponModel } from '../entities/weapons';
 import { carModel, motorbike, type CarKind } from '../world/cars';
 import { makeMaterials, neonEnvironment } from '../world/materials';
 import { flyerModel, type FlyerKind } from '../world/flyers';
@@ -93,6 +93,27 @@ export function makeLook(app: App) {
       const g = app.game!, m = g.mako!, [far, side, high] = o.from ?? [1.6, 0, 1.75], yaw = 2.3, p = m.pos, eye = new THREE.Vector3(p.x - Math.sin(yaw) * far + Math.cos(yaw) * side, high, p.z - Math.cos(yaw) * far - Math.sin(yaw) * side);
       g.player.rig.visible = false; m.hold = o.act ? { act: o.act, k: o.share ?? 0.5 } : null; let t = o.t ?? 0;
       hold((dt) => { m.update(dt, { eye, line: o.text ? { text: o.text, t: o.secs === undefined ? t : (t += dt), secs: o.secs ?? 4 } : null, threat: null }); g.map.update(dt, time, eye); aim(eye.toArray() as V, [p.x, o.y ?? 1.5, p.z], o.fov ?? 40); });
+    },
+    /** The death scene, `t` seconds in and frozen there. The nearest enemy fires, unless `from` says where the shot came from. */
+    death(t = 3, o: { at?: V; yaw?: number; from?: V; menu?: boolean } = {}) {
+      const g = app.game!, p = g.player; app.step = step;
+      if (o.at) p.pos.set(...o.at); if (o.yaw !== undefined) p.yaw = o.yaw;
+      app.input.clear(); app.paused = false; for (let i = 0; i < 6; i++) { p.health = 100; step(1 / 60); }
+      const e = g.enemies.filter((q) => !q.dead).sort((a, b) => a.pos.distanceTo(p.pos) - b.pos.distanceTo(p.pos))[0], from = o.from ? { x: o.from[0], y: o.from[1], z: o.from[2] } : e?.pos ?? { x: p.pos.x, y: 0, z: p.pos.z - 9 }; for (const q of g.enemies) if (q.pos.distanceTo(p.pos) < 30) q.alert = true;
+      (g as unknown as { wound(n: number, from: unknown, by: string): void }).wound(999, from, e?.kind ?? 'guard');
+      const draw = app.view.render; app.view.render = () => {}; for (let k = 0; k < t - 1e-6; k += 1 / 60) step(1 / 60); app.view.render = draw; ui.style.visibility = o.menu === false ? 'hidden' : '';
+      app.step = (dt) => app.view.render(dt * 0.001);
+    },
+    /** A great shot at the nearest guard from `dist` metres, `t` seconds in and frozen there. `from` and `to` say where the player and the guard stand. */
+    shot(t = 0.6, o: { from?: V; to?: V; weapon?: 'pistol' | 'smg'; text?: boolean } = {}) {
+      const g = app.game!, p = g.player, k = g as unknown as { featAt: number; showcase(...a: unknown[]): boolean; feat: { t: number } | null }; app.step = step;
+      if (o.from) p.pos.set(...o.from); const e = g.enemies.find((q) => !q.dead && q.kind !== 'drone' && o.to) ?? g.enemies.filter((q) => !q.dead && q.kind !== 'drone').sort((a, b) => a.pos.distanceTo(p.pos) - b.pos.distanceTo(p.pos))[0] ?? g.spawn('guard', 0, 0);
+      if (o.to) e.pos.set(...o.to); const at = e.eye(), eye = p.eye(); e.yaw = Math.atan2(at.x - eye.x, at.z - eye.z) + Math.PI; e.yaw = Math.atan2(-(eye.x - at.x), -(eye.z - at.z)); e.alert = true;
+      p.yaw = Math.atan2(-(at.x - eye.x), -(at.z - eye.z)); p.pitch = Math.atan2(at.y - eye.y, Math.hypot(at.x - eye.x, at.z - eye.z));
+      app.input.clear(); app.paused = false; for (let i = 0; i < 8; i++) { p.health = 100; if (o.to) e.pos.set(...o.to); step(1 / 60); } e.health = 10;
+      const from = p.eye(), to = e.eye().add(from.clone().sub(e.eye()).normalize().multiplyScalar(0.12)); k.featAt = -1e9; const ok = k.showcase(e, WEAPONS[o.weapon ?? 'pistol'], from, to, 99); if (!ok) return `no place to see it from, or nearer than it has to be: ${from.distanceTo(to).toFixed(1)} m`;
+      const draw = app.view.render; app.view.render = () => {}; for (let i = 0; i < t - 1e-6; i += 1 / 60) step(1 / 60); app.view.render = draw; ui.style.visibility = o.text === false ? 'hidden' : '';
+      app.step = (dt) => app.view.render(dt * 0.001); return `${from.distanceTo(to).toFixed(1)} m`;
     },
     off() { if (app.game?.mako) app.game.mako.hold = null; paper?.remove(); ui.style.visibility = ''; app.step = step; },
   };

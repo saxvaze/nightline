@@ -32,7 +32,7 @@ export function makeBot(app: App) {
       const p = g.player, step = g.runner.current!;
       if (step.id !== last) { last = step.id; log.push(`${g.time.toFixed(0)}s ${last}: hp ${Math.round(p.health)}, stims ${p.stims}, kills ${g.stats.kills}, ${JSON.stringify(p.ammo)}`); }
       if (o.until === last) break;
-      if (o.immortal) p.health = Math.max(p.health, 60);
+      if (o.immortal && p.alive) p.health = Math.max(p.health, 60);
       HELD.forEach((a) => input.release(a));
       const eye = p.eye(), living = g.enemies.filter((e) => !e.dead).sort((a, b) => a.pos.distanceTo(p.pos) - b.pos.distanceTo(p.pos));
       const sight = g.isMountain() && g.map.storm.blind ? 11 : 45; // It has no eyes, so a gust has to be explained to it

@@ -14,7 +14,7 @@ const HIP_Y = 0.935, KNEE_Y = 0.5, ANKLE_Y = 0.085, UPPER = 0.285, FORE = 0.255,
 const SPREAD = 0.62;
 
 export interface Look {
-  id: 'breacher' | 'marksman' | 'officer' | 'heavy';
+  id: 'breacher' | 'marksman' | 'officer' | 'heavy' | 'courier';
   /** Height as a share of 1.8 m. */
   tall: number;
   /** Half the distance between the shoulders and between the hips. */
@@ -33,6 +33,9 @@ export const GUARDS: Look[] = [
   { id: 'officer', tall: 0.985, shoulder: 0.18, hip: 0.094, eye: '#ff0d18', white: 0xadb4c0, blue: 0x1f468c, cloth: 0x222e48, dark: 0x14171f, hold: [0, 0.008, -0.27], rod: 0.0155, tip: [0, 0.085, -0.46], fist: 1 },
 ];
 export const HEAVY: Look = { id: 'heavy', tall: 1, shoulder: 0.255, hip: 0.135, eye: '#ffb020', white: 0x565e6b, blue: 0x234f9c, cloth: 0x1f2329, dark: 0x14161b, hold: [-0.078, 0.02, -0.2], rod: 0.017, tip: [0, 0.035, -0.72], fist: 1.2 };
+
+/** The player, only ever seen from outside in the death scene. Clothes as on the arms in `hands.ts`; the face stays hidden, because it is yours. */
+export const COURIER: Look = { id: 'courier', tall: 1, shoulder: 0.182, hip: 0.094, eye: '#ffae42', white: 0x353c48, blue: 0x506585, cloth: 0x506585, dark: 0x20242c, hold: [-0.02, -0.01, -0.11], rod: 0.0155, tip: [0, 0.06, -0.3], fist: 1 };
 
 /** A closed bare or gloved hand around something that runs along z. `side` is 1 for the right hand. Used for Paracetamol's cup hand. */
 export function fist(s: Sculpt, at: V3, side: number, skin: RGB, guard: RGB | null, o: { rx?: number; ry?: number; rz?: number; size?: number } = {}) {
@@ -513,7 +516,42 @@ function heavy(suit: Suit) {
   void D;
 }
 
-const MAKE: Record<Look['id'], (s: Suit) => void> = { breacher, marksman, officer, heavy };
+// ---- The courier: the player, seen from outside ------------------------------
+function courier(suit: Suit) {
+  const l = suit.look, COAT = l.cloth, D = l.dark, BAND = 0xe8a92a, PAD = 0x353c48, lamp = hdr(l.eye, 2.2) as unknown as RGB;
+  fatigues(suit, 0x2b303a, COAT); hands(suit, 0x94765a, PAD); boots(suit, 0x2b2622, { cap: 0x1c1a19, trim: 0x23201e }); knees(suit, PAD, 0x1c2028);
+  belt(suit, 0x14161b, [[-146, 0.06, 0.1, 0.036], [8, 0.075, 0.12, 0.045]], D, 0x2b303a);
+  both((n, e) => { // The amber bands of the trade: on both forearms, and one wide band on the left arm
+    suit.arm(n, 'fore').add(shell(arm, { at: outer(e), half: 176, y: [-0.445, -0.405], out: 0.003, thick: 0.004, bevel: 0.002, corner: 0.001, nx: 14, ny: 1 }), SURF.webbing, BAND, {}, HARD);
+    if (e < 0) suit.arm(n, 'arm').add(shell(arm, { at: outer(e), half: 176, y: [-0.205, -0.145], out: 0.005, thick: 0.004, bevel: 0.002, corner: 0.001, nx: 14, ny: 1 }), SURF.webbing, BAND, {}, HARD);
+    suit.leg(n, 'shin').add(shell(leg, { at: 90, half: 60, y: [0.29, 0.315], out: 0.006, thick: 0.003, bevel: 0.001, corner: 0.001, nx: 6, ny: 1 }), SURF.webbing, BAND, {}, HARD);
+  });
+  const w = suit.part('torso', spineAt), c = suit.part('torso', 'chest');
+  // Jacket: loose hem, zip, chest pocket, and yoke of tougher cloth over the shoulders
+  w.add(cloth([[0.93, 0.176, 0.134, 0, 0.006], [0.96, 0.181, 0.137, 0, 0.005], [1.02, 0.173, 0.13, 0, 0.003], [1.1, 0.163, 0.12]], { seg: 24, rows: 6, square: 2.4, loose: 0.006, seed: 5, gathers: [{ y: 1.0, w: 0.04, amp: 0.01, step: 0.03 }] }), SURF.ripstop, COAT, {}, 60);
+  w.add(strap(torso, [[-90, 0.96], [-90, 1.1], [-90, 1.25], [-90, 1.42]], 0.012, { out: 0.012, thick: 0.003, n: 3 }), SURF.polymer, 0x14161b);
+  w.add(shell(torso, { at: -56, half: 15, y: [1.29, 1.37], out: 0.004, thick: 0.007, bevel: 0.003, corner: 0.01, nx: 3, ny: 2 }), SURF.ripstop, 0x43546f, {}, HARD);
+  // Strap of the case across the chest, with a light on it, so the body is found whichever way it lies
+  w.add(strap(torso, [[-168, 1.12], [-140, 1.17], [-112, 1.25], [-84, 1.33], [-58, 1.41], [-30, 1.465], [40, 1.47], [66, 1.42]], 0.046, { out: 0.011, thick: 0.006, n: 3 }), SURF.webbing, 0x1b1e25);
+  w.add(strap(torso, [[-140, 1.17], [-112, 1.25], [-84, 1.33], [-58, 1.41]], 0.008, { out: 0.0175, thick: 0.001, n: 3 }), SURF.satin, BAND);
+  within(c, on(torso, -98, 1.293, 0.018), () => { c.box(SURF.polymer, 0x101216, 0, 0, 0.004, 0.05, 0.036, 0.014, { r: 0.004 }); c.box(SURF.glow, lamp, 0, 0, 0.0115, 0.03, 0.008, 0.002, { r: 0.0008 }); });
+  // The case with the stolen data
+  within(c, on(torso, 90, 1.25, 0.014), () => {
+    c.box(SURF.polymer, 0x23272f, 0, 0, 0.045, 0.27, 0.33, 0.085, { r: 0.022 }); c.box(SURF.alu, 0x7e8896, 0, 0, 0.045, 0.276, 0.02, 0.09, { r: 0.004 }); c.box(SURF.polymer, 0x343a46, 0, 0.085, 0.087, 0.2, 0.1, 0.012, { r: 0.005 }); c.box(SURF.polymer, 0x343a46, 0, -0.085, 0.087, 0.2, 0.1, 0.012, { r: 0.005 });
+    c.box(SURF.glow, lamp, 0, 0.128, 0.0945, 0.15, 0.007, 0.002, { r: 0.0008 }); c.box(SURF.webbing, BAND, 0, -0.128, 0.0935, 0.2, 0.016, 0.003, { r: 0.001 });
+    for (const x of [-1, 1]) { c.box(SURF.alu, 0x9aa3b0, x * 0.085, 0, 0.094, 0.03, 0.046, 0.012, { r: 0.003 }); c.box(SURF.rubber, 0x0c0d10, x * 0.13, 0.15, 0.045, 0.03, 0.05, 0.095, { r: 0.008 }); c.box(SURF.rubber, 0x0c0d10, x * 0.13, -0.15, 0.045, 0.03, 0.05, 0.095, { r: 0.008 }); }
+    c.add(stencil('N-01', 0.026, null, 0, 0, 0).translate(0, 0.082, 0.0945), SURF.satin, 0xaab2bf);
+  });
+  // Head: mask up to the eyes, dark goggles, hood
+  const h = inHead(suit), H: Ring[] = [[0.02, 0.066, 0.074, 0, 0.004], [0.08, 0.075, 0.091], [0.15, 0.08, 0.101, 0, 0.0], [0.21, 0.08, 0.103, 0, 0.004], [0.26, 0.07, 0.09, 0, 0.01], [0.285, 0.046, 0.06, 0, 0.013], [0.293, 0.01, 0.012, 0, 0.013]], hs = skinOf(H, 2.3);
+  h.add(tube(H, { seg: 20, square: 2.3 }), SURF.cloth, 0x191c22, {}, 60); h.add(shell(hs, { at: -90, half: [40, 58, 60], y: [0.03, 0.142], out: 0.001, thick: 0.009, bevel: 0.005, corner: 0.02, nx: 8, ny: 3, lift: (u, v) => 0.012 * (1 - u * u) * (1 - v * v) }), SURF.ripstop, 0x2a2f39, {}, HARD);
+  h.add(shell(hs, { at: -90, half: [58, 64, 58], y: [0.138, 0.208], out: 0.002, thick: 0.014, bevel: 0.005, corner: 0.022, nx: 10, ny: 2 }), SURF.rubber, 0x14161b, {}, HARD); h.add(shell(hs, { at: -90, half: [50, 56, 50], y: [0.147, 0.199], out: 0.013, thick: 0.005, bevel: 0.003, corner: 0.018, nx: 10, ny: 2 }), SURF.glass, 0x0a1418, {}, HARD);
+  suit.part('head', (_x, y) => mix('chest', 'head', smooth(1.45, 1.56, y)), move(0, NECK_Y, 0)).add(cloth([[-0.07, 0.088, 0.086, 0, 0.012], [-0.03, 0.078, 0.078, 0, 0.01], [0.02, 0.072, 0.08, 0, 0.004], [0.06, 0.073, 0.086, 0, 0.002]], { seg: 16, rows: 6, loose: 0.005, seed: 2, gathers: [{ y: 0, w: 0.05, amp: 0.012, step: 0.03 }] }), SURF.cloth, 0x2a2f39, {}, 60);
+  const hood: Ring[] = [[-0.075, 0.15, 0.13, 0, 0.03], [-0.02, 0.118, 0.122, 0, 0.022], [0.06, 0.104, 0.126, 0, 0.016], [0.14, 0.104, 0.132, 0, 0.012], [0.21, 0.101, 0.13, 0, 0.012], [0.265, 0.082, 0.108, 0, 0.014], [0.296, 0.048, 0.066, 0, 0.016], [0.306, 0.014, 0.02, 0, 0.016]], ho = skinOf(hood, 2.15), k = suit.part('head', (_x, y) => mix('chest', 'head', smooth(1.45, 1.56, y)), move(0, NECK_Y, 0));
+  k.add(shell(ho, { at: 90, half: [112, 116, 122, 128, 136, 150, 170], y: [-0.07, 0.305], out: -0.004, thick: 0.012, bevel: 0.007, corner: 0.004, nx: 18, ny: 9, hollow: true, lift: (u, v) => 0.012 * Math.sin(v * 9 + u * u * 5) * (1 - Math.abs(v) * 0.6) * Math.abs(u) + 0.01 * (noise(u * 4 + 7, v * 4 + 3, 1) - 0.5) + 0.012 * Math.max(0, Math.abs(u) - 0.78) * 4 }), SURF.ripstop, COAT, {}, 65);
+}
+
+const MAKE: Record<Look['id'], (s: Suit) => void> = { breacher, marksman, officer, heavy, courier };
 
 // ---- One person -------------------------------------------------------------
 /** How somebody holds themselves. Metres and radians, on a person of 1.8 m who faces -z. */
@@ -737,21 +775,28 @@ export class Carriage {
 /** Points of a falling body, in this order, and how thick it is round each. */
 const HL = 0, HR = 1, SL = 2, SR = 3, TOP = 4, EL = 5, ER = 6, WL = 7, WR = 8, KL = 9, KR = 10, AL = 11, AR = 12, ROUND = [0.115, 0.115, 0.1, 0.1, 0.105, 0.05, 0.05, 0.045, 0.045, 0.066, 0.066, 0.062, 0.062];
 /** How far the gear on the back stands out, for lying on it. */
-const BACK: Record<Look['id'], number> = { breacher: 0.085, marksman: 0.06, officer: 0.03, heavy: 0.2 };
+const BACK: Record<Look['id'], number> = { breacher: 0.085, marksman: 0.06, officer: 0.03, heavy: 0.2, courier: 0.1 };
 
 /**
  * Somebody shot dead: points held together by the bones and left to gravity, pushed where the shot hit. They stop
  * at walls and lie down with bent limbs. Everything is in the space of the body.
  */
+const STEP = 1 / 90;
 export class Fall {
+  /** Time not yet stepped, and where the points were one step ago: a thrown body is seen in slow motion, and always moves in whole steps. */
+  private owed = 0; private before: THREE.Vector3[] = [];
   private p: THREE.Vector3[]; private o: THREE.Vector3[];
   private rods: [number, number, number][]; private hold: [number, number, number][];
   private t = 0; private calm = 0;
   private start: Record<string, THREE.Quaternion>;
   private gun: { v: THREE.Vector3; spin: THREE.Vector3; flat: THREE.Quaternion | null };
   private toes = [-0.3, -0.3];
+  private under = ROUND.map(() => 0); private underGun = 0;
+  /** Length of the last step. Frames differ, and slow motion makes them very short: what moves must keep its speed. */
+  private was = 1 / 60;
 
-  constructor(readonly body: Body, vel: { x: number; z: number }, push: { x: number; z: number }, at: { x: number; y: number }, power: number) {
+  constructor(readonly body: Body, vel: { x: number; z: number; y?: number }, push: { x: number; z: number }, at: { x: number; y: number }, power: number, private thrown = false) {
+    if (thrown) this.was = STEP;
     const b = body.bones, l = body.look, joint = (e: number) => new THREE.Vector3(e * l.hip, 0, 0).applyQuaternion(b.hips.quaternion).add(b.hips.position), heavy = l.id === 'heavy';
     this.p = [joint(-1), joint(1), b.armL.position.clone(), b.armR.position.clone(), new THREE.Vector3(0, 0.1, 0).applyQuaternion(b.head.quaternion).add(b.head.position), ...(['foreL', 'foreR', 'handL', 'handR', 'shinL', 'shinR', 'footL', 'footR'] as const).map((n) => b[n].position.clone())];
     this.start = Object.fromEntries(NAMES.map((n) => [n, b[n].quaternion.clone()]));
@@ -761,26 +806,38 @@ export class Fall {
     this.hold = ([[SL, KL], [SR, KR], [HL, AL], [HR, AR], [SL, WL], [SR, WR], [WL, WR]] as const).map(([a, c]) => [a, c, this.p[a].distanceTo(this.p[c])]);
     const give = Math.random() < 0.5 ? KL : KR, k = (heavy ? 0.5 : 1) * power;
     this.o = this.p.map((q, i) => {
-      const close = Math.exp(-(((q.y - at.y) / 0.42) ** 2)) * (1 + clamp((q.x * Math.sign(at.x) + 0.05) * Math.abs(at.x) * 12, -0.4, 1)), v = new THREE.Vector3(vel.x * 0.8 + push.x * k * (0.5 + 2.6 * close), 0.25 * close * k, vel.z * 0.8 + push.z * k * (0.5 + 2.6 * close));
+      const close = Math.exp(-(((q.y - at.y) / 0.42) ** 2)) * (1 + clamp((q.x * Math.sign(at.x) + 0.05) * Math.abs(at.x) * 12, -0.4, 1)), v = new THREE.Vector3(vel.x * 0.8 + push.x * k * (0.5 + 2.6 * close), 0.25 * close * k + (vel.y ?? 0), vel.z * 0.8 + push.z * k * (0.5 + 2.6 * close));
       if (i === give) v.z -= 1.3; else if (i === KL || i === KR) v.z -= 0.5; if (i === AL || i === AR) v.multiplyScalar(at.y < 0.7 ? 1 : 0.15);
+      // Thrown: the whole body goes at once, legs first into the air, so that it comes down on its back
+      if (thrown) { const u = (q.y - 0.9) / 0.9; v.set(vel.x * (1 + 0.72 * u), (vel.y ?? 0) * (1 - 0.32 * u), vel.z * (1 + 0.72 * u)); if (i === give) v.y *= 1.35; if (i >= EL && i <= WR) v.multiplyScalar(0.8); }
       return q.clone().addScaledVector(v, -1 / 90);
     });
     this.gun = { v: new THREE.Vector3(vel.x + push.x * 0.6 + (Math.random() - 0.5) * 0.8, 0.5, vel.z + push.z * 0.6 - 0.5), spin: new THREE.Vector3((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 4, -2 - Math.random() * 3), flat: null };
   }
 
-  /** `clear` tells whether nothing solid is between two points of the body's space. */
-  update(dt: number, clear: (a: THREE.Vector3, b: THREE.Vector3) => boolean) {
+  /** `clear` tells whether nothing solid is between two points of the body's space, `floor` how high the ground is under one. Without it the ground is flat, at 0. */
+  update(dt: number, clear: (a: THREE.Vector3, b: THREE.Vector3) => boolean, floor?: (p: THREE.Vector3) => number) {
     if (this.calm > 0.4 || dt <= 0) return;
-    this.t += dt; const n = Math.max(1, Math.ceil(dt * 90 - 0.01)), h = dt / n; for (let i = 0; i < n; i++) this.tick(h);
-    const { p, o } = this, mid = p[HL].clone().add(p[HR]).multiplyScalar(0.5); mid.y = Math.max(mid.y, 0.2);
+    if (floor) { this.p.forEach((q, i) => { this.under[i] = floor(q); }); this.underGun = floor(this.body.bones.gun.position); }
+    let n = Math.max(1, Math.ceil(dt * 90 - 0.01)), h = dt / n; this.t += dt;
+    if (this.thrown) { this.owed += dt; h = STEP; n = Math.floor(this.owed / h); this.owed -= n * h; }
+    for (let i = 0; i < n; i++) { if (this.thrown) this.before = this.p.map((q) => q.clone()); this.tick(h); }
+    if (!n) { this.between(dt); return; }
+    const { p, o } = this, mid = p[HL].clone().add(p[HR]).multiplyScalar(0.5); mid.y = Math.max(mid.y, 0.2 + this.under[HL]);
     for (let i = SL; i < p.length; i++) if (!clear(mid, p[i])) { const y = p[i].y; p[i].lerp(mid, 0.12); p[i].y = y; o[i].copy(p[i]); }
     let fast = 0; p.forEach((q, i) => { fast = Math.max(fast, q.distanceTo(o[i]) / h); }); this.calm = this.t > 0.8 && (fast < 0.12 || this.t > 4) ? this.calm + dt : 0;
-    this.show(dt);
+    this.between(dt);
+  }
+  /** Shows the body where it is between two steps. */
+  private between(dt: number) {
+    const { p, before } = this; if (!this.thrown || !before.length) { this.show(dt); return; }
+    this.p = p.map((q, i) => before[i].clone().lerp(q, this.owed / STEP)); this.show(dt); this.p = p;
   }
 
   private tick(h: number) {
     const { p, o } = this, g = 9.8 * h * h, tone = clamp(1 - this.t / 0.42, 0, 1), heavy = this.body.look.id === 'heavy', v = new THREE.Vector3(), keep = Math.pow(0.45, h);
-    p.forEach((q, i) => { v.subVectors(q, o[i]).multiplyScalar(keep); if (v.length() > 0.12) v.setLength(0.12); o[i].copy(q); q.add(v); q.y -= g; });
+    p.forEach((q, i) => { v.subVectors(q, o[i]).multiplyScalar(keep * h / this.was); const most = Math.max(7.2, 10.8 * Math.min(1, 1 / (90 * h))) * h; if (v.length() > most) v.setLength(most); o[i].copy(q); q.add(v); q.y -= g; });
+    this.was = h;
     const x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(), c = new THREE.Vector3();
     const pull = (a: number, b: number, len: number, k: number, apart = false) => { v.subVectors(p[b], p[a]); const d = v.length() || 1e-4; if (apart && d > len) return; v.multiplyScalar(((d - len) / d) * 0.5 * k); p[a].add(v); p[b].sub(v); };
     for (let pass = 0; pass < 7; pass++) {
@@ -797,7 +854,7 @@ export class Fall {
       for (const [a, b, len] of [[KL, KR, 0.16], [AL, AR, 0.16], [TOP, HL, 0.6], [TOP, HR, 0.6], [KL, AR, 0.15], [KR, AL, 0.15]]) pull(a, b, len, 0.65, true);
       // Ground. On the back they lie on their gear.
       const gear = BACK[this.body.look.id] * clamp(z.y * -1.2, 0, 1), thick = heavy ? 1.5 : 1;
-      for (let i = 0; i < p.length; i++) { const r = ROUND[i] * thick + (i === SL || i === SR ? gear : i <= HR ? gear * 0.35 : i === TOP ? gear * 0.3 : 0); if (p[i].y < r) { p[i].y = r; const rub = i >= AL && this.t < 0.5 ? 0.06 : 0.16; o[i].x += (p[i].x - o[i].x) * rub; o[i].z += (p[i].z - o[i].z) * rub; o[i].y = Math.max(o[i].y, r - 0.002); } }
+      for (let i = 0; i < p.length; i++) { const r = ROUND[i] * thick + (i === SL || i === SR ? gear : i <= HR ? gear * 0.35 : i === TOP ? gear * 0.3 : 0) + this.under[i]; if (p[i].y < r) { p[i].y = r; const rub = i >= AL && this.t < 0.5 ? 0.06 : 0.16; o[i].x += (p[i].x - o[i].x) * rub; o[i].z += (p[i].z - o[i].z) * rub; o[i].y = Math.max(o[i].y, r - 0.002); } }
     }
   }
 
@@ -816,11 +873,11 @@ export class Fall {
       set(`pad${n}`, cq.clone().multiply(turned(0, 0, e * SPREAD)).slerp(b[`arm${n}`].quaternion, 0.55), p[sh]);
       limb(`thigh${n}`, p[hip], p[kn], knee); limb(`shin${n}`, p[kn], p[an], knee); set(`knee${n}`, b[`thigh${n}`].quaternion.clone().slerp(b[`shin${n}`].quaternion, 0.5), p[kn]);
       // Toes go limp, and flat along the leg when they would dig into the ground
-      const i = e > 0 ? 1 : 0, toe = (a: number) => new THREE.Vector3(0, -0.03, -0.17).applyQuaternion(b[`shin${n}`].quaternion.clone().multiply(turned(0, a, 0))).y + p[an].y; let a = -0.4; while (a > -1.35 && toe(a) < 0.03) a -= 0.15; this.toes[i] = damp(this.toes[i], a, 14, dt);
+      const i = e > 0 ? 1 : 0, toe = (a: number) => new THREE.Vector3(0, -0.03, -0.17).applyQuaternion(b[`shin${n}`].quaternion.clone().multiply(turned(0, a, 0))).y + p[an].y - this.under[an]; let a = -0.4; while (a > -1.35 && toe(a) < 0.03) a -= 0.15; this.toes[i] = damp(this.toes[i], a, 14, dt);
       set(`foot${n}`, b[`shin${n}`].quaternion.clone().multiply(turned(0, this.toes[i], 0)), p[an]); set(`tail${n}`, hq.clone().slerp(b[`thigh${n}`].quaternion, 0.45), new THREE.Vector3(e * 0.07, 0.065, 0.08).applyQuaternion(b.hips.quaternion).add(b.hips.position));
     }
     // The gun drops on its own. The heavy's is chained to the pack and stays in its hand.
-    const g = b.gun, G = this.gun, rest = heavy ? 0.09 : 0.032;
+    const g = b.gun, G = this.gun, rest = (heavy ? 0.09 : 0.032) + this.underGun;
     if (heavy) g.position.lerp(p[WR], 1 - Math.exp(-14 * dt)); else { G.v.y -= 9.8 * dt; g.position.addScaledVector(G.v, dt); }
     if (g.position.y < rest) { g.position.y = rest; if (!G.flat) { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(g.quaternion), r = new THREE.Vector3(1, 0, 0).applyQuaternion(g.quaternion); G.flat = turned(Math.atan2(-f.x, -f.z), 0, r.y > 0 ? Math.PI / 2 : -Math.PI / 2); } G.v.set(G.v.x * 0.5, Math.abs(G.v.y) > 0.8 ? -G.v.y * 0.22 : 0, G.v.z * 0.5); }
     if (G.flat) g.quaternion.slerp(G.flat, 1 - Math.exp(-13 * dt)); else if (!heavy) g.quaternion.multiply(turned(G.spin.y * dt, G.spin.x * dt, G.spin.z * dt));
@@ -828,4 +885,4 @@ export class Fall {
 }
 
 // Sewing a look takes about a tenth of a second, so it is done while the title is on screen, one at a time.
-if (typeof window !== 'undefined') { const later = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 300)), queue = [...GUARDS, HEAVY], sew = () => { const l = queue.shift(); if (l) { skinOfLook(l); later(sew); } }; later(sew); }
+if (typeof window !== 'undefined') { const later = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 300)), queue = [...GUARDS, HEAVY, COURIER], sew = () => { const l = queue.shift(); if (l) { skinOfLook(l); later(sew); } }; later(sew); }

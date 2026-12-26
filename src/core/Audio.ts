@@ -1,6 +1,7 @@
 import type { WeaponId } from './Save';
 
 export interface Ear { x: number; z: number; yaw: number }
+const OPEN = 20000;
 type At = { x: number; z: number } | undefined;
 
 /** Every sound is made here from oscillators and noise. There are no audio files. */
@@ -10,6 +11,8 @@ export class Sound {
   private sfx!: GainNode;
   private musicBus!: GainNode;
   private space!: ConvolverNode;
+  /** Everything in the world is heard through this. Wide open, except for somebody who is dying. */
+  private veil!: BiquadFilterNode;
   private noise!: AudioBuffer;
   private beds: Partial<Record<'rain' | 'rail' | 'wind' | 'hum', { gain: GainNode; filter: BiquadFilterNode }>> = {};
   private volume = 0.8;
@@ -29,15 +32,16 @@ export class Sound {
     const limiter = c.createDynamicsCompressor();
     limiter.threshold.value = -10; limiter.ratio.value = 8;
     this.master = c.createGain(); this.master.connect(limiter).connect(c.destination);
-    this.sfx = c.createGain(); this.sfx.connect(this.master);
-    this.musicBus = c.createGain(); this.musicBus.connect(this.master);
+    this.veil = c.createBiquadFilter(); this.veil.type = 'lowpass'; this.veil.Q.value = 0.3; this.veil.frequency.value = OPEN; this.veil.connect(this.master);
+    this.sfx = c.createGain(); this.sfx.connect(this.veil);
+    this.musicBus = c.createGain(); this.musicBus.connect(this.veil);
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const tail = c.createBuffer(2, c.sampleRate * 1.6, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const t = tail.getChannelData(ch); for (let i = 0; i < t.length; i++) t[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / t.length, 3.2); }
     this.space = c.createConvolver(); this.space.buffer = tail;
-    const wet = c.createGain(); wet.gain.value = 0.28; this.space.connect(wet).connect(this.master);
+    const wet = c.createGain(); wet.gain.value = 0.28; this.space.connect(wet).connect(this.veil);
     for (const [k, type, f] of [['rain', 'highpass', 1500], ['rail', 'lowpass', 160], ['wind', 'bandpass', 500], ['hum', 'lowpass', 90]] as const) {
       const src = c.createBufferSource(); src.buffer = this.noise; src.loop = true; src.playbackRate.value = k === 'rail' ? 0.5 : 1;
       const filter = c.createBiquadFilter(); filter.type = type; filter.frequency.value = f;
@@ -63,7 +67,31 @@ export class Sound {
     if (cutoff) b.filter.frequency.setTargetAtTime(cutoff, this.ctx.currentTime, 0.3);
   }
 
-  quiet() { for (const k of ['rain', 'rail', 'wind', 'hum'] as const) this.bed(k, 0); this.playing = false; }
+  /** Hearing goes dull, or comes back. */
+  muffle(on: boolean) { if (this.ctx) this.veil.frequency.setTargetAtTime(on ? 420 : OPEN, this.ctx.currentTime, on ? 0.12 : 0.04); }
+  /** For what is heard inside the head and not through the ears. */
+  private inside(gain: number): AudioNode | null { const c = this.ctx; if (!c || c.state !== 'running') return null; const g = c.createGain(); g.gain.value = gain; g.connect(this.master); return g; }
+  /** The last hit: one deep blow, and ears that ring. */
+  dying() { const o = this.inside(0.44); this.tone(o, 'sine', 96, 24, 0.95, 1.1); this.hiss(o, 0.4, 0.55, 'lowpass', 1100, 60); this.zap(o, 520, 40, 0.7, 0.2, { ratio: 0.5, bend: 1.1, cut: 1600 }); for (const [f, g] of [[2960, 0.05], [3010, 0.035]]) this.tone(o, 'sine', f, f * 0.985, 2.6, g, 0.06); }
+  /** A bullet seen from beside it: the floor drops away, and air swells until it arrives after `secs`. */
+  flight(secs: number) {
+    const o = this.inside(0.34); if (!o || !this.ctx) return;
+    this.tone(o, 'sine', 118, 34, secs, 0.75); this.swell(o, secs, 0.5, 240, 2600); this.zap(o, 190, 420, secs, 0.1, { ratio: 1.01, bend: 0.3, cut: 1800 });
+  }
+  /** It is there. */
+  strike() { const o = this.inside(0.42); this.tone(o, 'sine', 130, 27, 0.8, 1.05); this.hiss(o, 0.09, 0.7, 'highpass', 2600); this.hiss(o, 0.5, 0.5, 'lowpass', 1500, 70); this.zap(o, 1400, 90, 0.5, 0.26, { ratio: 1.41, bend: 1, cut: 4200 }); }
+  /** Noise that grows instead of dying away. */
+  private swell(to: AudioNode, dur: number, gain: number, freq: number, end: number) {
+    const c = this.ctx!, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.Q.value = 1.1;
+    f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(end, t + dur); g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(gain, t + dur * 0.96); g.gain.linearRampToValueAtTime(0, t + dur);
+    s.connect(f).connect(g).connect(to); s.start(t, Math.random()); s.stop(t + dur + 0.02);
+  }
+  /** Two soft thumps. `k` is how strong the heart still is. */
+  heart(k: number) { const o = this.inside(0.32 * k); this.tone(o, 'sine', 66, 34, 0.17, 1.1); this.tone(o, 'sine', 58, 30, 0.22, 0.8, 0.2); }
+  /** Somebody goes down: cloth, then weight. */
+  drop(kind: 'wet' | 'metal' | 'snow') { this.step(kind, true); const o = this.inside(0.4); this.tone(o, 'sine', 84, 30, 0.26, 0.9); this.hiss(o, 0.2, 0.4, 'lowpass', 700, 120); }
+
+  quiet() { this.muffle(false); for (const k of ['rain', 'rail', 'wind', 'hum'] as const) this.bed(k, 0); this.playing = false; }
 
   private out(at: At, gain: number): AudioNode | null {
     const c = this.ctx;

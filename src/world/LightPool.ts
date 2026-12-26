@@ -35,6 +35,8 @@ export class LightPool {
   readonly lamps: Lamp[] = [];
   /** Scales every lamp: used for blackouts. */
   master = 1;
+  /** Lamps change hands in the player's time, also while the world is slowed down. */
+  haste = 1;
   private slots: Slot[] = [];
   private wanted = new Set<Lamp>();
   private timer = 0;
@@ -68,8 +70,17 @@ export class LightPool {
 
   add(lamp: Lamp): Lamp { this.lamps.push(lamp); return lamp; }
 
+  /** The view is suddenly somewhere else: the lamps there are on at once. */
+  jump(eye: THREE.Vector3) {
+    this.timer = 0; this.update(0.001, eye);
+    const held = new Set(this.slots.map((s) => s.lamp)), waiting = [...this.wanted].filter((l) => !held.has(l));
+    for (const s of this.slots) { if (!s.lamp || !this.wanted.has(s.lamp)) s.lamp = waiting.shift() ?? null; s.level = s.lamp ? 1 : 0; }
+    if (this.key.lamp !== this.lead) { this.key.lamp = this.lead; this.key.dir.copy(DOWN); } this.key.level = 1;
+    this.update(0.001, eye);
+  }
+
   update(dt: number, eye: THREE.Vector3) {
-    this.t += dt;
+    this.t += dt; dt *= this.haste;
     this.timer -= dt;
     if (this.timer <= 0) {
       this.timer = 0.15;

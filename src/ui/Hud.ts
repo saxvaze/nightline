@@ -41,14 +41,22 @@ export class Hud {
   private hitLeft = 0;
   private last = '';
 
-  constructor(host: HTMLElement) {
+  /** What is seen around a great shot: two black bars, and what it was. */
+  private reelText = el('div', 'called');
+  private reel = el('div', 'reel', el('i'), el('i'), this.reelText);
+
+  constructor(private host: HTMLElement) {
     this.root.append(this.markEl, this.hurtEl, this.cross, this.hitEl, this.obj, this.lineEl, el('div', 'vitals', el('div', 'hp', this.hp, el('div', 'bar', this.bar)), this.stims), this.ammo, this.promptEl, this.sub, this.toasts);
-    host.append(this.root);
+    host.append(this.root, this.reel);
     this.show(false);
   }
 
   show(on: boolean) { this.root.hidden = !on; this.root.classList.toggle('touch', !!this.pad); this.pad?.show(on); }
   clear() { this.subtitle(null); this.prompt('', 0); this.toasts.replaceChildren(); this.hurtEl.replaceChildren(); this.lineEl.textContent = ''; this.lineEl.className = 'line'; this.last = ''; this.markEl.hidden = true; }
+
+  /** Everything else on the screen steps aside, but stays under the fingers. */
+  film(on: boolean) { this.host.classList.toggle('filming', on); this.reelText.replaceChildren(); }
+  called(what: string, metres: number) { this.reelText.replaceChildren(el('b', '', what), el('span', '', `${Math.round(metres)} m`)); }
 
   objective(text: string) {
     this.objText.textContent = text;

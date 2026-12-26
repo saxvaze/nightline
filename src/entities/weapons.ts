@@ -23,6 +23,8 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
   smg: { id: 'smg', name: 'Wasp', damage: 17, head: 2, pellets: 1, gap: 0.072, auto: true, mag: 32, maxReserve: 224, reload: 1.28, spread: 0.0145, aimSpread: 0.0025, kick: 0.0065, endless: false, tracer: '#9a5cff' },
   shotgun: { id: 'shotgun', name: 'Bulwark 12', damage: 14, head: 1.5, pellets: 9, gap: 0.82, auto: false, mag: 6, maxReserve: 42, reload: 1.68, spread: 0.042, aimSpread: 0.026, kick: 0.046, endless: false, tracer: '#3dffb0' },
 };
+/** From this far an aimed shot of the pistol to the head puts a guard down, whatever is left of their health. */
+export const CLEAN_FROM = 16;
 export const WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'shotgun'];
 
 export interface WeaponModel {

@@ -2,12 +2,12 @@
 
 A first-person shooter that runs in the browser. You are a courier carrying stolen data out of a rain-soaked cyberpunk city, then north on the last night train through snowy mountains.
 
-Design and story: `docs/superpowers/specs/2026-12-25-nightline-design.md`. Read it before adding a mission. Phones and tablets: `docs/superpowers/specs/2026-12-26-mobile-design.md`.
+Design and story: `docs/superpowers/specs/2026-12-25-nightline-design.md`. Read it before adding a mission. Phones and tablets: `docs/superpowers/specs/2026-12-26-mobile-design.md`. The death scene: `docs/superpowers/specs/2026-12-26-death-scene-design.md`. The great shot: `docs/superpowers/specs/2026-12-26-great-shot-design.md`.
 
 ## Commands
 ```bash
 npm run dev        # http://localhost:5190
-npm test           # rules: saving, collision, boost pads, big pads and falling, barge, gunship, pathfinding, train route, storm, searching guards, mountain edges, mission steps, gestures and lips, touch controls, device
+npm test           # rules: saving, collision, boost pads, big pads and falling, barge, gunship, pathfinding, train route, storm, searching guards, mountain edges, mission steps, gestures and lips, touch controls, device, death scene, great shot
 npm run typecheck
 npm run build      # typecheck + production build in dist/
 ```
@@ -68,7 +68,7 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 | `src/world` | Reusable parts: collision, pathfinding, batching, textures, signs, screens, sculpting, building fronts (`buildings.ts`, `facadeMaterial.ts`), cars, air traffic (`flyers.ts`), cover (`props.ts`, `roofProps.ts`), falling (`falling.ts`), lights, wet ground, weather, things that stand in snow (`alpine.ts`), the lighter build for phones (`detail.ts`) |
 | `src/maps` | `city.ts`, `train.ts` and what moves outside the train; `skyline.ts` (roofs, lift, barge, train), `skylineStarts.ts` (its start and restarts, and what hides them from the guards), `stage.ts` (a place that slides as one), `highSky.ts`, `bargeRide.ts` (the flight as a table); `mountain.ts` (layout), `mountainScenery.ts` (sky, valley, ground, snow), `mountainShape.ts` (heights and edges), `storm.ts` (the gusts) |
 | `src/missions` | One file per mission, plus `MissionRunner` |
-| `src/entities` | Player, enemies, how people look (`figures.ts`), Paracetamol, the contact (`mako.ts`, gestures and lips in `acting.ts`), drones, weapons, effects, how a guard searches (`hunt.ts`), the gunship (`gunship.ts` flies and draws it, `gunshipMind.ts` decides), help with aiming by thumb (`aimHelp.ts`) |
+| `src/entities` | Player, enemies, how people look (`figures.ts`), Paracetamol, the contact (`mako.ts`, gestures and lips in `acting.ts`), drones, weapons, effects, how a guard searches (`hunt.ts`), the death scene (`lastLook.ts`), the long headshot seen from outside (`greatShot.ts`), the gunship (`gunship.ts` flies and draws it, `gunshipMind.ts` decides), help with aiming by thumb (`aimHelp.ts`) |
 | `src/ui` | HUD, menus, touch controls (`TouchPad.ts`), CSS |
 | `src/dev` | Test bot and still camera (`look`). Never imported in a production build |
 
@@ -122,6 +122,14 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 - **Moon shadows are painted** by `paintGround` from the solid boxes, once, when the map is built. Anything solid gets one by itself; something that moves gets none.
 - **A lamp on the mountain is a `bulb`** in a group (`halt`, `fire`, `hut`, `route`, `station`), so a mission can switch it. It adds the light, the bead and the glow that carries through a gust.
 - **Clear ground needs something to hide behind before a gust ends.** Guards see 46 m again at once, so keep cover no more than 12 m apart.
+- **The death scene goes on behind its menu.** `Game.last` is set when the player dies, `over` only when the menu comes (`MENU_AT`). From then on `Game.update` runs the world and the scene, but no HUD, no mission and no player. Its timing and camera are plain functions at the top of `lastLook.ts`.
+- **Nothing may hide the body.** Whatever is over 2.15 m above it is cut away, through the camera's near plane. After changing a roof, an awning or a start point, look at it with `look.death()`.
+- **A great shot stays under 3 s** (`DONE` in `greatShot.ts`): it interrupts a fight. While `Game.feat` is set, the player and the mission stand still and nobody can be hurt except the target.
+- **The hit waits for the bullet.** Everything it does is in `land`, called once at `LAND`. The target gets no time until then, or the bullet would miss the head.
+- **`GreatShot.place` may find nothing.** Then there is no scene. Never show one from inside a wall.
+- **A thrown body moves in whole steps** (`thrown` in `Fall`), so it flies the same way at any speed of the world.
+- **New things that appear in a fight go into `Game.ready`**, which is drawn once while loading. Preparing a new shader in play costs a quarter of a second.
+- **`Fall` takes the ground under each joint** as an optional function. Its speed is per second, so slow motion works; keep it that way.
 - **Yaw 0 faces -z.** Units are metres and seconds.
 - **No game keys on Ctrl, Cmd or Alt.** Ctrl+W closes the tab in most browsers.
 - **`screenMaterial()` is shared by all maps.** Never dispose it.
@@ -181,6 +189,8 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
   look.hands('smg', { reload: 0.4 })     // also aim, sprint, stride
   look.mako({ act: 'wave', share: 0.4 }) // Paracetamol in the city; also text, t, from, y, fov
   app.game.mountain.storm.hold = 1       // freeze the storm: 1 gust, 0 clear, null lets it go
+  look.death(3)                          // the death scene, 3 s in and frozen; also at, yaw, from, menu
+  look.shot(0.7)                         // a great shot, 0.7 s in and frozen; also from, to, weapon, text
   look.sheet([() => ..., () => ...], 2)  // several of these on one page
   ```
 - `?device=phone` in the address gives the phone version on a computer, and `?device=computer` the other. Look at both after changing a model or a map. Check Safari too, in the iPhone simulator: it behaves and performs differently from Chrome.

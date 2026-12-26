@@ -28,6 +28,8 @@ export interface Settings {
   quality: Quality;
   invertY: boolean;
   easy: boolean;
+  /** Now and then a great shot is shown from outside, in slow motion. */
+  showShots: boolean;
 }
 
 export interface SaveData {
@@ -41,7 +43,7 @@ export interface SaveData {
 export const SAVE_KEY = 'nightline.save';
 export const FIRST_MISSION = 'dead-drop';
 export const DEFAULT_SETTINGS: Settings = {
-  sensitivity: 1, touchSpeed: 1, buttons: 1, aimHelp: true, autoFire: false, volume: 0.8, music: 0.5, shake: 1, fov: 78, quality: 'high', invertY: false, easy: false,
+  sensitivity: 1, touchSpeed: 1, buttons: 1, aimHelp: true, autoFire: false, volume: 0.8, music: 0.5, shake: 1, fov: 78, quality: 'high', invertY: false, easy: false, showShots: true,
 };
 
 /** On a phone 78 degrees up and down would be a fisheye across, and the picture has to be cheaper. */
@@ -62,6 +64,7 @@ function readSettings(v: unknown, d: Settings): Settings {
     sensitivity: num(o.sensitivity, 0.1, 4, d.sensitivity),
     touchSpeed: num(o.touchSpeed, 0.2, 3, d.touchSpeed),
     buttons: num(o.buttons, 0.8, 1.3, d.buttons),
+    showShots: typeof o.showShots === 'boolean' ? o.showShots : d.showShots,
     aimHelp: typeof o.aimHelp === 'boolean' ? o.aimHelp : d.aimHelp,
     autoFire: typeof o.autoFire === 'boolean' ? o.autoFire : d.autoFire,
     volume: num(o.volume, 0, 1, d.volume),

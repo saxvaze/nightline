@@ -51,6 +51,9 @@ export class App {
     this.input.onLockLost = () => this.pause();
     addEventListener('pointerdown', (e) => { this.pointer = e.pointerType; }, true);
     if (HANDHELD) this.forHands(uiHost);
+    // Whoever has seen enough gets the menu at once. Not with a click: in a lost fight people are still firing.
+    addEventListener('keydown', (e) => { if ((this.game?.last || this.game?.feat) && !this.paused && ['Space', 'Enter', 'NumpadEnter', 'Escape'].includes(e.code)) { e.preventDefault(); if (!e.repeat) this.game.hurry(); } });
+    addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && !this.paused) this.game?.hurry(true); });
     addEventListener('keydown', (e) => { if (e.code === 'KeyP' || (e.code === 'Escape' && !document.pointerLockElement)) this.pause(); });
     this.view.setQuality(this.save.data.settings.quality);
     this.toTitle();
@@ -131,6 +134,7 @@ export class App {
 
   private pause() {
     if (!this.game || this.paused || this.game.over) return;
+    if (this.game.last) { this.game.hurry(); return; }
     this.paused = true; this.input.active = false; this.input.free();
     this.sound.quiet(); this.pad.show(false);
     this.menu.pause(this.game.runner.current?.text ?? '');
@@ -147,8 +151,9 @@ export class App {
   }
 
   private finish(g: Game) {
-    this.paused = true; this.input.active = false; this.input.free(); this.sound.quiet(); this.hud.show(false);
-    if (g.over === 'dead') { this.menu.dead(g.runner.current?.text ?? ''); return; }
+    this.paused = true; this.input.active = false; this.input.free(); this.hud.show(false);
+    if (g.over === 'dead') { this.menu.dead(g.runner.current?.text ?? '', g.ending); return; } // The place stays alive behind the menu
+    this.sound.quiet();
     const next = g.runner.def.next, n = MISSION_LIST.find((m) => m.id === next);
     this.save.completeMission(g.runner.def.id, next, g.player.save());
     this.menu.complete(g.runner.def.title, n ? { title: n.title } : null, { time: g.time, ...g.stats });
@@ -158,10 +163,10 @@ export class App {
   step(dt: number) {
     this.time += dt;
     const g = this.game;
-    if (g && !this.paused) {
+    if (g && (!this.paused || g.over === 'dead')) {
       g.update(dt);
       this.input.endFrame();
-      if (g.over) this.finish(g);
+      if (g.over && !this.paused) this.finish(g);
     } else if (!g && this.backdrop) {
       const cam = this.view.camera, t = this.time;
       cam.position.set(1.4 + Math.sin(t * 0.07) * 1.6, 1.75 + Math.sin(t * 0.11) * 0.25, 44 - ((t * 0.55) % 26));

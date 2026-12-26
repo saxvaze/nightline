@@ -8,7 +8,10 @@ html, body { height: 100%; overflow: hidden; background: #05060b; color: var(--i
 /* Menus: a station departure board */
 .menu { position: absolute; inset: 0; pointer-events: auto; overflow: auto; padding: clamp(24px, 7vh, 80px) clamp(20px, 6vw, 96px); display: flex; flex-direction: column; justify-content: safe center; gap: 28px; background: linear-gradient(90deg, rgba(4, 5, 10, .86), rgba(4, 5, 10, .45) 55%, rgba(4, 5, 10, 0)); }
 .menu.pause, .menu.dead, .menu.complete { background: rgba(4, 5, 10, .74); }
-.menu.dead { background: rgba(28, 3, 7, .78); }
+/* Over the death scene: dark only where the words are, and the buttons a moment later, so that nobody still firing presses one */
+.menu.dead { background: linear-gradient(90deg, rgba(6, 4, 7, .9), rgba(6, 4, 7, .72) 34%, rgba(6, 4, 7, .12) 62%, rgba(6, 4, 7, 0)); animation: dusk .7s both; }
+.menu.dead > * { width: min(560px, 46vw); } .menu.dead .board { animation: late .35s both; } .menu.dead header p { color: var(--dim); } .menu.dead header .how { color: var(--ink); }
+@keyframes dusk { from { opacity: 0; } } @keyframes late { from, 99% { visibility: hidden; } }
 .menu.loading { background: #05060b; }
 .menu header { max-width: 720px; }
 .menu h1 { font-size: clamp(56px, 10vw, 132px); line-height: .9; font-weight: 700; letter-spacing: -.02em; }
@@ -131,7 +134,17 @@ html { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-text-size
   .menu:has(.tip) > header { grid-row: 1; align-self: end; } .menu:has(.tip) > .tip { grid-row: 2; align-self: start; font-size: 14px; } .menu:has(.tip) > .board { grid-row: 1 / span 2; }
   .menu:has(.settings) { grid-template-columns: minmax(0, .3fr) minmax(0, 1fr); }
   .menu:has(.settings, .keys) > header { align-self: start; position: sticky; top: 0; }
+  /* The body lies on the right, so here everything stays on the left */
+  .menu.dead { display: flex; align-items: flex-start; gap: 14px; } .menu.dead > * { width: 44vw; }
   .menu h1 { font-size: clamp(44px, 8.2vw, 72px); } .menu h2 { font-size: clamp(26px, 4vw, 38px); } .menu header p { font-size: 16px; margin-top: 8px; }
   .board button { font-size: 19px; padding-block: 9px; min-height: 46px; grid-template-columns: 52px 1fr auto; padding-inline: 14px; } .board .head { grid-template-columns: 52px 1fr auto; padding: 5px 14px; font-size: 12px; } .board button small { font-size: 13px; } .board button .m { font-size: 14px; }
   .keys { grid-template-columns: 1fr; gap: 5px; padding: 10px 14px; font-size: 15px; } .keys dt { width: 110px; } .settings label { grid-template-columns: 1fr minmax(100px, 160px) 48px; padding: 6px 14px; } .stats dd { font-size: 26px; }
 }
+
+/* A great shot, seen from outside. The rest of the screen steps aside but stays where the fingers are. */
+.filming .hud, .filming .pad { opacity: 0; } .hud, .pad { transition: opacity .12s; }
+.reel { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.reel i { position: absolute; left: 0; right: 0; height: 9%; background: #000; transition: transform .16s ease-out; } .reel i:first-child { top: 0; transform: translateY(-101%); } .reel i:nth-child(2) { bottom: 0; transform: translateY(101%); }
+.filming .reel i { transform: none; }
+.reel .called { position: absolute; left: max(6%, env(safe-area-inset-left)); bottom: 13%; display: flex; align-items: baseline; gap: 14px; text-shadow: 0 0 8px #000, 0 1px 3px #000; }
+.reel .called b { font-size: 30px; font-weight: 700; color: var(--signal); } .reel .called span { font-size: 30px; font-weight: 500; } .reel .called > * { animation: slide .3s cubic-bezier(.2, .9, .3, 1); }
