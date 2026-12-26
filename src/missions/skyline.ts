@@ -2,7 +2,7 @@ import type { Game } from '../core/Game';
 import type { EnemyKind } from '../entities/Enemy';
 import { RIDE_SECS } from '../maps/bargeRide';
 import { LIFT_SECS, PLACE, TRAIN_TOP, TRAIN_Z } from '../maps/skyline';
-import { START, TOWER_CREW } from '../maps/towerShape';
+import { BILLBOARD_CREW, LIFT_START, ROOF_START, START, TANKS_CREW, TOWER_CREW } from '../maps/skylineStarts';
 import type { MissionDef } from './MissionRunner';
 
 type Crew = [EnemyKind, number, number][];
@@ -11,8 +11,8 @@ const S = Math.PI;
 const CREWS: Record<string, Crew> = {
   tower: TOWER_CREW,
   // Two and two, out of earshot of each other, so a roof is a run of small fights and never a firing squad
-  tanks: [['guard', 1.6, -20], ['guard', -2.8, -26.5]], tanksRear: [['guard', 5, -34], ['guard', -1, -39.4]],
-  billboard: [['guard', 5.6, -76.2], ['guard', -5, -80.6]], billboardRear: [['guard', 4, -91]],
+  ...TANKS_CREW,
+  ...BILLBOARD_CREW,
   garden: [['guard', -4.6, -133.4], ['guard', 4.4, -136.6]], gardenRear: [['guard', -3.6, -144.4], ['heavy', 1.6, -147.4]], gardenAir: [['drone', -15, -142], ['drone', 15, -146]],
   last: [['guard', -2.4, -284.4], ['guard', 1.6, -296]],
 };
@@ -57,13 +57,13 @@ export function skyline(): MissionDef<Game> {
         leave: (g) => { g.sky.ride(LIFT_SECS); g.clear('tower'); },
       },
       {
-        id: 'tanks', text: 'Cross to the billboard', spawn: { x: 0, y: 0, z: 1.8, yaw: 0 }, marker: () => ahead(PLACE.tanks[1] + 1.9),
+        id: 'tanks', text: 'Cross to the billboard', spawn: { y: 0, ...LIFT_START }, marker: () => ahead(PLACE.tanks[1] + 1.9),
         enter: (g) => { loot(g); for (const n of ['tanks', 'tanksRear', 'billboard', 'billboardRear']) crew(g, n); },
         update: (g) => { if (g.player.pos.z < -27) g.once('padLine', () => say(g, 'Delivery drones use those pads. Run at it. Do not think about it.')); },
         done: (g) => g.player.pos.z < PLACE.billboard[0] + 0.4 && g.player.grounded && g.player.pos.y > -1,
       },
       {
-        id: 'garden', text: 'Reach the barge', spawn: { x: 0, y: 0, z: -61, yaw: 0 }, marker: (g) => ahead((g.player.pos.z > -105 ? PLACE.billboard[1] : PLACE.garden[1]) + 1.9),
+        id: 'garden', text: 'Reach the barge', spawn: { y: 0, ...ROOF_START }, marker: (g) => ahead((g.player.pos.z > -105 ? PLACE.billboard[1] : PLACE.garden[1]) + 1.9),
         enter: (g) => { loot(g); for (const n of ['billboard', 'billboardRear', 'garden', 'gardenRear']) crew(g, n); },
         update: (g) => { if (g.player.pos.z < -118 && g.alive('garden') === 0 && g.alive('gardenRear') < 2) crew(g, 'gardenAir'); if (g.player.pos.z < -112) g.once('bargeLine', () => say(g, 'Your ride is a rubbish barge. Do not breathe in.')); },
         done: (g) => g.player.pos.z < PLACE.barge[0] + 0.4 && g.player.grounded && g.player.pos.y > -1,

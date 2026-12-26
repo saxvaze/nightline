@@ -24,7 +24,7 @@ import { BargeSway, RIDE_LENGTH, RIDE_SECS, driftAt, rideAt } from './bargeRide'
 import type { GameMap } from './GameMap';
 import { CloudSea, HAZE, THIN, highSky } from './highSky';
 import { Stage } from './stage';
-import { BLOCKS } from './towerShape';
+import { BLOCKS, LIFT_PLATE, ROOF_HOUSE } from './skylineStarts';
 
 /** Seconds in the lift, and how far it climbs. */
 export const LIFT_SECS = 35, CLIMB = 48;
@@ -203,7 +203,7 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
     for (const f of [-1, 1]) { for (const e of [-1.06, 1.06]) g.box(SURF.wood, 0x8a6a42, e, 1.22, 22.6 + f * 2.24, 0.12, 2.44, 0.09, { r: 0.008 }); g.box(SURF.wood, 0x8a6a42, 0, 2.48, 22.6 + f * 2.24, 2.3, 0.14, 0.09, { r: 0.008 }); g.box(SURF.wood, 0x967650, 0, 0.6, 22.6 + f * 2.27, 2.2, 0.14, 0.05, { r: 0.008 }); } g.bake({ ground: true }); s.add(0, 0, 22.6, 6.4, H - 0.35, 4.4); s.b.box(mats.matte, 0, 0, 20.38, 2, 2.4, 0.06, { color: 0x050608 }); s.b.box(mats.matte, 0, 0, 24.82, 2, 2.4, 0.06, { color: 0x050608 });
     for (const f of [20.33, 24.87]) for (let i = 0; i < 8; i++) s.b.box(mats.matte, -0.9 + i * 0.26, 1.05, f, 0.26, 0.16, 0.05, { color: i % 2 ? 0x15161a : 0xe0a020 });
     for (const [x, z, t] of [[-1.6, 36, 0], [-7.6, 31, 1], [7.6, 33.6, 0], [-7.4, 17.6, 0], [7.2, 24, 1], [1.8, 14, 0], [-3.4, 9.6, 1], [8.2, 11.4, 0]] as const) panels(s, x, z, !!t);
-    // Blocks on pallets hide the start from everybody on the floor (`towerShape.ts`)
+    // Blocks on pallets hide the start from everybody on the floor (`skylineStarts.ts`)
     BLOCKS.forEach(([x, z, w, h, d], i) => { blockPallet(s.props, x, z, w, h, d, i); s.add(x, 0, z, w, h, d); });
     s.lamp({ x: -1.8, y: 2.95, z: 41, color: '#ffb872', power: 20, range: 8 }); // The bulb on the wire above them
     signs.place(s.b, mats.metal, signs.add('安全第一', '#7dffb4', { size: 90 }), -0.05, 1.5, 39.99, 0.3, 0, 0.04);
@@ -240,6 +240,11 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
       g.box(SURF.satin, 0xc98a1c, 0, 0.08, 0, 3.3, 0.14, 0.08); g.box(SURF.satin, 0xc98a1c, 0, 2.68, 0, 3.3, 0.08, 0.08); const mesh = g.build(mats.model); mesh.position.z = e * 3.94; s.group.add(mesh);
       gates.push({ mesh, box: s.add(0, 0, e * 3.94, 3.4, 6, 0.14, { bulletproof: false, kind: 'metal' }), open: false, up: 0 });
     }
+    // One side of the north gate is plated to above head height: it hides the restart in the lift (`skylineStarts.ts`)
+    { const [x, z, w, top, d] = LIFT_PLATE, y = (1.03 + top) / 2, high = top - 1.03; s.add(x, 0, z, w, top, d, { kind: 'metal' });
+      h.box(SURF.satin, 0x9a6a26, x + 0.05, y, z, w - 0.1, high, 0.05, { r: 0.012 }); chips(11); h.box(SURF.metal, 0x6b717c, x + 0.05, top - 0.02, z, w - 0.08, 0.05, 0.12, { r: 0.012 });
+      for (let k = 0; k < 5; k++) for (const f of [-1, 1]) { const px = x + 0.05 - 0.88 + k * 0.44; h.box(SURF.satin, 0x8a5c20, px, y, z + f * 0.04, 0.06, high - 0.03, 0.05, { r: 0.012 }); for (const py of [1.12, top - 0.12]) h.rod(SURF.metal, 0xa3a8b2, px, py, z + f * 0.068, 0.014, 0.012, { axis: 'z', seg: 6 }); }
+    }
     crate(s, 0, -0.3, 1.7, 1.1, 1.1, 0x35604f); crate(s, -2.2, -2.5, 1.1, 1.1, 1.0, 0x7a5230, 'wood');
     // Control post with the floor lamps
     h.box(SURF.satin, 0x6d6f66, 3.3, 0.62, 3.1, 0.28, 1.24, 0.38, { r: 0.02 }); chips(7); h.box(SURF.satin, 0x24262b, 3.15, 0.98, 3.1, 0.02, 0.34, 0.3, { r: 0.006 }); h.box(SURF.glow, hdr('#4dff9d', 1.8), 3.137, 1.08, 3.1, 0.006, 0.07, 0.2); for (const [y, z, c] of [[0.95, -0.08, 0x2a8a4a], [0.95, 0.0, 0xc9a21e], [0.95, 0.08, 0xb02820]] as const) h.rod(SURF.satin, c, 3.135, y, 3.1 + z, 0.024, 0.03, { axis: 'x', seg: 12 }); h.box(SURF.satin, 0xd0a020, 3.152, 0.62, 3.1, 0.01, 0.14, 0.24); h.limb(SURF.rubber, 0x15161a, [3.36, 1.2, 3.2], [3.9, 3.2, 3.6], [[0, 0.02, 0.02], [1, 0.02, 0.02]], { seg: 6 });
@@ -266,6 +271,7 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
   // ---- The billboard: one huge screen from end to end, a bright side and a dark one
   {
     const s = roofs, [z1, z0] = PLACE.billboard, W = 21, zc = -79.5;
+    house(s, ROOF_HOUSE[0], ROOF_HOUSE[1], 0); // Hides the restart on this roof (`skylineStarts.ts`)
     roof(s, -HALF, HALF, z1, z0, 0, { S: 5, N: 5 }, 0x8a8f9c);
     for (const e of [-1, 1]) edge(s, 'z', e * (HALF - 0.2), z0, z1); edge(s, 'x', z1 - 0.2, -HALF, HALF, [], 0.4); edge(s, 'x', z0 + 0.2, -HALF, HALF, [[-2.4, 2.4]]);
     s.screen(0.42, 7.1, zc, W, 11.4, Math.PI / 2, 1.0); s.b.box(mats.metal, 0, 1.1, zc, 0.7, 12, W + 0.7, { color: 0x1b1d25 }); s.add(0, 0, zc, 1.1, 13.1, W + 0.7);

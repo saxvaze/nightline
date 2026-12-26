@@ -5,7 +5,7 @@ import { BOOST, GRAVITY, boostGrip, padUnder, vaultVelocity, type Pad } from '..
 import { CollisionWorld } from '../src/world/Collision';
 import { FALL_COST, FALL_DEPTH, SafeSpot, afterFall } from '../src/world/falling';
 import { NavGrid } from '../src/world/Nav';
-import { BLOCKS, START, TOWER_CREW } from '../src/maps/towerShape';
+import { BILLBOARD_CREW, BLOCKS, LIFT_PLATE, LIFT_START, ROOF_HOUSE, ROOF_START, START, TANKS_CREW, TOWER_CREW } from '../src/maps/skylineStarts';
 
 const GAP = 13, damp = (a: number, b: number, k: number, dt: number) => b + (a - b) * Math.exp(-k * dt);
 /** Two roofs, 16 m wide, with a gap between them. The first ends at z 0. */
@@ -140,5 +140,27 @@ describe('The start in the tower', () => {
   });
   it('leaves more than two steps of room behind the blocks, and a way round on both sides', () => {
     for (const [x, z, wide, , deep] of BLOCKS) { expect(START.z - (z + deep / 2)).toBeGreaterThan(2); expect(Math.abs(x) + wide / 2).toBeLessThan(2.7); } // The columns stand at 4
+  });
+});
+
+describe('The restarts on the roofs', () => {
+  const crews = { ...TANKS_CREW, ...BILLBOARD_CREW };
+  const seenFrom = (at: { x: number; z: number }, solid: readonly number[], names: (keyof typeof crews)[]) => {
+    const w = new CollisionWorld(); w.add(solid[0], 0, solid[1], solid[2], solid[3], solid[4]);
+    const seen = new Set<string>();
+    // A metre round each post: guards shuffle a little before they notice anybody
+    for (const n of names) for (const [, x, z] of crews[n]) for (const off of [-1, 0, 1]) for (const step of [-0.3, 0, 0.3]) if (w.clear({ x: x + off, y: 1.65, z }, { x: at.x + step, y: 1.7, z: at.z })) seen.add(`${n} at ${x},${z}`);
+    return [...seen];
+  };
+  it('in the lift are hidden from everybody on the way', () => { expect(seenFrom(LIFT_START, LIFT_PLATE, ['tanks', 'tanksRear', 'billboard', 'billboardRear'])).toEqual([]); });
+  it('on the billboard roof are hidden from everybody there', () => { expect(seenFrom(ROOF_START, ROOF_HOUSE, ['billboard', 'billboardRear'])).toEqual([]); });
+  it('stop no jump from the big pad: whoever hits the house still comes down on the roof beside it', () => {
+    const [x0, z0, wide, high, deep] = ROOF_HOUSE, wrong: string[] = []; let onto = 0;
+    const w = roofs(); w.add(x0, 0, z0 + 44, wide, high, deep); // The roof begins at -57 there and at -13 here
+    for (const dt of [1 / 30, 1 / 60, 1 / 144]) for (let deg = -60; deg <= 60; deg += 5) for (const x of [-1.6, 0, 1.6]) for (const z of [0.4, 1.9, 3.2]) for (const [key, turn] of [[7.1, 0], [0, 0], [4.7, 1.57], [4.7, -1.57]] as const) {
+      const run = (deg * Math.PI) / 180, end = fly(pad, { x, y: 0, z }, run, key, run + turn, dt, w);
+      if (!end.landed || end.z > -GAP + 0.4) wrong.push(`${deg} deg from ${x},${z}: ${end.x.toFixed(1)},${end.y.toFixed(1)},${end.z.toFixed(1)}`); else if (end.y > 1) onto++;
+    }
+    expect(wrong).toEqual([]); expect(onto).toBe(0);
   });
 });

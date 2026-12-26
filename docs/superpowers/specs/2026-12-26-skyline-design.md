@@ -56,7 +56,7 @@ Seven objectives, each a checkpoint.
 
 | # | Objective text | What happens | Enemies |
 |---|---|---|---|
-| 1 | Get to the lift | Unfinished floor: columns, stacked panels, plastic sheets, work lamps. A way through the middle and one along the open edge. The start is behind pallets of blocks, so nobody sees the player until they look round a side. | 5 guards, 2 drones |
+| 1 | Get to the lift | Unfinished floor: columns, stacked panels, plastic sheets, work lamps. A way through the middle and one along the open edge. The start is behind pallets of blocks, so nobody sees the player until they look round a side. The restarts in the lift (a plated side of the gate) and on the billboard roof (a stair house) are hidden the same way. | 5 guards, 2 drones |
 | 2 | Hold the lift | 35 s in an open cage while the city sinks below you. Panels on two sides give cover. | 7 drones in 2 waves |
 | 3 | Cross to the billboard | Water tanks and air vents. Then the first big jump. | 4 guards |
 | 4 | Reach the barge | A huge screen splits the roof: go round the bright side or the dark side. Then a glass roof garden under violet lamps, where glass stops neither shots nor sight. | 6 guards, 1 heavy, 2 drones |
