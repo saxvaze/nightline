@@ -106,7 +106,8 @@ export class Enemy {
   }
 
   get object() { return (this.body?.root ?? this.machine)!; }
-  private get tall() { return (1 - this.duck * 0.33) * this.spec.scale; }
+  /** Share of full height left while ducking, times size. */
+  get tall() { return (1 - this.duck * 0.33) * this.spec.scale; }
   eye() { return this.kind === 'drone' ? this.pos.clone() : new THREE.Vector3(this.pos.x, this.pos.y + 1.6 * this.tall, this.pos.z); }
   /** Where shots are judged from: chest height, so cover protects the player as it looks. The drawn gun is higher, see `barrel`. */
   muzzle() {

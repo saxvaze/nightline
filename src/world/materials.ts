@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DETAIL } from './detail';
 import { modelMaterial, type Climate } from './sculpt';
 import { pick, seeded } from './random';
 import { roomy } from './facadeMaterial';
@@ -12,6 +13,8 @@ export const hdr = (c: THREE.ColorRepresentation, k: number) => new THREE.Color(
  * which is what lets the Batcher merge a whole map.
  */
 export function makeMaterials(climate?: Climate) {
+  /** `dull` things are too dark or too small to be missed in the puddles of a phone. */
+  const dull = <T extends THREE.Material>(m: T): T => { m.userData.dull = true; return m; };
   const std = (o: THREE.MeshStandardMaterialParameters, tile?: [number, number]) => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
     if (tile) m.userData.tile = tile;
@@ -28,14 +31,14 @@ export function makeMaterials(climate?: Climate) {
   return {
     /** For everything made with Sculpt: cars, people, barriers, crates. */
     model: modelMaterial(climate),
-    matte: std({ map: grain, roughness: 0.92, metalness: 0 }, [3, 3]),
-    metal: std({ map: grain, roughness: 0.45, metalness: 0.45 }, [3, 3]),
+    matte: dull(std({ map: grain, roughness: 0.92, metalness: 0 }, [3, 3])),
+    metal: dull(std({ map: grain, roughness: 0.45, metalness: 0.45 }, [3, 3])),
     /** Dull on purpose: a shiny gun under a lamp would hide the sights. */
-    gun: std({ map: grain, roughness: 0.78, metalness: 0.2, envMapIntensity: 0.5 }, [3, 3]),
-    paint: std({ roughness: 0.24, metalness: 0.55, envMapIntensity: 1.7 }),
-    rubber: std({ roughness: 0.95, metalness: 0 }),
-    chrome: std({ roughness: 0.18, metalness: 1, envMapIntensity: 1.8 }),
-    darkGlass: std({ roughness: 0.06, metalness: 0.9, color: 0x1a2230, envMapIntensity: 1.6 }),
+    gun: dull(std({ map: grain, roughness: 0.78, metalness: 0.2, envMapIntensity: 0.5 }, [3, 3])),
+    paint: dull(std({ roughness: 0.24, metalness: 0.55, envMapIntensity: 1.7 })),
+    rubber: dull(std({ roughness: 0.95, metalness: 0 })),
+    chrome: dull(std({ roughness: 0.18, metalness: 1, envMapIntensity: 1.8 })),
+    darkGlass: dull(std({ roughness: 0.06, metalness: 0.9, color: 0x1a2230, envMapIntensity: 1.6 })),
     /** Unlit; its brightness comes from the tint, see `hdr`. */
     glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
     /** Soft additive pool of light painted on a surface. */
@@ -59,8 +62,10 @@ export function surroundings(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   const away = hide.flatMap((o) => { const l: THREE.Object3D[] = []; o.traverse((c) => { if ((c as THREE.Mesh).isMesh || (c as THREE.Points).isPoints) l.push(c); }); return l; });
   const was = away.map((o) => o.visible), gen = new THREE.PMREMGenerator(renderer);
   away.forEach((o) => { o.visible = false; });
+  // What a phone leaves out of its puddles still belongs in this one picture
+  const flat: THREE.Object3D[] = []; if (DETAIL.lite) scene.traverse((o) => { if (o.layers.mask === 2) { flat.push(o); o.layers.enable(0); } });
   const tex = whole(gen.fromScene(scene, 0.012, 0.3, 600, { size: 256, position: at }));
-  away.forEach((o, i) => { o.visible = was[i]; }); gen.dispose();
+  away.forEach((o, i) => { o.visible = was[i]; }); flat.forEach((o) => o.layers.disable(0)); gen.dispose();
   return tex;
 }
 /** The picture of a render target. Disposing the picture alone would leave the target in memory. */

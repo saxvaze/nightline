@@ -16,6 +16,11 @@ export type Kit = Omit<Progress, 'missionId' | 'checkpoint'>;
 export type Quality = 'low' | 'medium' | 'high';
 export interface Settings {
   sensitivity: number;
+  /** Touch screens: how fast a swipe turns, how large the buttons are, help with aiming, and firing without a button. */
+  touchSpeed: number;
+  buttons: number;
+  aimHelp: boolean;
+  autoFire: boolean;
   volume: number;
   music: number;
   shake: number;
@@ -26,7 +31,7 @@ export interface Settings {
 }
 
 export interface SaveData {
-  version: 1;
+  version: 2;
   current: Progress | null;
   unlocked: string[];
   completed: string[];
@@ -36,8 +41,11 @@ export interface SaveData {
 export const SAVE_KEY = 'nightline.save';
 export const FIRST_MISSION = 'dead-drop';
 export const DEFAULT_SETTINGS: Settings = {
-  sensitivity: 1, volume: 0.8, music: 0.5, shake: 1, fov: 78, quality: 'high', invertY: false, easy: false,
+  sensitivity: 1, touchSpeed: 1, buttons: 1, aimHelp: true, autoFire: false, volume: 0.8, music: 0.5, shake: 1, fov: 78, quality: 'high', invertY: false, easy: false,
 };
+
+/** On a phone 78 degrees up and down would be a fisheye across, and the picture has to be cheaper. */
+export const PHONE_SETTINGS: Settings = { ...DEFAULT_SETTINGS, fov: 64, quality: 'medium' };
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 type Loose = Record<string, unknown>;
@@ -48,15 +56,18 @@ const num = (v: unknown, min: number, max: number, fallback: number) =>
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const WEAPONS: WeaponId[] = ['pistol', 'smg', 'shotgun'];
 
-function readSettings(v: unknown): Settings {
+function readSettings(v: unknown, d: Settings): Settings {
   const o = isObject(v) ? v : {};
-  const d = DEFAULT_SETTINGS;
   return {
     sensitivity: num(o.sensitivity, 0.1, 4, d.sensitivity),
+    touchSpeed: num(o.touchSpeed, 0.2, 3, d.touchSpeed),
+    buttons: num(o.buttons, 0.8, 1.3, d.buttons),
+    aimHelp: typeof o.aimHelp === 'boolean' ? o.aimHelp : d.aimHelp,
+    autoFire: typeof o.autoFire === 'boolean' ? o.autoFire : d.autoFire,
     volume: num(o.volume, 0, 1, d.volume),
     music: num(o.music, 0, 1, d.music),
     shake: num(o.shake, 0, 1, d.shake),
-    fov: num(o.fov, 60, 105, d.fov),
+    fov: num(o.fov, 50, 105, d.fov),
     quality: o.quality === 'low' || o.quality === 'medium' || o.quality === 'high' ? o.quality : d.quality,
     invertY: typeof o.invertY === 'boolean' ? o.invertY : d.invertY,
     easy: typeof o.easy === 'boolean' ? o.easy : d.easy,
@@ -82,18 +93,26 @@ function readProgress(v: unknown): Progress | null {
   };
 }
 
-function parse(raw: string | null): SaveData {
+/** Version 1 knew only computers. Whoever never touched these two gets what suits the device. */
+function fromFirst(v: unknown): unknown {
+  if (!isObject(v)) return v;
+  const { fov, quality, ...rest } = v;
+  return { ...rest, ...(fov === 78 ? {} : { fov }), ...(quality === 'high' ? {} : { quality }) };
+}
+
+function parse(raw: string | null, defaults: Settings): SaveData {
   let o: Loose = {};
   try {
     const v: unknown = JSON.parse(raw ?? '');
-    if (isObject(v) && v.version === 1) o = v;
+    if (isObject(v) && v.version === 1) o = { ...v, settings: fromFirst(v.settings) };
+    if (isObject(v) && v.version === 2) o = v;
   } catch { /* A damaged save means a fresh start, never a crash. */ }
   return {
-    version: 1,
+    version: 2,
     current: readProgress(o.current),
     unlocked: [...new Set([FIRST_MISSION, ...strings(o.unlocked)])],
     completed: strings(o.completed),
-    settings: readSettings(o.settings),
+    settings: readSettings(o.settings, defaults),
   };
 }
 
@@ -102,10 +121,10 @@ export class SaveStore {
   /** False when the browser refuses storage (private mode, blocked cookies). */
   persistent = true;
 
-  constructor(private storage: Store) {
+  constructor(private storage: Store, readonly defaults: Settings = DEFAULT_SETTINGS) {
     let raw: string | null = null;
     try { raw = storage.getItem(SAVE_KEY); } catch { this.persistent = false; }
-    this.data = parse(raw);
+    this.data = parse(raw, defaults);
   }
 
   saveProgress(p: Progress) {

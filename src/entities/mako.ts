@@ -167,7 +167,7 @@ function sleeves(upper: Sculpt, fore: Sculpt, seed: number) {
 
 /** One mesh that can be blended between shapes. Shading is worked out once, for the resting shape. */
 function blend<K extends string>(mats: Materials, names: readonly K[], make: (s: Sculpt, e: Record<K, number>) => void, rest: Partial<Record<K, number>> = {}, base: V3 = [0, 0, 0], beside?: Sculpt) {
-  const shape = (on?: K) => { const s = new Sculpt(); s.base = new THREE.Matrix4().makeTranslation(...base); make(s, Object.fromEntries(names.map((n) => [n, n === on ? 1 : rest[n] ?? 0])) as Record<K, number>); return s; };
+  const shape = (on?: K) => { const s = new Sculpt(); s.exact = true; s.base = new THREE.Matrix4().makeTranslation(...base); make(s, Object.fromEntries(names.map((n) => [n, n === on ? 1 : rest[n] ?? 0])) as Record<K, number>); return s; };
   const first = shape(), [geo, other] = Sculpt.together(beside ? [first, beside] : [first]);
   geo.morphTargetsRelative = true; geo.morphAttributes.position = []; geo.morphAttributes.normal = [];
   for (const n of names) {

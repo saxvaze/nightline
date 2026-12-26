@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Batcher } from './Batcher';
+import { DETAIL, joinOf, simplify } from './detail';
 
 /** How a surface reacts to light: roughness, metalness, own light (0 or 1), strength of reflections. */
 export type Surf = readonly [rough: number, metal: number, glow: number, shine: number];
@@ -38,7 +39,7 @@ export interface Climate { wet: number; rim: THREE.ColorRepresentation }
  * Weave, grain, chips and raindrops are worked out per pixel, and only up close.
  */
 export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }); mat.userData.dull = true;
   const uniforms = { uWet: { value: climate.wet }, uRim: { value: new THREE.Color(climate.rim) } };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
@@ -333,12 +334,42 @@ export const place = (o: Place) => new THREE.Matrix4().compose(new THREE.Vector3
 const RAYS = (() => { const v: number[] = []; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) { const l = Math.hypot(x, y, z); if (l) v.push(x / l, y / l, z / l); } return new Float32Array(v); })();
 const REACHES = [0.6, 1.5, 2.6, 4, 6, 9, 13];
 
+type Field = { full: Uint8Array; nx: number; ny: number; nz: number; ox: number; oy: number; oz: number; inv: number; cell: number; floor: number; strength: number };
+/** How much of what a point could see is shut off by the object itself, between 0 and 1. */
+function shut(f: Field, x: number, y: number, z: number, qx: number, qy: number, qz: number): number {
+  const { full, nx, ny, nz, ox, oy, oz, inv, cell, floor } = f; let hit = 0, all = 0;
+  for (let d = 0; d < RAYS.length; d += 3) {
+    const rx = RAYS[d], ry = RAYS[d + 1], rz = RAYS[d + 2], w = rx * qx + ry * qy + rz * qz;
+    if (w < 0.2) continue;
+    all += w;
+    for (let e = 0; e < REACHES.length; e++) {
+      const t = REACHES[e], h = y + ry * cell * t;
+      if (h < floor) { hit += w * (1 - t / 16); break; }
+      const ix = ((x + rx * cell * t - ox) * inv) | 0, iy = ((h - oy) * inv) | 0, iz = ((z + rz * cell * t - oz) * inv) | 0;
+      if (ix < 0 || iy < 0 || iz < 0 || ix >= nx || iy >= ny || iz >= nz) break;
+      if (full[ix + nx * (iy + ny * iz)]) { hit += w * (1 - t / 16); break; }
+    }
+  }
+  return Math.min(1, (hit / Math.max(all, 1e-6)) * 1.25);
+}
+/** Kept as small functions on purpose: written out inside `bake`, Safari never made this loop fast, and an iPhone spent seconds in it. */
+function darken(p: Float32Array, q: Float32Array, c: Float32Array, s: Float32Array, f: Field) {
+  const out = f.cell * 1.7;
+  for (let i = 0, k = 0; i < p.length; i += 3, k += 4) {
+    if (s[k + 2] > 0.5) continue; // Lamps get no shade
+    const ao = 1 - f.strength * shut(f, p[i] + q[i] * out, p[i + 1] + q[i + 1] * out, p[i + 2] + q[i + 2] * out, q[i], q[i + 1], q[i + 2]);
+    c[i] *= ao; c[i + 1] *= ao; c[i + 2] *= ao; s[k + 3] *= ao * ao;
+  }
+}
+
 /** Collects the parts of a detailed model into one shape. All positions are centres, unlike in Batcher. */
 export class Sculpt {
   private parts: THREE.BufferGeometry[] = [];
   private baked = 0;
   /** Sharp boxes with a quarter of the triangles, for things nobody gets close to. */
   plain = false;
+  /** Keeps every point, for shapes that are blended with one another. */
+  exact = false;
   /** Applied to everything added after it is set. */
   base: THREE.Matrix4 | null = null;
 
@@ -360,7 +391,8 @@ export class Sculpt {
   }
 
   box(surf: Surf, color: THREE.ColorRepresentation, x: number, y: number, z: number, w: number, h: number, d: number, o: Place & { r?: number } = {}) {
-    return this.add(this.plain ? new THREE.BoxGeometry(w, h, d) : bevelBox(w, h, d, o.r ?? Math.min(0.02, Math.min(w, h, d) * 0.2)), surf, color, { ...o, x, y, z });
+    const sharp = this.plain || (DETAIL.lite && Math.min(w, h, d) < 0.3);
+    return this.add(sharp ? new THREE.BoxGeometry(w, h, d) : bevelBox(w, h, d, o.r ?? Math.min(0.02, Math.min(w, h, d) * 0.2)), surf, color, { ...o, x, y, z });
   }
 
   /** Cylinder along an axis. */
@@ -386,11 +418,12 @@ export class Sculpt {
    * Covers the parts added since the last call, so call it once per object. `ground` counts the floor at y 0 as well.
    */
   bake(o: { ground?: boolean; strength?: number } = {}): this {
-    const parts = this.parts.slice(this.baked); this.baked = this.parts.length;
-    if (!parts.length) return this;
+    if (this.parts.length === this.baked) return this;
     const box = new THREE.Box3(), size = new THREE.Vector3();
-    for (const g of parts) { g.computeBoundingBox(); box.union(g.boundingBox!); }
+    for (const g of this.parts.slice(this.baked)) { g.computeBoundingBox(); box.union(g.boundingBox!); }
     box.getSize(size);
+    if (DETAIL.lite && !this.exact) this.thin(joinOf(Math.max(size.x, size.y, size.z)));
+    const parts = this.parts.slice(this.baked); this.baked = this.parts.length;
     const cell = Math.max(size.x, size.y, size.z) / 72, pad = 2, inv = 1 / cell;
     const nx = Math.ceil(size.x * inv) + pad * 2 + 1, ny = Math.ceil(size.y * inv) + pad * 2 + 1, nz = Math.ceil(size.z * inv) + pad * 2 + 1;
     const ox = box.min.x - pad * cell, oy = box.min.y - pad * cell, oz = box.min.z - pad * cell, full = new Uint8Array(nx * ny * nz);
@@ -407,49 +440,46 @@ export class Sculpt {
         }
       }
     }
-    const strength = o.strength ?? 0.8;
-    for (const g of parts) {
-      const p = g.attributes.position.array, q = g.attributes.normal.array, c = g.attributes.color.array, s = g.attributes.surf.array;
-      for (let i = 0, k = 0; i < p.length; i += 3, k += 4) {
-        if (s[k + 2] > 0.5) continue;
-        const X0 = p[i] + q[i] * cell * 1.7, Y0 = p[i + 1] + q[i + 1] * cell * 1.7, Z0 = p[i + 2] + q[i + 2] * cell * 1.7;
-        let hit = 0, all = 0;
-        for (let d = 0; d < RAYS.length; d += 3) {
-          const w = RAYS[d] * q[i] + RAYS[d + 1] * q[i + 1] + RAYS[d + 2] * q[i + 2];
-          if (w < 0.2) continue;
-          all += w;
-          for (const t of REACHES) {
-            const y = Y0 + RAYS[d + 1] * cell * t;
-            if (y < floor) { hit += w * (1 - t / 16); break; }
-            const ix = ((X0 + RAYS[d] * cell * t - ox) * inv) | 0, iy = ((y - oy) * inv) | 0, iz = ((Z0 + RAYS[d + 2] * cell * t - oz) * inv) | 0;
-            if (ix < 0 || iy < 0 || iz < 0 || ix >= nx || iy >= ny || iz >= nz) break;
-            if (full[ix + nx * (iy + ny * iz)]) { hit += w * (1 - t / 16); break; }
-          }
-        }
-        const ao = 1 - strength * Math.min(1, (hit / Math.max(all, 1e-6)) * 1.25);
-        c[i] *= ao; c[i + 1] *= ao; c[i + 2] *= ao; s[k + 3] *= ao * ao;
-      }
-    }
+    const field = { full, nx, ny, nz, ox, oy, oz, inv, cell, floor, strength: o.strength ?? 0.8 };
+    for (const g of parts) darken(g.attributes.position.array as Float32Array, g.attributes.normal.array as Float32Array, g.attributes.color.array as Float32Array, g.attributes.surf.array as Float32Array, field);
     return this;
   }
 
+  /** For phones: joins close points in everything that is not shaded yet, and drops what is too small to see. */
+  private thin(cell: number) {
+    const left = this.parts.slice(this.baked).filter((g) => { const on = g.attributes.surf.array[2] > 0.5 || simplify(g, cell); /* What shines tells the player something, however small: a visor, the dot in a sight */ if (!on) g.dispose(); return on; });
+    this.parts = [...this.parts.slice(0, this.baked), ...left];
+  }
+
   merge(): THREE.BufferGeometry {
+    if (DETAIL.lite) this.rest();
+    if (!this.parts.length) { this.baked = 0; const none = new THREE.BufferGeometry(); for (const [name, n] of [['position', 3], ['normal', 3], ['color', 3], ['surf', 4]] as const) none.setAttribute(name, new THREE.Float32BufferAttribute([], n)); return none; }
     const g = mergeGeometries(this.parts, false);
     this.parts.forEach((p) => p.dispose());
     this.parts = []; this.baked = 0;
     return g;
   }
 
+  /** What was never shaded as an object of its own still has to lose its smallest parts. */
+  private rest() {
+    if (this.exact || this.parts.length === this.baked) return;
+    const box = new THREE.Box3(), size = new THREE.Vector3(); for (const g of this.parts.slice(this.baked)) { g.computeBoundingBox(); box.union(g.boundingBox!); }
+    this.thin(joinOf(Math.max(...box.getSize(size).toArray())));
+  }
+
   /** Shades several collections as one object, then finishes each on its own. */
   static together(all: Sculpt[], o: { ground?: boolean } = {}): THREE.BufferGeometry[] {
     const one = new Sculpt();
-    for (const s of all) one.parts.push(...s.parts);
-    one.bake(o); one.parts = [];
+    for (const s of all) { one.parts.push(...s.parts); one.exact ||= s.exact; }
+    one.bake(o);
+    if (DETAIL.lite) { const left = new Set(one.parts); for (const s of all) s.parts = s.parts.filter((g) => left.has(g)); }
+    for (const s of all) s.baked = s.parts.length;
+    one.parts = [];
     return all.map((s) => s.merge());
   }
 
   /** Hands everything to a map's batch. */
-  into(b: Batcher, mat: THREE.Material) { for (const g of this.parts) b.put(mat, g); this.parts = []; this.baked = 0; }
+  into(b: Batcher, mat: THREE.Material) { if (DETAIL.lite) this.rest(); for (const g of this.parts) b.put(mat, g); this.parts = []; this.baked = 0; }
 
   build(mat: THREE.Material): THREE.Group {
     this.bake();

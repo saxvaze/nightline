@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DETAIL } from '../world/detail';
 import { BOUGH, FAR_PIXEL, FAR_VERTEX, TREES, boughSheet, farShape, farUniforms, setFar, treeHeight, treeKind, treeShape, type FarTree } from '../world/forest';
 import { clamp, lerp, seeded, smooth } from '../world/random';
 import { bridgePiece, fencePiece, hutPiece, loopPiece, mastPiece, polePiece, portalPiece, sleeperPiece, signalPiece, trackPiece, tunnelPiece, wirePiece, haltPiece } from './trainParts';
@@ -381,7 +382,7 @@ export class TrainExterior {
       const z0 = (c.index - this.from) * CHUNK, away = c.index - here;
       for (const t of c.trees) {
         const z = -(z0 + t.z), H = treeHeight(t.kind) * t.scale;
-        if (t.close && away >= -1 && away <= 1 && count[t.kind] < NEAR_MAX) {
+        if (t.close && away >= -1 && away <= 1 && (!DETAIL.lite || Math.abs(t.x) < 15) && count[t.kind] < NEAR_MAX) {
           m.compose(at.set(t.x, t.y, z), q.setFromEuler(e.set((t.vary - 0.5) * 0.08, t.vary * 40, ((t.vary * 13) % 1 - 0.5) * 0.08)), size.setScalar(t.scale)); this.near[t.kind].setMatrixAt(count[t.kind]++, m);
           if (t.x < 0 && t.kind < 6 && casters < NEAR_MAX) this.casters.setMatrixAt(casters++, m.compose(at, q, size.set(H, H, H)));
         } else far.push({ x: t.x, y: t.y, z, scale: t.scale, kind: t.kind, vary: t.vary });

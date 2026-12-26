@@ -1,10 +1,14 @@
-import { DEFAULT_SETTINGS, type SaveStore, type Settings } from '../core/Save';
+import { type SaveStore, type Settings } from '../core/Save';
 import { MISSION_LIST } from '../missions';
 import { el } from './dom';
 
 export interface MenuActions {
   resume(): void; start(mission: string): void; continueSaved(): void; retry(): void; quit(): void;
   settings(s: Settings): void; click(): void;
+  /** Is the game played with fingers? */
+  touch(): boolean;
+  /** Only the home screen gives this phone a full screen. */
+  fromHome: boolean;
 }
 interface Row { time: string; name: string; note?: string; mark?: string; go?: () => void; hot?: boolean }
 
@@ -19,7 +23,7 @@ export class Menu {
   private show(cls: string, ...parts: (Node | null)[]) {
     this.root.hidden = false; this.root.className = `menu ${cls}`;
     this.root.replaceChildren(...parts.filter((p): p is Node => !!p));
-    this.root.querySelector<HTMLElement>('button.hot, button')?.focus({ preventScroll: true });
+    if (!this.act.touch()) this.root.querySelector<HTMLElement>('button.hot, button')?.focus({ preventScroll: true });
   }
 
   private board(rows: Row[], head = ['Dep.', 'Destination', 'Remarks']): HTMLElement {
@@ -41,6 +45,7 @@ export class Menu {
     rows.push({ time: '23:40', name: 'New game', note: m ? 'Starts the story again from the beginning' : undefined, mark: m ? '' : 'Boarding', hot: !m, go: () => (m ? this.confirmNew(m.title) : this.act.start(MISSION_LIST[0].id)) });
     rows.push({ time: '', name: 'Missions', go: () => this.missions() }, { time: '', name: 'Settings', go: () => this.settings(() => this.title()) }, { time: '', name: 'Controls', go: () => this.controls(() => this.title()) });
     this.show('title', el('header', '', el('h1', '', 'Nightline'), el('p', '', '夜行  Last train north')), this.board(rows),
+      this.act.fromHome ? el('p', 'tip', 'For the full screen: tap Share, then Add to Home Screen, and start it from there.') : null,
       this.save.persistent ? null : el('p', 'warn', 'This browser is blocking storage, so progress will be lost when you close the tab.'));
   }
 
@@ -81,28 +86,30 @@ export class Menu {
 
   private controls(back: () => void) {
     const keys: [string, string][] = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Fire'], ['Right click', 'Aim'], ['Shift', 'Sprint'], ['C', 'Crouch, and brace on the train or in wind'], ['Space', 'Jump'], ['R', 'Reload'], ['E', 'Use'], ['Q', 'Med stim'], ['1 2 3, wheel', 'Change weapon'], ['Esc', 'Pause']];
-    this.show('title', el('header', '', el('h2', '', 'Controls')), el('dl', 'keys', ...keys.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v)))), this.board([{ time: '', name: 'Back', hot: true, go: back }], ['', '', '']));
+    const touch: [string, string][] = [['Left thumb', 'Drag to walk. All the way up to run'], ['Keep running', 'Drag up to the arrows, let go'], ['Right thumb', 'Swipe to look'], ['Fire', 'Hold. Keep swiping to aim'], ['Aim', 'Tap on, tap off'], ['Crouch', 'Tap on, tap off. Braces on the train or in wind'], ['Jump', 'Tap. Also gets you up from a crouch'], ['Bottom row', 'Change weapon']];
+    this.show('title', el('header', '', el('h2', '', 'Controls')), el('dl', 'keys', ...(this.act.touch() ? touch : keys).map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v)))), this.board([{ time: '', name: 'Back', hot: true, go: back }], ['', '', '']));
   }
 
   private settings(back: () => void) {
     const s = { ...this.save.data.settings }, apply = () => this.act.settings(s);
-    const slider = (label: string, key: 'sensitivity' | 'fov' | 'volume' | 'music' | 'shake', min: number, max: number, step: number, show: (v: number) => string, note?: string) => {
+    const slider = (label: string, key: 'sensitivity' | 'touchSpeed' | 'buttons' | 'fov' | 'volume' | 'music' | 'shake', min: number, max: number, step: number, show: (v: number) => string, note?: string) => {
       const out = el('output', '', show(s[key])), input = el('input');
       input.type = 'range'; input.min = String(min); input.max = String(max); input.step = String(step); input.value = String(s[key]);
       input.oninput = () => { s[key] = Number(input.value); out.textContent = show(s[key]); apply(); };
       return el('label', '', el('span', '', label, note ? el('small', '', note) : null), input, out);
     };
-    const toggle = (label: string, key: 'invertY' | 'easy', note?: string) => {
+    const toggle = (label: string, key: 'invertY' | 'easy' | 'aimHelp' | 'autoFire', note?: string) => {
       const input = el('input'); input.type = 'checkbox'; input.checked = s[key]; input.onchange = () => { s[key] = input.checked; apply(); };
       return el('label', '', el('span', '', label, note ? el('small', '', note) : null), input, el('output'));
     };
-    const pct = (v: number) => `${Math.round(v * 100)}%`;
+    const thumbs = this.act.touch(), pct = (v: number) => `${Math.round(v * 100)}%`;
     const quality = el('select'); for (const q of ['low', 'medium', 'high'] as const) { const o = el('option', '', q[0].toUpperCase() + q.slice(1)); o.value = q; quality.append(o); }
     quality.value = s.quality; quality.onchange = () => { s.quality = quality.value as Settings['quality']; apply(); };
     this.show('title', el('header', '', el('h2', '', 'Settings')), el('form', 'settings',
-      slider('Mouse speed', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2)), slider('Field of view', 'fov', 60, 105, 1, (v) => `${v}°`),
+      ...(thumbs ? [slider('Look speed', 'touchSpeed', 0.3, 2.5, 0.05, (v) => v.toFixed(2)), toggle('Aim help', 'aimHelp', 'Slows the swipe on an enemy and leans towards them'), toggle('Fire by itself', 'autoFire', 'Shoots while an enemy is in your sight'), slider('Button size', 'buttons', 0.8, 1.3, 0.05, pct)] : [slider('Mouse speed', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2))]),
+      slider('Field of view', 'fov', 50, 105, 1, (v) => `${v}°`),
       slider('Shake', 'shake', 0, 1, 0.05, pct, 'Running, the train and wind. Turn down if it makes you feel sick'), slider('Volume', 'volume', 0, 1, 0.05, pct), slider('Music', 'music', 0, 1, 0.05, pct),
-      el('label', '', el('span', '', 'Picture quality'), quality, el('output')), toggle('Easier fights', 'easy', 'Enemies miss more and hurt less'), toggle('Invert mouse', 'invertY')),
-      this.board([{ time: '', name: 'Back', hot: true, go: back }, { time: '', name: 'Reset settings', go: () => { this.act.settings({ ...DEFAULT_SETTINGS }); this.settings(back); } }], ['', '', '']));
+      el('label', '', el('span', '', 'Picture quality'), quality, el('output')), toggle('Easier fights', 'easy', 'Enemies miss more and hurt less'), toggle(thumbs ? 'Invert up and down' : 'Invert mouse', 'invertY')),
+      this.board([{ time: '', name: 'Back', hot: true, go: back }, { time: '', name: 'Reset settings', go: () => { this.act.settings({ ...this.save.defaults }); this.settings(back); } }], ['', '', '']));
   }
 }

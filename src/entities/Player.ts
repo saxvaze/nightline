@@ -115,15 +115,15 @@ export class Player {
 
   update(dt: number, input: Input, world: CollisionWorld, set: Settings, shake: ShakeFrame) {
     // Look
-    const sens = 0.0021 * set.sensitivity * lerp(1, 0.62, this.aim);
+    const sens = 0.0021 * (input.touch ? set.touchSpeed : set.sensitivity) * lerp(1, 0.62, this.aim);
     this.yaw -= input.lookX * sens;
     this.pitch = clamp(this.pitch - input.lookY * sens * (set.invertY ? -1 : 1), -1.5, 1.5);
     this.swayX = damp(this.swayX, clamp(-input.lookX * 0.0011, -0.05, 0.05), 12, dt);
     this.swayY = damp(this.swayY, clamp(input.lookY * 0.0011, -0.05, 0.05), 12, dt);
 
     // Move
-    const fx = Number(input.is('right')) - Number(input.is('left')), fz = Number(input.is('back')) - Number(input.is('forward'));
-    const len = Math.hypot(fx, fz) || 1;
+    const fx = Number(input.is('right')) - Number(input.is('left')) + input.moveX, fz = Number(input.is('back')) - Number(input.is('forward')) - input.moveY;
+    const len = Math.max(1, Math.hypot(fx, fz)); // A stick pushed halfway walks slowly
     const wantDuck = input.is('crouch');
     if (wantDuck || this.crouch > 0.02) {
       const roof = !wantDuck && world.raycast({ x: this.pos.x, y: this.pos.y + 1, z: this.pos.z }, { x: 0, y: 1, z: 0 }, 0.85);
@@ -188,7 +188,8 @@ export class Player {
       this.reloadLeft = spec.reload;
     }
 
-    const wants = spec.auto ? input.is('fire') : input.hit('fire');
+    // A finger that stays on the button goes on firing: it is also the one that aims
+    const wants = input.auto || (spec.auto || input.touch ? input.is('fire') : input.hit('fire'));
     const moving = clamp(this.speed / 7, 0, 1);
     this.bloom = damp(this.bloom, 0, 9, dt);
     this.spread = lerp(spec.spread, spec.aimSpread, this.aim) * (1 + moving * 0.7 - this.crouch * 0.3) * (this.grounded || this.boost ? 1 : 2) + this.bloom + shake.spread * lerp(1, 0.7, this.aim);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DETAIL, weld } from './detail';
 import { damp } from './random';
 
 export interface Lamp {
@@ -19,6 +20,8 @@ interface Key { light: THREE.SpotLight; lamp: Lamp | null; level: number; dir: T
 
 /** Set by the picture quality. Without shadows every lamp shines evenly in all directions. */
 export const SHADOWS = { on: true, size: 1024 };
+/** On a phone, small and dull things live on this layer: the player sees them, the puddles do not. */
+export const FLAT = 1;
 /** How much of a lamp's light comes from the part that casts shadows. */
 const KEY_SHARE = 0.8;
 const DOWN = new THREE.Vector3(0, -1, 0), T = new THREE.Vector3();
@@ -42,7 +45,7 @@ export class LightPool {
   private moon: { light: THREE.DirectionalLight; from: THREE.Vector3; reach: number } | null = null;
 
   constructor(count = 10) {
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < Math.min(count, DETAIL.lamps); i++) {
       const light = new THREE.PointLight(0xffffff, 0, 10, 1.8);
       this.group.add(light);
       this.slots.push({ light, lamp: null, level: 0 });
@@ -124,6 +127,10 @@ export function shadowed(o: THREE.Object3D, cast = true) {
   o.traverse((m) => {
     if (!(m instanceof THREE.Mesh)) return;
     const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+    if (DETAIL.lite) {
+      if (mat?.userData.dull) m.layers.set(FLAT);
+      const g = m.geometry; if (!g.index && g.attributes.color && !(g instanceof THREE.InstancedBufferGeometry) && !Object.keys(g.morphAttributes).length && (g.attributes.position as THREE.BufferAttribute).usage === THREE.StaticDrawUsage) weld(g);
+    }
     if (!(mat instanceof THREE.MeshStandardMaterial) || m.userData.noShadow) return;
     m.receiveShadow = true; m.castShadow = cast && !mat.transparent;
   });

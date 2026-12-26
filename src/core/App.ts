@@ -3,11 +3,14 @@ import { buildCity } from '../maps/city';
 import { disposeMap, type GameMap } from '../maps/GameMap';
 import { MISSIONS, MISSION_LIST } from '../missions';
 import { Hud } from '../ui/Hud';
+import { el } from '../ui/dom';
 import { Menu } from '../ui/Menu';
+import { TouchPad } from '../ui/TouchPad';
 import { Sound } from './Audio';
+import { FROM_HOME, HANDHELD, fillScreen } from './device';
 import { Game } from './Game';
 import { Input } from './Input';
-import { SaveStore, type Progress, type Settings } from './Save';
+import { DEFAULT_SETTINGS, PHONE_SETTINGS, SaveStore, type Progress, type Settings } from './Save';
 import { View } from './View';
 
 const MAX_STEP = 1 / 20;
@@ -20,6 +23,9 @@ export class App {
   readonly save: SaveStore;
   readonly hud: Hud;
   readonly menu: Menu;
+  private pad: TouchPad;
+  /** What was used last: a finger or a mouse. */
+  private pointer = '';
   game: Game | null = null;
   paused = true;
   private backdrop: GameMap | null = null;
@@ -31,27 +37,54 @@ export class App {
     // Merely touching localStorage can throw when a browser blocks it.
     let store: Pick<Storage, 'getItem' | 'setItem'>;
     try { store = localStorage; } catch { store = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } }; }
-    this.save = new SaveStore(store);
+    this.save = new SaveStore(store, HANDHELD ? PHONE_SETTINGS : DEFAULT_SETTINGS);
     this.view = new View(viewHost);
     this.input = new Input(this.view.renderer.domElement);
     this.hud = new Hud(uiHost);
-    this.menu = new Menu(uiHost, this.save, {
+    this.pad = new TouchPad(uiHost, this.input, { pause: () => this.pause() });
+    this.menu = new Menu(uiHost, this.save, { touch: () => (this.pointer ? this.pointer !== 'mouse' : HANDHELD), fromHome: FROM_HOME,
       resume: () => void this.resume(), start: (id) => void this.play(id, null), quit: () => this.toTitle(),
       continueSaved: () => { const p = this.save.data.current; if (p) void this.play(p.missionId, p); },
       retry: () => void this.play(this.mission, this.save.data.current),
       settings: (s) => this.applySettings(s), click: () => { this.sound.unlock(); this.sound.ui(); },
     });
     this.input.onLockLost = () => this.pause();
+    addEventListener('pointerdown', (e) => { this.pointer = e.pointerType; }, true);
+    if (HANDHELD) this.forHands(uiHost);
     addEventListener('keydown', (e) => { if (e.code === 'KeyP' || (e.code === 'Escape' && !document.pointerLockElement)) this.pause(); });
     this.view.setQuality(this.save.data.settings.quality);
     this.toTitle();
     requestAnimationFrame(this.loop);
   }
 
+  /** What only a phone or tablet needs: the note about turning it, and a way back when it takes the graphics memory away. */
+  private forHands(host: HTMLElement) {
+    document.documentElement.classList.add('handheld');
+    const upright = matchMedia('(orientation: portrait)'), note = el('div', 'turn', el('i'), el('b', '', 'Turn your phone sideways'), el('span', '', 'If nothing happens, switch off its rotation lock.'));
+    note.onclick = () => void fillScreen(); host.append(note);
+    upright.addEventListener('change', () => { if (upright.matches) this.pause(); });
+    // Phones do this to a page in the background. The checkpoint is saved, so loading again loses nothing; but never twice in a row
+    this.view.renderer.domElement.addEventListener('webglcontextlost', () => {
+      this.pause(); let before = 0; try { before = Number(sessionStorage.getItem('nightline.lost')); sessionStorage.setItem('nightline.lost', String(Date.now())); } catch { return; }
+      const again = () => { if (!document.hidden) location.reload(); };
+      if (Date.now() - before > 60_000) { again(); document.addEventListener('visibilitychange', again); }
+    });
+  }
+
+  /** Decides what the game is played with, by what it was started with. */
+  private async takeOver(): Promise<boolean> {
+    const touch = this.pointer ? this.pointer !== 'mouse' : HANDHELD;
+    this.input.touch = touch; this.hud.pad = touch ? this.pad : null; this.pad.show(false);
+    if (!touch) return this.input.capture();
+    this.pad.scale(this.save.data.settings.buttons);
+    if (HANDHELD) void fillScreen(); // Never waited for: a browser may not answer
+    return true;
+  }
+
   private applySettings(s: Settings) {
     if (s.quality !== this.save.data.settings.quality) this.view.setQuality(s.quality);
     this.save.saveSettings(s);
-    this.sound.levels(s.volume, s.music);
+    this.sound.levels(s.volume, s.music); this.pad.scale(s.buttons);
   }
 
   private toTitle() {
@@ -81,26 +114,25 @@ export class App {
     const { volume, music } = this.save.data.settings;
     this.sound.levels(volume, music);
     // Ask for the mouse now, while the click still counts as permission.
-    const captured = this.input.capture();
+    const captured = this.takeOver();
     await new Promise((r) => setTimeout(r, 60));
     this.game = new Game(this.view, this.input, this.sound, this.save, this.hud, def, from);
     this.view.render(0.016);
     await new Promise((r) => setTimeout(r, from ? 500 : 1500));
     this.input.lockless = !(await captured);
-    this.hud.show(true);
     this.begin();
   }
 
   private begin() {
-    this.menu.hide(); this.input.clear(); this.input.active = true; this.paused = false;
+    this.menu.hide(); this.hud.show(true); this.input.clear(); this.input.active = true; this.paused = false;
     // Esc during loading gives the mouse back to the browser, so do not start a fight without it.
-    if (!this.input.lockless && !this.input.captured) this.pause();
+    if (this.input.touch ? HANDHELD && innerHeight > innerWidth : !this.input.lockless && !this.input.captured) this.pause();
   }
 
   private pause() {
     if (!this.game || this.paused || this.game.over) return;
     this.paused = true; this.input.active = false; this.input.free();
-    this.sound.quiet();
+    this.sound.quiet(); this.pad.show(false);
     this.menu.pause(this.game.runner.current?.text ?? '');
   }
 
@@ -108,7 +140,7 @@ export class App {
     const g = this.game;
     // Capture can take a second. Hide the menu first, so nothing else can be chosen meanwhile.
     this.menu.hide();
-    const captured = await this.input.capture();
+    const captured = await this.takeOver();
     if (!g || this.game !== g) return;
     this.input.lockless = !captured;
     this.begin();
@@ -142,6 +174,7 @@ export class App {
 
   private loop = (now: number) => {
     requestAnimationFrame(this.loop);
+    if (HANDHELD && now - this.last < 10) return; // A 120 Hz phone would only get hot
     if (this.game && !this.paused && this.game.time > 2) this.view.keepPace(now - this.last); // The first seconds are spent preparing shaders
     const dt = Math.min(MAX_STEP, (now - this.last) / 1000 || 0.016);
     this.last = now;

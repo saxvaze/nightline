@@ -15,5 +15,8 @@ describe('Pace', () => {
     for (let t = 0; t < 300_000;) { const ms = p.level ? 16.7 : 24; if (p.note(ms)) changes++; t += ms; }
     expect(p.level).toBe(1); expect(changes).toBeLessThan(14);
   });
+  it('gives a phone that holds itself to 30 a second its sharpness back', () => { const p = new Pace(6, true); run(p, 33.3, 40); expect(p.level).toBe(0); expect(run(p, 33.3, 60)).toBe(0); });
+  it('still gives up sharpness on that phone when even 30 is too much', () => { const p = new Pace(6, true); run(p, 33.3, 40); run(p, 50, 5); expect(p.level).toBeGreaterThan(0); });
+  it('does not take a slow phone for one that saves its battery', () => { const p = new Pace(6, true); run(p, 45, 60); expect(p.level).toBe(5); });
   it('starts over when asked', () => { const p = new Pace(4); run(p, 40, 20); p.reset(); expect(p.level).toBe(0); });
 });

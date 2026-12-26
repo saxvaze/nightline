@@ -187,7 +187,8 @@ export class HitSurface {
     let lo = Infinity, hi = -1;
     for (const i of tris) for (let c = 0; c < 3; c++) {
       const v = this.vertex(g, i, c); lo = Math.min(lo, v); hi = Math.max(hi, v);
-      if (o.gone && !g.index) { const a = this.vertex(g, i, 0); position.setXYZ(v, position.getX(a), position.getY(a), position.getZ(a)); }
+      if (o.gone && g.index) { if (c) { g.index.setX(i * 3 + c, this.vertex(g, i, 0)); g.index.needsUpdate = true; } continue; }
+      if (o.gone) { const a = this.vertex(g, i, 0); position.setXYZ(v, position.getX(a), position.getY(a), position.getZ(a)); }
       if (o.color && color) color.setXYZ(v, o.color.r, o.color.g, o.color.b);
       if (o.scale !== undefined && color) color.setXYZ(v, color.getX(v) * o.scale, color.getY(v) * o.scale, color.getZ(v) * o.scale);
       if (o.surf && surf) surf.setXYZW(v, ...(o.surf as [number, number, number, number]));

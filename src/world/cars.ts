@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DETAIL, simplify } from './detail';
 import { Batcher } from './Batcher';
 import { Model, Only, Opening, Role, bend, carMaterials, coat, cross, curve, dot, dress, finish, frame, insideOut, lifted, normalAt, paneMaterial, patch, plus, seam, skin, sub, unit, type Coat, type Dress, type Guide, type Hole, type Pt, type Skin, type Template } from './carParts';
 import { hdr, type Materials } from './materials';
@@ -669,12 +670,13 @@ function glowOn(b: Batcher, mats: Materials, base: THREE.Matrix4, x0: number, x1
 
 /** Adds a car to a batch. At `ry` 0 it points towards -z. */
 export function addCar(b: Batcher, mats: Materials, kind: CarKind, x: number, y: number, z: number, ry: number, o: CarOpts) {
-  const { l, w } = CAR_SIZE[kind], half = l / 2, on = o.lights !== false, key = kind + (o.far ? '-far' : '');
-  const made = (name: string, fine: boolean) => { let q = templates.get(name); if (!q) templates.set(name, (q = buildCar(kind, fine))); return q; }, t = made(key, !o.far);
+  const { l, w } = CAR_SIZE[kind], half = l / 2, on = o.lights !== false;
+  const made = (name: string, fine: boolean) => { let q = templates.get(name); if (!q) templates.set(name, (q = buildCar(kind, fine))); return q; }, t = made(kind + (o.far ? '-far' : ''), !o.far);
   const base = new THREE.Matrix4().makeRotationY(ry + Math.PI / 2).setPosition(x, y, z), { looks, dirt } = character(kind, o, x, z);
   const has = (part: Only) => part === Only.All || (part === Only.Wheels && !o.hover) || (part === Only.Hover && !!o.hover) || (part === Only.Stripe && o.stripe !== undefined) || (part === Only.Taxi && !!o.taxi) || (part === Only.Tube && !!o.under);
-  b.put(o.far ? mats.model : carMaterials(mats).near, dress(t.body, base, looks, has, { amount: o.far ? 0 : dirt, seed: x * 3 + z }));
-  if (!o.far) b.put(carMaterials(mats).distant, insideOut(dress(made(kind + '-far', false).body, base, looks, has, { amount: dirt, seed: x * 3 + z })));
+  const body = dress(t.body, base, looks, has, { amount: o.far ? 0 : dirt, seed: x * 3 + z }); if (DETAIL.lite && !o.far) simplify(body, 0.04);
+  b.put(o.far || DETAIL.lite ? mats.model : carMaterials(mats).near, body);
+  if (!o.far && !DETAIL.lite) b.put(carMaterials(mats).distant, insideOut(dress(made(kind + '-far', false).body, base, looks, has, { amount: dirt, seed: x * 3 + z })));
   if (t.glass.idx.length) b.put(paneMaterial(mats), dress(t.glass, base, looks, has, { amount: 0, seed: 0 }));
   if (o.far) return; // Nobody sees the road under the highway traffic
   if (o.under) glowOn(b, mats, base, -half - 0.7, half + 0.7, w / 2 + 0.75, 26, 14, new THREE.Color(o.under), (px, pz) => { const tyre = PLANS[kind].axles.reduce((q, a) => Math.max(q, Math.exp(-(((px - a) / 0.3) ** 2) - ((Math.abs(pz) - w / 2 + 0.12) / 0.26) ** 2)), 0); const d = Math.hypot(Math.max(0, Math.abs(px) - half + 0.35), Math.max(0, Math.abs(pz) - w / 2 + 0.3)); return 0.4 * (1 - 0.9 * tyre) * Math.exp(-d * d * 7); }); // darker round the tyres, or the car seems to float

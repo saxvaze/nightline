@@ -1,20 +1,22 @@
 import * as THREE from 'three';
+import { DETAIL } from './detail';
 import { pick, seeded } from './random';
 
 export const JP = '"Hiragino Kaku Gothic StdN","Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif';
 export const LATIN = '"Chakra Petch","Hiragino Sans",sans-serif';
 
 export function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  return [c, c.getContext('2d')!];
+  const c = document.createElement('canvas'), k = w * h > 1.2e6 ? DETAIL.paper : 1;
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const g = c.getContext('2d')!; if (k !== 1) g.scale(k, k); // Whoever draws on it need not know that it is smaller
+  return [c, g];
 }
 
 export function texture(c: HTMLCanvasElement, color = true, repeat = true): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   if (color) t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
+  t.anisotropy = DETAIL.lite ? 4 : 8;
   return t;
 }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DETAIL, simplify, weld } from '../world/detail';
 import { hdr } from '../world/materials';
 import { clamp, lerp, smooth } from '../world/random';
 import { SURF, bevelBox, grid, place, type Place, type Surf, type V3 } from '../world/sculpt';
@@ -158,16 +159,24 @@ class Dress {
   /** `on` is the bone that carries the part, or null to bend with the skin under it. `shade` darkens it like the hand it lies on. */
   put(g: THREE.BufferGeometry, paint: Paint | ((p: V3, n: V3) => Paint), on: number | null, o: { at?: Place; shade?: boolean; dim?: (i: number) => number; out?: (p: V3) => V3 } = {}) {
     if (o.at) g.applyMatrix4(place(o.at));
-    const p = g.attributes.position, idx = g.index!.array, from = this.pos.length / 3;
+    const p = g.attributes.position, idx = g.index!.array;
     if (o.out) { // Faces outwards, whichever way it was laid
       let sum = 0; const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
       for (let i = 0; i < idx.length; i += 3) { a.fromBufferAttribute(p, idx[i]); b.fromBufferAttribute(p, idx[i + 1]).sub(a); c.fromBufferAttribute(p, idx[i + 2]).sub(a); sum += b.cross(c).dot(c.set(...o.out(a.toArray() as V3))); }
       if (sum < 0) for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
     }
     if (!g.attributes.normal) g.computeVertexNormals();
-    const q = g.attributes.normal;
+    if (DETAIL.lite) { // Small enough on a phone that a third of the points will do. What `dim` says travels along
+      if (o.dim) g.setAttribute('dim', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, (_, i) => o.dim!(i)), 1));
+      if (!simplify(g, 0.0034)) return;
+      weld(g);
+    }
+    this.lay(g, paint, on, o);
+  }
+  private lay(g: THREE.BufferGeometry, paint: Paint | ((p: V3, n: V3) => Paint), on: number | null, o: { shade?: boolean; dim?: (i: number) => number }) {
+    const p = g.attributes.position, idx = g.index!.array, from = this.pos.length / 3, q = g.attributes.normal, dim = g.attributes.dim;
     for (let i = 0; i < p.count; i++) {
-      const a: V3 = [p.getX(i), p.getY(i), p.getZ(i)], n: V3 = [q.getX(i), q.getY(i), q.getZ(i)], [s, c] = typeof paint === 'function' ? paint(a, n) : paint, k = (o.shade ? open(a, n) : 1) * (o.dim?.(i) ?? 1);
+      const a: V3 = [p.getX(i), p.getY(i), p.getZ(i)], n: V3 = [q.getX(i), q.getY(i), q.getZ(i)], [s, c] = typeof paint === 'function' ? paint(a, n) : paint, k = (o.shade ? open(a, n) : 1) * (dim ? dim.getX(i) : o.dim?.(i) ?? 1);
       this.tint.set(c); this.pos.push(...a); this.nor.push(...n); this.col.push(this.tint.r * k, this.tint.g * k, this.tint.b * k); this.surf.push(s[0], s[1], s[2], s[3] * k * k);
       const w = on === null ? carried(...a) : [[on, 1]]; for (let j = 0; j < 4; j++) { this.bones.push(w[j]?.[0] ?? 0); this.share.push(w[j]?.[1] ?? 0); }
     }

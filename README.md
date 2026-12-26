@@ -2,7 +2,7 @@
 
 A first-person shooter that runs in the browser. You are a courier carrying stolen data out of a rain-soaked cyberpunk city, then north on the last night train through snowy mountains.
 
-**Play:** https://nightline-ecru.vercel.app (desktop browser, keyboard and mouse)
+**Play:** https://nightline-ecru.vercel.app (computer with keyboard and mouse, or a phone or tablet held sideways)
 
 | | |
 |---|---|
@@ -23,6 +23,7 @@ District 9 loses power at midnight. Paracetamol, a fixer, has data that proves t
 Every mission can be started from the menu. Each objective is a checkpoint and saves by itself, in your browser.
 
 ## Controls
+### Computer
 | Key | Action |
 |---|---|
 | W A S D or arrows | Move |
@@ -38,6 +39,21 @@ Every mission can be started from the menu. Each objective is a checkpoint and s
 | 1 2 3 or wheel | Change weapon |
 | Esc | Pause |
 
+### Phone and tablet
+The controls appear by themselves. Hold the phone sideways.
+
+| Thumb | Action |
+|---|---|
+| Left, anywhere on the left side | Drag to walk. All the way up to run |
+| Left, up to the arrows and let go | Keep running |
+| Right, anywhere on the right side | Swipe to look |
+| Fire | Hold. The same thumb keeps aiming |
+| Aim, Crouch | Tap on, tap off |
+| Jump, Reload, Med stim | Tap |
+| Bottom row | Change weapon |
+
+On an iPhone, tap Share and then Add to Home Screen to play in full screen.
+
 **Pink pads** on the ground throw you the way you are running. Use them to get out of trouble.
 
 ## Weapons
@@ -50,7 +66,7 @@ Every mission can be started from the menu. Each objective is a checkpoint and s
 Enemy fire is always red or orange, so you can tell who is shooting.
 
 ## Settings
-Mouse speed, field of view, volume, music, picture quality (Low, Medium, High), inverted mouse and easier fights. **Shake** turns down the movement of the camera from running, the train and the wind. Use it if the game makes you feel sick.
+Mouse or look speed, field of view, volume, music, picture quality (Low, Medium, High), inverted mouse and easier fights. **Shake** turns down the movement of the camera from running, the train and the wind. Use it if the game makes you feel sick. Phones and tablets also have button size, aim help and a mode that fires by itself.
 
 ## Graphics
 Everything you see and hear is generated in code: models, textures, signs, sounds and music. Nothing is downloaded during play. The only outside asset is the Chakra Petch font.
@@ -60,6 +76,7 @@ Everything you see and hear is generated in code: models, textures, signs, sound
 - Windows, bottles, lamps, screens and ice crack and break when shot. Other surfaces keep marks that fit what they are made of.
 - Hands grip the gun they hold, and work the magazine during a reload.
 - When the computer cannot keep up, the picture gets slightly less sharp for a while instead of stuttering.
+- Phones get a lighter build of the same places: about a third of the triangles and less than half of the memory.
 
 ## Run it yourself
 You need [Node.js](https://nodejs.org) 22.12 or newer.
@@ -101,4 +118,4 @@ bot(400, { immortal: true })   // can this mission be finished?
 await campaign.many('skyline', 10)   // how often does it die?
 ```
 
-More about the design: [the game](docs/superpowers/specs/2026-12-25-nightline-design.md), [Skyline](docs/superpowers/specs/2026-12-26-skyline-design.md) and [the graphics](docs/superpowers/specs/2026-12-26-art-upgrade-design.md). Rules for working on the code are in [CLAUDE.md](CLAUDE.md).
+More about the design: [the game](docs/superpowers/specs/2026-12-25-nightline-design.md), [Skyline](docs/superpowers/specs/2026-12-26-skyline-design.md) , [the graphics](docs/superpowers/specs/2026-12-26-art-upgrade-design.md) and [phones](docs/superpowers/specs/2026-12-26-mobile-design.md). Rules for working on the code are in [CLAUDE.md](CLAUDE.md).

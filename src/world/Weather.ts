@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DETAIL } from './detail';
 
 export interface FallOpts {
   count: number;
@@ -21,9 +22,10 @@ export class Weather {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
-    const seeds = new Float32Array(o.count * 4).map(() => Math.random());
+    const count = DETAIL.lite ? Math.round(o.count * 0.55) : o.count;
+    const seeds = new Float32Array(count * 4).map(() => Math.random());
     g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
-    g.instanceCount = o.count;
+    g.instanceCount = count;
     this.velocity = new THREE.Vector3(...o.velocity);
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,

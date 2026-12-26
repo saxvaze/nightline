@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, SAVE_KEY, SaveStore, type Progress } from '../src/core/Save';
+import { DEFAULT_SETTINGS, PHONE_SETTINGS, SAVE_KEY, SaveStore, type Progress } from '../src/core/Save';
 
 class MemoryStorage {
   data = new Map<string, string>();
@@ -69,5 +69,22 @@ describe('SaveStore', () => {
     expect(() => s.saveProgress(progress)).not.toThrow();
     expect(s.data.current).toEqual(progress);
     expect(s.persistent).toBe(false);
+  });
+
+  it('takes over a save from before there were phones', () => {
+    const mem = new MemoryStorage(); mem.data.set(SAVE_KEY, JSON.stringify({ version: 1, current: progress, unlocked: ['dead-drop', 'skyline'], completed: ['dead-drop'], settings: { ...DEFAULT_SETTINGS, shake: 0.4, fov: 90 } }));
+    const s = new SaveStore(mem); expect(s.data.version).toBe(2); expect(s.data.current).toEqual(progress); expect(s.data.completed).toEqual(['dead-drop']); expect(s.data.settings).toEqual({ ...DEFAULT_SETTINGS, shake: 0.4, fov: 90 });
+  });
+
+  it('gives a phone its own picture unless somebody chose one', () => {
+    const old = (settings: object) => { const mem = new MemoryStorage(); mem.data.set(SAVE_KEY, JSON.stringify({ version: 1, settings })); return new SaveStore(mem, PHONE_SETTINGS).data.settings; };
+    expect(new SaveStore(new MemoryStorage(), PHONE_SETTINGS).data.settings).toEqual(PHONE_SETTINGS);
+    expect(old({ fov: 78, quality: 'high' })).toMatchObject({ fov: PHONE_SETTINGS.fov, quality: PHONE_SETTINGS.quality });
+    expect(old({ fov: 85, quality: 'low' })).toMatchObject({ fov: 85, quality: 'low' });
+  });
+
+  it('keeps what was chosen for the thumbs', () => {
+    const mem = new MemoryStorage(), s = new SaveStore(mem, PHONE_SETTINGS); s.saveSettings({ ...s.data.settings, touchSpeed: 1.6, buttons: 1.2, aimHelp: false, autoFire: true, quality: 'high', fov: 78 });
+    expect(new SaveStore(mem, PHONE_SETTINGS).data.settings).toMatchObject({ touchSpeed: 1.6, buttons: 1.2, aimHelp: false, autoFire: true, quality: 'high', fov: 78 });
   });
 });

@@ -2,12 +2,12 @@
 
 A first-person shooter that runs in the browser. You are a courier carrying stolen data out of a rain-soaked cyberpunk city, then north on the last night train through snowy mountains.
 
-Design and story: `docs/superpowers/specs/2026-12-25-nightline-design.md`. Read it before adding a mission.
+Design and story: `docs/superpowers/specs/2026-12-25-nightline-design.md`. Read it before adding a mission. Phones and tablets: `docs/superpowers/specs/2026-12-26-mobile-design.md`.
 
 ## Commands
 ```bash
 npm run dev        # http://localhost:5190
-npm test           # rules: saving, collision, boost pads, big pads and falling, barge, gunship, pathfinding, train route, storm, searching guards, mountain edges, mission steps, gestures and lips
+npm test           # rules: saving, collision, boost pads, big pads and falling, barge, gunship, pathfinding, train route, storm, searching guards, mountain edges, mission steps, gestures and lips, touch controls, device
 npm run typecheck
 npm run build      # typecheck + production build in dist/
 ```
@@ -64,12 +64,12 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 ## Code map
 | Folder | Holds |
 |---|---|
-| `src/core` | `App` (menus and flow), `Game` (one mission being played), `Save`, `Input`, `Audio`, `View` (renderer and effects), `Occlusion` (dark corners), `Pace` (less sharp when frames come late) |
-| `src/world` | Reusable parts: collision, pathfinding, batching, textures, signs, screens, sculpting, building fronts (`buildings.ts`, `facadeMaterial.ts`), cars, air traffic (`flyers.ts`), cover (`props.ts`, `roofProps.ts`), falling (`falling.ts`), lights, wet ground, weather, things that stand in snow (`alpine.ts`) |
+| `src/core` | `App` (menus and flow), `Game` (one mission being played), `Save`, `Input`, `Audio`, `View` (renderer and effects), `Occlusion` (dark corners), `Pace` (less sharp when frames come late), `device.ts` (phone or computer), `touch.ts` (rules of the stick and the swipe) |
+| `src/world` | Reusable parts: collision, pathfinding, batching, textures, signs, screens, sculpting, building fronts (`buildings.ts`, `facadeMaterial.ts`), cars, air traffic (`flyers.ts`), cover (`props.ts`, `roofProps.ts`), falling (`falling.ts`), lights, wet ground, weather, things that stand in snow (`alpine.ts`), the lighter build for phones (`detail.ts`) |
 | `src/maps` | `city.ts`, `train.ts` and what moves outside the train; `skyline.ts` (roofs, lift, barge, train), `skylineStarts.ts` (its start and restarts, and what hides them from the guards), `stage.ts` (a place that slides as one), `highSky.ts`, `bargeRide.ts` (the flight as a table); `mountain.ts` (layout), `mountainScenery.ts` (sky, valley, ground, snow), `mountainShape.ts` (heights and edges), `storm.ts` (the gusts) |
 | `src/missions` | One file per mission, plus `MissionRunner` |
-| `src/entities` | Player, enemies, how people look (`figures.ts`), Paracetamol, the contact (`mako.ts`, gestures and lips in `acting.ts`), drones, weapons, effects, how a guard searches (`hunt.ts`), the gunship (`gunship.ts` flies and draws it, `gunshipMind.ts` decides) |
-| `src/ui` | HUD, menus, CSS |
+| `src/entities` | Player, enemies, how people look (`figures.ts`), Paracetamol, the contact (`mako.ts`, gestures and lips in `acting.ts`), drones, weapons, effects, how a guard searches (`hunt.ts`), the gunship (`gunship.ts` flies and draws it, `gunshipMind.ts` decides), help with aiming by thumb (`aimHelp.ts`) |
+| `src/ui` | HUD, menus, touch controls (`TouchPad.ts`), CSS |
 | `src/dev` | Test bot and still camera (`look`). Never imported in a production build |
 
 ### Rules that are easy to break
@@ -127,6 +127,18 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 - **`screenMaterial()` is shared by all maps.** Never dispose it.
 - **Changing the shape of the save:** raise `version`, convert old saves, and add a test. A save that cannot be read is ignored, never a crash.
 
+### Phones and tablets
+- **`HANDHELD` is about the device, `input.touch` about the player.** The first decides how the world is built, the second which controls are on. An iPad with a mouse has the first and not the second.
+- **The desktop must not change.** Anything lighter goes behind `DETAIL.lite`, set once in `main.ts` before the first map.
+- **`simplify` works on one part at a time** and never on what glows, or visors and sight dots vanish. A shape that blends needs `exact = true`.
+- **Solid boxes are the same everywhere.** Never derive one from a mesh that may have been simplified.
+- **A mesh with `userData.dull` material is on layer `FLAT`**: seen by the camera, not by puddles. A new camera that should see everything must enable it.
+- **Small dressing that ends at a distance sets `userData.until`.** Do not switch `visible` yourself: `Blocks` does.
+- **Never wait for full screen or for the turning lock.** Some browsers never answer.
+- **Never trust `resize` alone.** iPhones send it before the new size is known, so `View.render` compares the size every frame. Ask `pageSize()`, not `innerHeight`: started from the home screen, an iPhone reports a page that is a status bar too low.
+- **Buttons sit in the corners the thumbs reach**, sized with `--k`, inside the safe area. New HUD text must fit between them at 667 x 375.
+- **Long hot loops belong in small functions of their own.** Safari never optimised the one in `Sculpt.bake` while it was written inside a big function.
+
 ## Adding a mission
 1. Write its story and steps in the design document.
 2. Create `src/missions/<name>.ts` returning a `MissionDef`: `id`, `title`, `map`, `brief`, `next`, and `objectives`. Copy the shape of `deadDrop.ts`.
@@ -144,6 +156,7 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 
 ## Limits
 - About 300 draw calls, 1.5 million triangles and 10 real lights in the busiest view. Distant traffic uses `far: true`.
+- On a phone: about 240 draw calls, 0.8 million triangles and 6 real lights.
 - 60 frames a second on a laptop at High. Low quality must still show reflections.
 - Nothing may download during play.
 
@@ -170,6 +183,7 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
   app.game.mountain.storm.hold = 1       // freeze the storm: 1 gust, 0 clear, null lets it go
   look.sheet([() => ..., () => ...], 2)  // several of these on one page
   ```
+- `?device=phone` in the address gives the phone version on a computer, and `?device=computer` the other. Look at both after changing a model or a map. Check Safari too, in the iPhone simulator: it behaves and performs differently from Chrome.
 - Test at `http://[::1]:5190`. It is the same game with its own save, so the owner's progress at `localhost` stays untouched.
 - Frame times depend on what else the computer is doing and on battery level. Compare with and without a change in the same run, never with an earlier number.
 - After changing movement, collision or pads, let the player run, jump, duck and dash at random through every map for some thousands of simulated minutes, calling `player.update` directly, and check that nobody leaves the map.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { DETAIL } from './detail';
 
 export interface PlaceOpts {
   color?: THREE.ColorRepresentation;
@@ -83,6 +84,7 @@ export class Batcher {
    * so the part of a map behind the player costs nothing.
    */
   build(block = 0): THREE.Group {
+    if (DETAIL.lite) block *= 0.65; // More of it is out of sight, or far enough away for the coarse copy
     const out = new THREE.Group(), box = new THREE.Box3(), size = new THREE.Vector3();
     for (const [mat, list] of this.groups) {
       const heavy = block > 0 && list.reduce((n, g) => n + g.attributes.position.count, 0) > 60000, cells = new Map<string, THREE.BufferGeometry[]>();

@@ -3,6 +3,7 @@ import { Effects } from '../entities/Effects';
 import { Gunship } from '../entities/gunship';
 import { Enemy, type Arena, type EnemyKind } from '../entities/Enemy';
 import type { Act } from '../entities/acting';
+import { helpAim } from '../entities/aimHelp';
 import { Mako } from '../entities/mako';
 import { Player, STILL } from '../entities/Player';
 import { WEAPONS, weaponModel, type WeaponSpec } from '../entities/weapons';
@@ -19,6 +20,7 @@ import { padUnder, type Pad } from '../world/boost';
 import type { Box, P3 } from '../world/Collision';
 import { Damage } from '../world/damage';
 import { surroundings } from '../world/materials';
+import { lerp } from '../world/random';
 import { shadowed } from '../world/LightPool';
 import { FALL_DEPTH, SafeSpot, afterFall } from '../world/falling';
 import { flyerModel } from '../world/flyers';
@@ -27,7 +29,7 @@ import { MissionRunner, type MissionDef } from '../missions/MissionRunner';
 import { Hud } from '../ui/Hud';
 import type { Sound } from './Audio';
 import type { Input } from './Input';
-import type { Kit, Progress, SaveStore, WeaponId } from './Save';
+import type { Kit, Progress, SaveStore, Settings, WeaponId } from './Save';
 import type { View } from './View';
 
 /** `act` is what the speaker does with their hands, when the player can see them. */
@@ -278,6 +280,7 @@ export class Game {
       this.frame = this.wind.update(dt, { strength: this.map.indoors(player.pos.x, player.pos.z) ? 0 : storm.strength, moving: Math.min(1, player.speed / 4), brace: player.crouch, sheltered: this.map.sheltered(player.pos), exposure: this.map.exposure(player.pos.x, player.pos.z), amount: set.shake });
     }
     this.jolt = Math.max(0, this.jolt - dt * 3);
+    if (player.alive && input.touch) this.thumb(dt, set);
     if (player.alive) { player.update(dt, input, map.collision, set, this.frame); this.boosts(dt); this.fallen(dt); }
     else player.crouch = Math.min(1.3, player.crouch + dt * 2);
 
@@ -305,6 +308,20 @@ export class Game {
     this.ambience(fighting);
     this.drawHud(dt);
     sound.update(dt);
+  }
+
+  private aimed = 0;
+  /** Touch screens only: makes up for what a thumb cannot do, and fires by itself if that is what the player chose. */
+  private thumb(dt: number, set: Settings) {
+    const p = this.player, { input } = this, world = this.map.collision, eye = p.eye(), dir = new THREE.Vector3(-Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), -Math.cos(p.yaw) * Math.cos(p.pitch));
+    const range = this.isMountain() ? lerp(46, 11, this.map.storm.strength) : 46, foes = this.enemies.filter((e) => !e.dead); // Nobody is found in a gust who cannot be seen
+    this.aimed = input.is('aim') ? this.aimed + dt : 0;
+    input.auto = set.autoFire && !input.is('sprint') && foes.some((e) => { const h = e.hitTest(eye, dir, range); return !!h && world.clear(eye, eye.clone().addScaledVector(dir, h.dist * 0.98)); });
+    if (set.autoFire && !input.auto && this.ship && !this.ship.gone) { const h = this.ship.hitTest(eye, dir, 90); input.auto = !!h && world.clear(eye, eye.clone().addScaledVector(dir, h.dist * 0.98)); }
+    if (!set.aimHelp) return;
+    const help = helpAim({ eye, yaw: p.yaw, pitch: p.pitch, aim: p.aim, firing: input.is('fire') || input.auto, sinceAim: this.aimed || 9, lookX: input.lookX, lookY: input.lookY * (set.invertY ? -1 : 1), range, clear: (a, b) => world.clear(a, b),
+      targets: foes.map((e) => (e.kind === 'drone' ? { x: e.pos.x, y: e.pos.y, z: e.pos.z, low: -0.12, high: 0.12, wide: 0.3 } : { x: e.pos.x, y: e.pos.y, z: e.pos.z, low: 0.95 * e.tall, high: 1.68 * e.tall, wide: 0.26 })) }, dt);
+    input.lookX *= help.slow; input.lookY *= help.slow; p.yaw += help.yaw; p.pitch += help.pitch;
   }
 
   /** Roof edges: remember where the player last stood safely, and bring them back there after a fall. */
@@ -376,7 +393,7 @@ export class Game {
       p.age += dt; p.object.rotation.y += dt * 1.4; p.object.position.y = p.pos.y + Math.sin(p.age * 2.4) * 0.04;
       if (Math.hypot(p.pos.x - pl.pos.x, p.pos.z - pl.pos.z) > 1.35 || !pl.alive) continue;
       let text = '';
-      if (p.kind === 'stim') { if (pl.giveStim()) text = 'Med stim  [Q]'; }
+      if (p.kind === 'stim') { if (pl.giveStim()) text = this.input.touch ? 'Med stim' : 'Med stim  [Q]'; }
       else if (p.kind === 'ammo') {
         const id = (['smg', 'shotgun'] as const).filter((w) => pl.ammo[w] && pl.ammo[w]!.reserve < WEAPONS[w].maxReserve).sort((a, b) => pl.ammo[a]!.reserve / WEAPONS[a].maxReserve - pl.ammo[b]!.reserve / WEAPONS[b].maxReserve)[0];
         if (id && pl.give(id, id === 'smg' ? 34 : 7)) text = `${WEAPONS[id].name} ammo`;
@@ -391,7 +408,7 @@ export class Game {
     const u = this.use;
     if (!u || Math.hypot(u.at.x - this.player.pos.x, u.at.z - this.player.pos.z) > u.radius || !this.player.alive) { this.held = 0; this.hud.prompt('', 0); return; }
     this.held = this.input.is('use') ? this.held + dt : Math.max(0, this.held - dt * 3);
-    this.hud.prompt(u.hold > 0.3 ? `Hold  E  ${u.text}` : `E  ${u.text}`, u.hold ? Math.min(1, this.held / u.hold) : 0);
+    this.hud.prompt(u.text, u.hold ? Math.min(1, this.held / u.hold) : 0, u.hold > 0.3);
     if (this.held >= u.hold && this.input.is('use')) { this.use = null; this.held = 0; this.sound.ui(); this.hud.prompt('', 0); u.done(); }
   }
 
@@ -440,7 +457,7 @@ export class Game {
     if (this.isMountain()) this.hud.storm(this.map.storm.phase, this.map.storm.left);
     const a = p.ammo[p.weapon]!;
     this.hud.update(dt, {
-      health: p.health, stims: p.stims, mag: a.mag, magSize: p.spec.mag, reserve: p.spec.endless ? null : a.reserve, weapon: p.spec.name, owned: (['pistol', 'smg', 'shotgun'] as WeaponId[]).map((w) => ({ on: !!p.ammo[w], now: w === p.weapon })),
+      health: p.health, stims: p.stims, mag: a.mag, magSize: p.spec.mag, reserve: p.spec.endless ? null : a.reserve, weapon: p.spec.name, owned: (['pistol', 'smg', 'shotgun'] as WeaponId[]).map((w) => ({ on: !!p.ammo[w], now: w === p.weapon, name: WEAPONS[w].name, mag: p.ammo[w]?.mag ?? 0, reserve: WEAPONS[w].endless ? null : p.ammo[w]?.reserve ?? 0 })),
       spread: p.spread, aim: p.aim, fov: this.view.camera.fov, reloading: p.reloadLeft > 0, detail: this.detail, mark, braced: p.crouch > 0.6,
     });
   }

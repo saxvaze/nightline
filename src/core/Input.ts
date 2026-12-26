@@ -6,11 +6,18 @@ const KEYS: Record<string, Action> = {
   Digit1: 'weapon1', Digit2: 'weapon2', Digit3: 'weapon3',
 };
 
-/** Keyboard and mouse. Reads physical keys, so it works on any keyboard layout. */
+/** Keyboard, mouse and what the touch screen passes on. Reads physical keys, so it works on any keyboard layout. */
 export class Input {
   active = false;
   /** Set when the browser refuses mouse capture; looking then follows the bare cursor. */
   lockless = false;
+  /** Played with fingers: no mouse to capture. Set when a mission starts, by what it was started with. */
+  touch = false;
+  /** From the stick on the screen, -1 to 1: to the right, and forward. */
+  moveX = 0;
+  moveY = 0;
+  /** Fires by itself while somebody is in the sight. */
+  auto = false;
   lookX = 0;
   lookY = 0;
   wheel = 0;
@@ -32,15 +39,16 @@ export class Input {
       if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
       this.lookX += e.movementX; this.lookY += e.movementY;
     });
-    addEventListener('mousedown', (e) => { if (this.active) this.press(e.button === 2 ? 'aim' : 'fire'); });
+    addEventListener('mousedown', (e) => { if (this.active && !this.touch) this.press(e.button === 2 ? 'aim' : 'fire'); });
     addEventListener('mouseup', (e) => this.release(e.button === 2 ? 'aim' : 'fire'));
     addEventListener('wheel', (e) => { if (this.active) this.wheel += Math.sign(e.deltaY); }, { passive: true });
     addEventListener('contextmenu', (e) => e.preventDefault());
-    addEventListener('blur', () => { this.clear(); if (this.active) this.onLockLost(); });
+    addEventListener('blur', () => { if (this.touch) return; this.clear(); if (this.active) this.onLockLost(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.active) this.onLockLost(); });
     document.addEventListener('pointerlockchange', () => {
       if (!document.pointerLockElement && this.active) { this.clear(); this.onLockLost(); }
     });
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && this.touch && this.active) this.onLockLost(); }); // The way back out on Android
   }
 
   /** Browsers refuse for about a second after Esc, so a quick resume needs a few tries. */
@@ -66,5 +74,5 @@ export class Input {
   /** True only on the frame the key went down. */
   hit(a: Action) { return this.fresh.has(a); }
   endFrame() { this.fresh.clear(); this.lookX = this.lookY = this.wheel = 0; }
-  clear() { this.held.clear(); this.fresh.clear(); this.lookX = this.lookY = this.wheel = 0; }
+  clear() { this.moveX = this.moveY = 0; this.auto = false; this.held.clear(); this.fresh.clear(); this.lookX = this.lookY = this.wheel = 0; }
 }

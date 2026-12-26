@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DETAIL } from '../world/detail';
 import type { Box } from '../world/Collision';
 import { seeded, smooth } from '../world/random';
 import { canvas, noiseTexture, texture } from '../world/textures';
@@ -142,7 +143,7 @@ export class Valley {
 
   constructor(private air: Air) {
     // Rings round the middle of the path, so the skyline is equally fine in every direction.
-    const A = 720, rings = [46]; while (rings[rings.length - 1] < 830) rings.push(rings[rings.length - 1] + 7 + rings.length * 0.33); const pos = new Float32Array(A * rings.length * 3), idx: number[] = [], tops: [number, number, number][] = [];
+    const A = DETAIL.lite ? 360 : 720, rings = [46]; while (rings[rings.length - 1] < 830) rings.push(rings[rings.length - 1] + 7 + rings.length * 0.33); const pos = new Float32Array(A * rings.length * 3), idx: number[] = [], tops: [number, number, number][] = [];
     rings.forEach((r, j) => { for (let i = 0; i < A; i++) { const a = (i / A) * 6.28318, x = 5 + Math.cos(a) * r, z = -128 + Math.sin(a) * r; pos.set([x, farHeight(x, z), z], (j * A + i) * 3); if (j < rings.length - 1) { const k = j * A + i, n = j * A + ((i + 1) % A); idx.push(k, n, k + A, n, n + A, k + A); } } });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     const land = new THREE.Mesh(g, new THREE.ShaderMaterial({
@@ -482,9 +483,9 @@ export function rockMaterial(air: Air): THREE.MeshStandardMaterial {
 /** The ground near the path, out to where the slope or the drop takes over. In strips, so what is behind the player is not drawn. */
 export function groundMesh(air: Air, bed: SnowBed): THREE.Group {
   const xs: number[] = [], out = new THREE.Group(), mat = groundMaterial(air, bed), v = new THREE.Vector3();
-  for (let x = -92; x < -34; x += 3) xs.push(x); for (let x = -34; x < 26; x += 0.5) xs.push(x); for (let x = 26; x <= 98; x += 1.8) xs.push(x);
+  for (let x = -92; x < -34; x += 3) xs.push(x); const wide = DETAIL.lite ? 1 : 0.5, rows = DETAIL.lite ? 36 : 60; for (let x = -34; x < 26; x += wide) xs.push(x); for (let x = 26; x <= 98; x += 1.8) xs.push(x);
   const strips: number[][] = [[]]; for (let z = 70; z > 14; z -= 4) strips[0].push(z); strips[0].push(14);
-  for (let z = 14; z > NORTH - 12; z -= 36) { const s: number[] = []; for (let k = 0; k <= 60; k++) s.push(z - k * 0.6); strips.push(s); }
+  for (let z = 14; z > NORTH - 12; z -= 36) { const s: number[] = []; for (let k = 0; k <= rows; k++) s.push(z - (k * 36) / rows); strips.push(s); }
   const end = strips[strips.length - 1].at(-1)!, far: number[] = []; for (let z = end; z > NORTH - 62; z -= 3) far.push(z); strips.push(far);
   for (const zs of strips) {
     const n = xs.length, pos: number[] = [], nor: number[] = [], idx: number[] = [];

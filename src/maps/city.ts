@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DETAIL } from '../world/detail';
 import { Batcher } from '../world/Batcher';
 import { crane, dressFront, dressRoof, farTower, type Face, type Keep, type Masts } from '../world/buildings';
 import { Breakables } from '../world/breakables';
@@ -445,7 +446,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   const flyers = new Flyers(mats, 404); scene.add(flyers.group);
 
   // Railings and coolers are thinner than a pixel from far away.
-  const thin = small.children.map((o) => { const g = (o as THREE.Mesh).geometry; g.computeBoundingSphere(); return { o, ball: g.boundingSphere! }; });
+  const until = DETAIL.lite ? 45 : 75, thin = small.children.map((o) => { o.userData.until = until; const g = (o as THREE.Mesh).geometry; g.computeBoundingSphere(); return { o, ball: g.boundingSphere! }; });
 
   // Static things never move, so skip their matrix maths.
   const nav = new NavGrid(world, { minX: -46, maxX: 34, minZ: -139, maxZ: 60 }, 0.75);
@@ -467,7 +468,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
       roadblock.update(dt, time); gate.update(dt, time);
       for (const { o: { position: p }, speed, range } of movers) { p.x += speed * dt; if (p.x > range) p.x -= range * 2; if (p.x < -range) p.x += range * 2; }
       flyers.update(dt, time, eye);
-      for (const { o, ball } of thin) o.visible = ball.distanceToPoint(eye) < 75;
+      for (const { o, ball } of thin) o.visible = ball.distanceToPoint(eye) < until;
       lights.update(dt, eye);
     },
   };
