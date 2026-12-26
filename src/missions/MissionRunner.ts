@@ -1,5 +1,7 @@
 import type { Kit } from '../core/Save';
 
+/** The places a mission can happen in. */
+export type MapName = 'city' | 'skyline' | 'train' | 'mountain' | 'valley';
 export interface SpawnPoint { x: number; y: number; z: number; yaw: number }
 
 /**
@@ -11,6 +13,8 @@ export interface Objective<C> {
   id: string;
   text: string;
   spawn: SpawnPoint;
+  /** Set when this step happens somewhere else than the mission's own map. The game then loads that place before the step begins. */
+  map?: MapName;
   marker?: (ctx: C) => { x: number; y: number; z: number } | null;
   enter?: (ctx: C) => void;
   update?: (ctx: C, dt: number) => void;
@@ -21,7 +25,7 @@ export interface Objective<C> {
 export interface MissionDef<C> {
   id: string;
   title: string;
-  map: 'city' | 'skyline' | 'train' | 'mountain';
+  map: MapName;
   brief: string;
   next?: string;
   /** What you carry when you start here from the mission list. */
@@ -29,7 +33,12 @@ export interface MissionDef<C> {
   objectives: Objective<C>[];
 }
 
+/** Where a step happens. A checkpoint that no longer exists counts as the last one, as in `start`. */
+export const mapOf = <C>(def: MissionDef<C>, i: number): MapName => def.objectives[Math.min(def.objectives.length - 1, Math.max(0, i))].map ?? def.map;
+
 export interface MissionEvents {
+  /** The next step happens on another map. It begins there, in a new game started from this checkpoint. */
+  onTravel?: (index: number) => void;
   onCheckpoint?: (index: number) => void;
   onObjective?: (text: string) => void;
   onComplete?: () => void;
@@ -38,6 +47,8 @@ export interface MissionEvents {
 export class MissionRunner<C> {
   index = 0;
   finished = false;
+  /** This place is done with; the next step waits on another map. */
+  away = false;
 
   constructor(readonly def: MissionDef<C>, private ctx: C, private events: MissionEvents) {}
 
@@ -53,7 +64,7 @@ export class MissionRunner<C> {
 
   update(dt: number) {
     const o = this.current;
-    if (this.finished || !o) return;
+    if (this.finished || this.away || !o) return;
     o.update?.(this.ctx, dt);
     if (!o.done(this.ctx)) return;
     o.leave?.(this.ctx);
@@ -62,7 +73,8 @@ export class MissionRunner<C> {
       this.events.onComplete?.();
       return;
     }
-    this.index++;
+    const here = mapOf(this.def, this.index++);
+    if (mapOf(this.def, this.index) !== here) { this.away = true; this.events.onCheckpoint?.(this.index); this.events.onTravel?.(this.index); return; }
     this.begin();
   }
 

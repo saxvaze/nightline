@@ -1,9 +1,9 @@
-export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'crouch' | 'sprint' | 'reload' | 'use' | 'stim' | 'weapon1' | 'weapon2' | 'weapon3' | 'fire' | 'aim';
+export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'crouch' | 'sprint' | 'reload' | 'use' | 'stim' | 'weapon1' | 'weapon2' | 'weapon3' | 'weapon4' | 'fire' | 'aim';
 
 const KEYS: Record<string, Action> = {
   KeyW: 'forward', ArrowUp: 'forward', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   Space: 'jump', KeyC: 'crouch', ShiftLeft: 'sprint', KeyR: 'reload', KeyE: 'use', KeyF: 'use', KeyQ: 'stim',
-  Digit1: 'weapon1', Digit2: 'weapon2', Digit3: 'weapon3',
+  Digit1: 'weapon1', Digit2: 'weapon2', Digit3: 'weapon3', Digit4: 'weapon4',
 };
 
 /** Keyboard, mouse and what the touch screen passes on. Reads physical keys, so it works on any keyboard layout. */

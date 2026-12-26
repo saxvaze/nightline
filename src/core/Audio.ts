@@ -158,6 +158,10 @@ export class Sound {
       this.tone(o, 'sine', 620 * v, 1250 * v, 0.16, 0.05, 0.07);
     } else if (kind === 'smg') {
       this.zap(o, 2300 * v, 340, 0.07, 0.5, { ratio: 2.02, bend: 0.9, cut: 10000 }); this.tone(o, 'sine', 205, 58, 0.08, 0.8); this.hiss(o, 0.022, 0.5, 'highpass', 4200);
+    } else if (kind === 'rifle') {
+      // A crack with a heavy blow under it. The rest is the valley: a low rush, then two far walls answering
+      this.zap(o, 1750 * v, 88, 0.15, 0.5, { ratio: 1.5, bend: 1.15, cut: 8200 }); this.hiss(o, 0.032, 0.62, 'highpass', 3000); this.tone(o, 'sine', 158, 36, 0.17, 0.95);
+      this.hiss(o, 0.34, 0.2, 'lowpass', 1700 * v, 150, 0.8, 0.02); this.hiss(o, 0.2, 0.05, 'bandpass', 760 * v, 340, 1.2, 0.19); this.hiss(o, 0.26, 0.034, 'bandpass', 520 * v, 240, 1.2, 0.36);
     } else if (kind === 'shotgun') {
       this.zap(o, 900 * v, 55, 0.36, 0.65, { ratio: 1.41, bend: 1.4, cut: 6500 }); this.zap(o, 2100 * v, 90, 0.2, 0.4, { ratio: 2.76, bend: 1, cut: 11000 }); this.hiss(o, 0.05, 0.8, 'highpass', 2800); this.tone(o, 'sine', 150, 32, 0.3, 1.3); this.hiss(o, 0.26, 0.8, 'lowpass', 4200, 220);
       // Pump: latch, recharge, latch
@@ -169,6 +173,20 @@ export class Sound {
     } else {
       this.zap(o, 760 * v, 110, 0.12, 0.6, { ratio: 0.73, bend: 1.3, cut: 3400, type: 'sawtooth' }); this.tone(o, 'sine', 165, 48, 0.1, 0.8); this.hiss(o, 0.05, 0.4, 'bandpass', 1700, 600);
     }
+  }
+
+  /** A runner's knife. Up: steel drawn along steel, a hiss that climbs, so the ear turns round in time. Then air, or cloth and armour giving way. */
+  knife(what: 'raise' | 'miss' | 'cut', at: At) {
+    const o = this.out(at, what === 'cut' ? 0.7 : 0.8), v = 0.94 + Math.random() * 0.12;
+    if (what === 'raise') { this.hiss(o, 0.3, 0.62, 'bandpass', 2300 * v, 7600, 3.2); this.hiss(o, 0.2, 0.3, 'bandpass', 5200 * v, 8800, 9, 0.05); for (const [f, g] of [[3080, 0.1], [4630, 0.055]]) this.tone(o, 'sine', f * v, f * v * 1.12, 0.34, g, 0.03); this.zap(o, 160, 340, 0.3, 0.1, { ratio: 2.02, bend: 0.5, cut: 1800 }); }
+    else if (what === 'miss') { this.hiss(o, 0.17, 0.95, 'bandpass', 2900 * v, 620, 1.6); this.hiss(o, 0.09, 0.32, 'highpass', 5200, 3600, 0.8, 0.02); this.tone(o, 'sine', 240 * v, 95, 0.13, 0.16); }
+    else { this.hiss(o, 0.09, 0.9, 'bandpass', 3600 * v, 1500, 1.3); this.hiss(o, 0.2, 0.5, 'bandpass', 1500 * v, 420, 1.1, 0.03); this.tone(o, 'sine', 170, 52, 0.15, 0.9, 0.02); this.zap(o, 1300 * v, 240, 0.16, 0.26, { ratio: 2.76, bend: 0.8, cut: 5200, delay: 0.02 }); this.crackle(o, 4, 0.2, 0.5, 0.04); }
+  }
+  /** Somebody else's quick, light feet: short and dry, so a runner is found by ear. */
+  scurry(kind: 'wet' | 'metal' | 'snow', at: At) {
+    const o = this.out(at, 0.62), v = 0.9 + Math.random() * 0.25;
+    if (kind === 'snow') { this.hiss(o, 0.075, 0.8, 'bandpass', 2300 * v, 1000, 1.5); this.hiss(o, 0.05, 0.36, 'bandpass', 4200 * v, 3000, 3, 0.03); } else if (kind === 'wet') this.hiss(o, 0.08, 0.7, 'bandpass', 1500 * v, 2900, 1.3); else { this.tone(o, 'triangle', 260 * v, 110, 0.06, 0.6); this.hiss(o, 0.04, 0.4, 'bandpass', 1700, 800); }
+    this.tone(o, 'sine', 120 * v, 60, 0.05, 0.5);
   }
 
   /** A shot landing on something: what it is made of, then the short sizzle of the hot mark. */
@@ -223,9 +241,12 @@ export class Sound {
   /** A beam going past your head: it drops in pitch as it goes by. */
   whiz(at: At) { const o = this.out(at, 0.5); this.zap(o, 1500, 420, 0.16, 0.07, { ratio: 1.02, bend: 0.5, cut: 4600 }); this.hiss(o, 0.12, 0.4, 'bandpass', 4600, 1400, 4); }
   /** Cell out, cell in, charged. */
-  reload(stage: 0 | 1 | 2) {
+  reload(stage: 0 | 1 | 2, long = false) {
     const o = this.out(undefined, 0.34);
     this.hiss(o, 0.05, 0.6, 'bandpass', [1500, 900, 2200][stage], 600, 2); this.tone(o, 'square', [420, 240, 640][stage], 140, 0.05, 0.24);
+    if (long) { // The rifle: a longer bolt that travels both ways, and a magazine that seats with weight
+      this.tone(o, 'sine', [150, 120, 135][stage], 52, 0.09, 0.42); if (stage === 2) { this.hiss(o, 0.09, 0.4, 'bandpass', 1300, 2600, 2.2); this.tone(o, 'triangle', 1900, 900, 0.03, 0.2, 0.05); }
+    }
     if (stage === 0) this.tone(o, 'triangle', 700, 170, 0.24, 0.13, 0.02);
     if (stage === 1) this.tone(o, 'sine', 110, 150, 0.16, 0.2, 0.02);
     if (stage === 2) { this.tone(o, 'triangle', 280, 1120, 0.16, 0.14); this.tone(o, 'sine', 1480, 1480, 0.09, 0.09, 0.16); }
@@ -266,7 +287,11 @@ export class Sound {
   }
   /** The generator: it coughs twice, then turns over. */
   engine(at: At) { const o = this.out(at, 0.8); for (const d of [0, 0.5, 1.1, 1.3, 1.46, 1.6]) { this.hiss(o, 0.16, 0.6, 'lowpass', 900, 120, 0.8, d); this.tone(o, 'sawtooth', 62, 38, 0.15, 0.4, d); } }
+  /** A breaker as big as a door, and the hall waking up behind it. */
+  breaker(at: At) { const o = this.out(at, 0.9); this.hiss(o, 0.05, 1, 'highpass', 1800); this.tone(o, 'square', 190, 60, 0.12, 0.5); this.tone(o, 'sine', 90, 34, 0.5, 1.1, 0.02); this.crackle(o, 5, 0.4, 0.5, 0.05); for (const [f, g] of [[50, 0.4], [100, 0.3], [150, 0.12]]) this.tone(o, 'sawtooth', f * 0.4, f, 2.4, g * 0.5, 0.15); }
   horn() { const o = this.out(undefined, 0.2); for (const f of [233, 294, 370]) { this.tone(o, 'sawtooth', f, f * 0.985, 1.5, 0.2); } }
+  /** A shell on its way down. */
+  shell(at: At) { const o = this.out(at, 0.5); this.tone(o, 'sine', 1900, 520, 0.95, 0.16); this.tone(o, 'triangle', 1912, 528, 0.95, 0.05); this.hiss(o, 0.95, 0.12, 'bandpass', 2600, 900); }
   explode(at: At) { const o = this.out(at, 0.9); this.hiss(o, 0.6, 1.2, 'lowpass', 3000, 80); this.tone(o, 'sine', 110, 26, 0.5, 1.2); this.zap(o, 1700, 45, 0.5, 0.5, { ratio: 1.41, bend: 1.2 }); this.crackle(o, 6, 0.55, 0.6, 0.05); }
 
   /** Dark, slow synth line. Drums arrive when the shooting does. */

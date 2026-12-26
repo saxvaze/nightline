@@ -10,6 +10,7 @@ const HELD: Action[] = ['forward', 'back', 'left', 'right', 'fire', 'aim', 'spri
 export function unreachable(g: Game, spots: [number, number][]) {
   if (g.isTrain()) g.map.doors.forEach((d) => d.unlock());
   else if (g.isMountain()) g.map.gate.set(true);
+  else if (g.isValley()) { g.map.blow(); g.map.setLine(true, true); }
   else if (!g.isSky()) { g.city.roadblock.set(true, g.map.nav); g.city.gate.set(true, g.map.nav); }
   return spots.filter(([x, z]) => !g.map.nav.find(g.player.pos.x, g.player.pos.z, x, z).length);
 }
@@ -36,18 +37,19 @@ export function makeBot(app: App) {
       HELD.forEach((a) => input.release(a));
       const eye = p.eye(), living = g.enemies.filter((e) => !e.dead).sort((a, b) => a.pos.distanceTo(p.pos) - b.pos.distanceTo(p.pos));
       const sight = g.isMountain() && g.map.storm.blind ? 11 : 45; // It has no eyes, so a gust has to be explained to it
-      const target = living.find((e) => e.pos.distanceTo(p.pos) < sight && g.map.collision.clear(eye, e.eye()) && (e.kind === 'drone' || e.pos.distanceTo(p.pos) < 16 || !g.isSky() || g.map.nav.find(p.pos.x, p.pos.z, e.pos.x, e.pos.z).length > 0)), near = target?.pos.distanceTo(p.pos) ?? 99;
-      const use = inner.use, want = inner.pickups.find((k) => k.pos.distanceTo(p.pos) < 14 && g.map.nav.find(p.pos.x, p.pos.z, k.pos.x, k.pos.z).length > 0 && (k.kind === 'smg' || k.kind === 'shotgun' || (k.kind === 'stim' && p.stims < 3)));
+      const flee = (last === 'edge' && g.time > 8) || last === 'railway'; // More of them come for ever: only shoot what is in the way
+      const target = living.find((e) => e.pos.distanceTo(p.pos) < (flee ? 6 : sight) && g.map.collision.clear(eye, e.eye()) && (e.kind === 'drone' || e.pos.distanceTo(p.pos) < 16 || !g.isSky() || g.map.nav.find(p.pos.x, p.pos.z, e.pos.x, e.pos.z).length > 0)), near = target?.pos.distanceTo(p.pos) ?? 99;
+      const use = inner.use, want = inner.pickups.find((k) => k.pos.distanceTo(p.pos) < 14 && g.map.nav.find(p.pos.x, p.pos.z, k.pos.x, k.pos.z).length > 0 && (k.kind === 'smg' || k.kind === 'shotgun' || k.kind === 'rifle' || (k.kind === 'stim' && p.stims < 3)));
       const open = g.ship?.mind.open ? ([0, 1] as const).filter((i) => g.ship!.mind.engines[i] > 0 && g.map.collision.clear(eye, g.ship!.engineAt(i))).map((i) => g.ship!.engineAt(i))[0] : undefined;
       // Under the gunship: keep running round the pad
       const ring = g.ship && !g.ship.down ? (() => { const c = { x: 0, z: -226 }, a = Math.atan2(p.pos.z - c.z, p.pos.x - c.x) + 0.7; return { x: c.x + Math.cos(a) * 8.6, z: c.z + Math.sin(a) * 8.6 }; })() : undefined;
-      const goal = want?.pos ?? use?.at ?? step.marker?.(g) ?? ring ?? living[0]?.pos;
+      const goal = (last === 'gate' && !use ? { x: -12, z: -137 } : undefined) ?? want?.pos ?? use?.at ?? step.marker?.(g) ?? ring ?? living[0]?.pos;
       // Over a gap: hold on to the landing place. On the ground with no way to the goal: take the big pad that leads there
       if (p.boost === 'vault') { const to = runUp?.to ?? goal; if (to) p.yaw = Math.atan2(p.pos.x - to.x, p.pos.z - to.z); p.pitch = 0; input.press('forward'); app.step(dt); continue; }
       const sky = g.isSky() ? g.sky.flight : 0, turn = sky > 0 ? turnSoon(sky) : null; if (turn && turn.secs < 0.5) input.press('crouch');
-      const loaded = (w: 'smg' | 'shotgun') => !!p.ammo[w] && p.ammo[w].mag + p.ammo[w].reserve > 0;
+      const loaded = (w: 'smg' | 'shotgun' | 'rifle') => !!p.ammo[w] && p.ammo[w].mag + p.ammo[w].reserve > 0;
       if (p.health < 45) input.press('stim');
-      p.select(near < 6 && loaded('shotgun') ? 'shotgun' : loaded('smg') ? 'smg' : 'pistol');
+      p.select(near < 6 && loaded('shotgun') ? 'shotgun' : near >= 6 && loaded('rifle') ? 'rifle' : loaded('smg') ? 'smg' : loaded('rifle') ? 'rifle' : 'pistol');
       if (target || open) {
         const a = open ?? target!.eye(); if (!open && target!.kind !== 'drone') a.y -= 0.35;
         const dx = a.x - eye.x, dy = a.y - eye.y, dz = a.z - eye.z, yaw = Math.atan2(-dx, -dz) + Math.sin(t * 2.1) * 0.012, off = Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw));
@@ -71,7 +73,7 @@ export function makeBot(app: App) {
         p.yaw = Math.atan2(p.pos.x - w.x, p.pos.z - w.z); p.pitch = 0;
         if (use && g.near(use.at.x, use.at.z, use.radius * 0.8)) input.press('use'); else { input.press('forward'); input.press('sprint'); stuck = Math.hypot(p.pos.x - before.x, p.pos.z - before.z) < 0.02 ? stuck + dt : 0; }
         before = { x: p.pos.x, z: p.pos.z };
-        if (stuck > 3) { log.push(`STUCK in ${last} at ${p.pos.x.toFixed(1)}, ${p.pos.z.toFixed(1)}; goal ${goal.x.toFixed(1)}, ${goal.z.toFixed(1)}; path ${path.length}`); break; }
+        if (stuck > 3 && !g.scene) { log.push(`STUCK in ${last} at ${p.pos.x.toFixed(1)}, ${p.pos.z.toFixed(1)}; goal ${goal.x.toFixed(1)}, ${goal.z.toFixed(1)}; path ${path.length}`); break; }
       }
       app.step(dt);
     }

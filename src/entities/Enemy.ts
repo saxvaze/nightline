@@ -3,12 +3,17 @@ import { rayBox, type P3 } from '../world/Collision';
 import type { Materials } from '../world/materials';
 import type { Spot } from '../world/Nav';
 import { clamp, damp, lerp } from '../world/random';
+import type { Lamp } from '../world/LightPool';
 import type { GameMap } from '../maps/GameMap';
+import { CHASE, Chase, type Order } from './chase';
 import { droneModel, goDark, spinRotors } from './drone';
-import { Body, Carriage, Fall, GUARDS, HEAVY } from './figures';
+import { Body, Carriage, Fall, GUARDS, HEAVY, PATROL, type Pose } from './figures';
+import { Ears } from './hearing';
 import { Trail } from './hunt';
+import { RUNNER, STAND } from './runnerLook';
+import { Torch } from './torch';
 
-export type EnemyKind = 'guard' | 'heavy' | 'drone';
+export type EnemyKind = 'guard' | 'heavy' | 'drone' | 'runner';
 
 interface Spec {
   health: number; speed: number; damage: number; accuracy: number;
@@ -18,12 +23,14 @@ const SPECS: Record<EnemyKind, Spec> = {
   guard: { health: 82, speed: 3.7, damage: 7, accuracy: 0.42, burst: [3, 5], gap: 0.12, rest: [0.9, 1.9], range: [7, 17], scale: 1, tracer: '#ff5a2a' },
   heavy: { health: 290, speed: 1.9, damage: 8, accuracy: 0.4, burst: [9, 14], gap: 0.095, rest: [1.5, 2.4], range: [5, 13], scale: 1.17, tracer: '#ff9a1a' },
   drone: { health: 46, speed: 4.8, damage: 5, accuracy: 0.38, burst: [2, 4], gap: 0.17, rest: [1.1, 2], range: [6, 12], scale: 1, tracer: '#ff2440' },
+  // Never fires: only health, speed and damage count
+  runner: { health: 60, speed: CHASE.speed, damage: 16, accuracy: 0, burst: [0, 0], gap: 1, rest: [1, 1], range: [1, 3], scale: 1, tracer: '#ff5a14' },
 };
 
 /** What an enemy needs to know about the fight it is in. */
 export interface Arena {
   map: GameMap;
-  target: { eye: THREE.Vector3; pos: THREE.Vector3; speed: number; boosted: boolean; alive: boolean };
+  target: { eye: THREE.Vector3; pos: THREE.Vector3; speed: number; boosted: boolean; alive: boolean; /** Where the player looks. */ yaw?: number };
   enemies: Enemy[];
   /** 0 in full dark, 1 in good light. */
   sight: number;
@@ -34,7 +41,18 @@ export interface Arena {
   /** Keeps fights fair: only a few enemies may fire at once. */
   mayFire(): boolean;
   shoot(e: Enemy, from: THREE.Vector3, hit: boolean): void;
+  /** Metres the player is heard over right now. Left out where nobody goes by ear: there only sight and shots wake anybody. */
+  noise?: number;
+  /** Whether one more runner may raise its knife. */
+  mayStrike?(): boolean;
+  /** The blade has landed on the player. */
+  cut?(e: Enemy): void;
+  /** Something to be heard: a knife goes up, a blade meets nothing, a foot comes down. */
+  tell?(e: Enemy, what: 'raise' | 'miss' | 'step'): void;
 }
+/** Metres a second on the round, and on the way to see what that noise was. */
+const STROLL = 1.25, CURIOUS = 1.9;
+const turnTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** How high the middle of a crashed drone lies. */
 const WRECK = 0.17;
@@ -97,22 +115,51 @@ export class Enemy {
   private searching = false;
   /** Where it stands to look at the player it helped to kill, and how long it waits before it goes there. */
   private vigil: { at: Spot; wait: number } | null = null;
+  private chase: Chase | null = null;
+  private order: Order | null = null;
+  private steps = 0;
+  private ears = new Ears();
+  /** The round it walks, or null for somebody who stands where they were put. `post` is that place. */
+  private round: Spot[] | null = null; private leg = 0; private pause = 0;
+  private post: Spot & { yaw: number };
+  /** Where a noise came from, and how long it goes on looking there. `start` is the moment of surprise before the first step. */
+  private odd: (Spot & { left: number; start: number }) | null = null;
+  /** Where it looks while nothing has happened yet, to the left of straight on. */
+  private gaze: number | undefined;
+  private light: Torch | null = null;
 
   constructor(readonly kind: EnemyKind, mats: Materials, x: number, y: number, z: number, yaw: number) {
     this.spec = SPECS[kind];
     this.health = this.spec.health;
     // Guards come in a few looks, so a group does not read as copies of one person.
     if (kind === 'drone') this.machine = drone(mats);
-    else { const l = kind === 'heavy' ? HEAVY : GUARDS[next++ % GUARDS.length]; this.body = new Body(mats, l); this.body.root.scale.setScalar(this.spec.scale * l.tall * (0.988 + Math.random() * 0.02)); this.carriage = new Carriage(this.body); }
-    this.pos.set(x, y, z); this.yaw = yaw; this.home = z;
+    else { const l = kind === 'heavy' ? HEAVY : kind === 'runner' ? RUNNER : GUARDS[next++ % GUARDS.length]; this.body = new Body(mats, l); this.body.root.scale.setScalar(this.spec.scale * l.tall * (0.988 + Math.random() * 0.02)); this.carriage = new Carriage(this.body, kind === 'runner' ? STAND : undefined); }
+    if (kind === 'runner') this.chase = new Chase();
+    this.pos.set(x, y, z); this.yaw = yaw; this.home = z; this.post = { x, z, yaw };
     if (kind === 'drone') this.hover = 2.6 + Math.random() * 1.2;
     this.draw(0);
   }
 
   get object() { return (this.body?.root ?? this.machine)!; }
+  /** 0 suspects nothing, 1 has found the player. */
+  get suspicion() { return this.alert ? 1 : this.ears.level; }
+  /** The knife is up or on its way. */
+  get striking() { return !this.dead && !!this.chase?.striking; }
+  /** The blade is moving: the moment to draw its trail between two places of `barrel()`. */
+  get slashing() { return !this.dead && this.chase?.phase === 'lunge'; }
+  /** What to add to the map's lamps for somebody with a torch. */
+  get lamp(): Lamp | null { return this.light?.lamp ?? null; }
+
+  /** Walks these places in turn, over and over, with a look round at each, until something happens. */
+  patrol(route: Spot[]) { this.round = route.length ? route : null; this.leg = 0; this.pause = Math.random(); this.path = []; }
+  /** Gives it a light under the gun. Add `lamp` to the map's lamps to let it shine on things. */
+  carryTorch() { if (this.body && !this.chase && !this.light) this.light = new Torch(this.body.bones.gun); return this.lamp; }
+
   /** Share of full height left while ducking, times size. */
-  get tall() { return (1 - this.duck * 0.33) * this.spec.scale; }
-  eye() { return this.kind === 'drone' ? this.pos.clone() : new THREE.Vector3(this.pos.x, this.pos.y + 1.6 * this.tall, this.pos.z); }
+  get tall() { if (this.chase) return this.face().y / 1.67; return (1 - this.duck * 0.33) * this.spec.scale; }
+  /** A runner bends so far forward that only its bones know where the head is. Middle of the head, above the feet, and how far it is from them. */
+  private face() { const { head } = this.body!.bones, k = this.body!.root.scale.x, v = new THREE.Vector3(0, 0.1, 0).applyQuaternion(head.quaternion).add(head.position).multiplyScalar(k), c = Math.cos(this.yaw), s = Math.sin(this.yaw); return { x: v.x * c + v.z * s, y: v.y, z: v.z * c - v.x * s }; }
+  eye() { if (this.chase) { const f = this.face(); return new THREE.Vector3(this.pos.x + f.x, this.pos.y + f.y, this.pos.z + f.z); } return this.kind === 'drone' ? this.pos.clone() : new THREE.Vector3(this.pos.x, this.pos.y + 1.6 * this.tall, this.pos.z); }
   /** Where shots are judged from: chest height, so cover protects the player as it looks. The drawn gun is higher, see `barrel`. */
   muzzle() {
     const s = this.kind === 'drone' ? new THREE.Vector3(0, -0.17, -0.35) : new THREE.Vector3(0.03, 1.2 * this.tall / this.spec.scale, -0.9);
@@ -125,7 +172,15 @@ export class Enemy {
     if (this.dead) return null;
     const p = this.pos, box = (r: number, y0: number, y1: number) => rayBox(o, d, { minX: p.x - r, maxX: p.x + r, minY: p.y + y0, maxY: p.y + y1, minZ: p.z - r, maxZ: p.z + r }, max);
     if (this.kind === 'drone') { const h = box(0.36, -0.25, 0.22); return h && { dist: h.dist, head: false }; }
+    if (this.chase) {
+      const f = this.face(), at = (k: number, r: number, y0: number, y1: number) => rayBox(o, d, { minX: p.x + f.x * k - r, maxX: p.x + f.x * k + r, minY: p.y + y0, maxY: p.y + y1, minZ: p.z + f.z * k - r, maxZ: p.z + f.z * k + r }, max), neck = f.y - 0.17;
+      return this.nearest(o, d, at(1, 0.155, neck, f.y + 0.17), at(0.6, 0.26, Math.min(0.72, neck - 0.3), neck), at(0.1, 0.24, 0, Math.min(0.72, neck - 0.3)));
+    }
     const t = this.tall, head = box(0.155 * this.spec.scale, 1.5 * t, 1.84 * t), body = box(0.29 * this.spec.scale, 0.72 * t, 1.5 * t), legs = box(0.24 * this.spec.scale, 0, 0.72 * t);
+    return this.nearest(o, d, head, body, legs);
+  }
+  private nearest(o: P3, d: P3, head: { dist: number } | null, body: { dist: number } | null, legs: { dist: number } | null): { dist: number; head: boolean } | null {
+    const p = this.pos;
     const lower = !body ? legs : !legs ? body : body.dist < legs.dist ? body : legs;
     const first = head && (!lower || head.dist <= lower.dist + 0.05) ? head : lower;
     if (first) { const x = o.x + d.x * first.dist - p.x, z = o.z + d.z * first.dist - p.z; this.wound = { x: (x * Math.cos(this.yaw) - z * Math.sin(this.yaw)) / this.spec.scale, y: (o.y + d.y * first.dist - p.y) / this.spec.scale }; }
@@ -136,7 +191,7 @@ export class Enemy {
   damage(amount: number, from: P3): boolean {
     if (this.dead) return false;
     this.health -= amount; this.alert = true; this.lost = 0; this.trail.hear(from, 2);
-    if (amount > 24 && this.kind !== 'heavy') this.stagger = Math.max(this.stagger, 0.28);
+    if (this.chase) this.chase.hit(amount); else if (amount > 24 && this.kind !== 'heavy') this.stagger = Math.max(this.stagger, 0.28);
     const dx = this.pos.x - from.x, dz = this.pos.z - from.z, d = Math.hypot(dx, dz) || 1, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
     this.push = { x: (dx * c - dz * s) / d, z: (dx * s + dz * c) / d }; this.blow = clamp(0.45 + amount / 45, 0.5, 1.6); this.carriage?.struck(this.push.x, this.push.z, this.wound, this.blow);
     if (this.health > 0) return false;
@@ -159,7 +214,7 @@ export class Enemy {
   visit(at: Spot, wait: number) { this.vigil = { at, wait }; this.path = []; }
 
   /** A jolt of the train knocks them about as well. */
-  shove(power: number) { if (this.kind !== 'drone') this.stagger = Math.max(this.stagger, 0.35 + power * 0.35); }
+  shove(power: number) { if (this.chase) this.chase.hit(99); else if (this.kind !== 'drone') this.stagger = Math.max(this.stagger, 0.35 + power * 0.35); }
 
   update(dt: number, a: Arena) {
     this.clock += dt;
@@ -174,7 +229,7 @@ export class Enemy {
         if (over && this.settle === null && this.pos.y <= WRECK) this.settle = Math.round(this.tumble / Math.PI) * Math.PI + 0.16;
       }
       this.gone = this.dying > 9; if (this.gone) this.body?.dispose();
-      this.draw(dt, a);
+      this.draw(dt, a); this.light?.update(dt, a.map.collision, false, true);
       return;
     }
     const t = a.target, eye = this.eye();
@@ -192,11 +247,14 @@ export class Enemy {
       if (this.alert) for (const e of a.enemies) if (!e.alert && e.group === this.group && e.pos.distanceTo(this.pos) < 24) e.alert = true;
       this.lost = this.sees ? 0 : this.lost + 0.28;
     }
+    if (!this.alert) this.wait(dt, a, dist); else if (this.gaze !== undefined) { this.gaze = undefined; this.odd = null; this.path = []; }
     this.stagger = Math.max(0, this.stagger - dt);
     this.recoil = damp(this.recoil, 0, 12, dt);
     this.searching = this.alert && t.alive && a.blind && !this.sees;
     this.goal = this.searching ? this.trail.at ?? this.pos : t.pos;
+    this.order = null; if (this.chase && (this.searching || !this.alert || !t.alive)) this.chase.reset();
     if (this.searching) this.search(dt, a);
+    else if (this.chase && this.alert && t.alive) this.hunt(dt, a);
     else if (this.alert && t.alive) {
       const want = Math.atan2(-dx, -dz);
       let diff = ((want - this.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
@@ -206,7 +264,37 @@ export class Enemy {
       this.fight(dt, a, dist);
     } else if (this.alert && !t.alive) this.standDown(dt, a, dist);
     if (this.kind === 'drone') this.fly(dt, a, dist); else this.walkOn(dt, a);
-    this.draw(dt);
+    this.draw(dt); this.light?.update(dt, a.map.collision, this.alert, false);
+    if (this.chase && this.carriage!.steps !== this.steps) { this.steps = this.carriage!.steps; if (Math.hypot(this.vel.x, this.vel.z) > 2) a.tell?.(this, 'step'); }
+  }
+
+  /** Nothing has happened yet: on the round or at the post, with open ears. */
+  private wait(dt: number, a: Arena, dist: number) {
+    if (a.noise === undefined && !this.round) return;
+    if (a.noise !== undefined && a.target.alive) {
+      const said = this.ears.update(dt, dist, a.noise, !!this.odd);
+      if (said === 'alert') { this.trail.see(a.target.pos); this.alert = true; this.gaze = undefined; this.odd = null; this.path = []; return; }
+      if (said === 'look') { this.trail.hear(a.target.pos, dist * 0.4); this.odd = { ...this.trail.at!, left: 2.8, start: 0.5 + Math.random() * 0.2 }; this.path = []; }
+    }
+    const { nav } = a.map, o = this.odd, goal = o ?? this.round?.[this.leg % this.round.length] ?? this.post; let want = this.yaw, sweep = 0;
+    if (this.path.length) { const p = this.path[0]; want = Math.atan2(this.pos.x - p.x, this.pos.z - p.z); sweep = o ? 0.12 * Math.sin(this.clock * 2) : 0.38 * Math.sin(this.clock * 0.8); }
+    else if (o) {
+      const there = Math.hypot(o.x - this.pos.x, o.z - this.pos.z) < 1.5;
+      if (o.start > 0) { o.start -= dt; want = Math.atan2(this.pos.x - o.x, this.pos.z - o.z); if (o.start <= 0 && !there) { this.path = nav.find(this.pos.x, this.pos.z, o.x, o.z); if (!this.path.length) o.left = 1.5; } }
+      else { sweep = 1.05 * Math.sin(this.clock * 1.6); if ((o.left -= dt) <= 0) { this.odd = null; this.pause = 0; } }
+    } else if (Math.hypot(goal.x - this.pos.x, goal.z - this.pos.z) > 0.9) {
+      if ((this.pause -= dt) <= 0) { this.path = nav.find(this.pos.x, this.pos.z, goal.x, goal.z); this.pause = this.path.length ? 1.4 + Math.random() * 2 : 2; if (!this.path.length) this.leg++; }
+      else sweep = 0.9 * Math.sin(this.clock * 1.15);
+    } else if (this.round && this.round.length > 1) this.leg++;
+    else { want = this.post.yaw; sweep = 0.7 * Math.sin(this.clock * 0.6) * Math.max(0, Math.sin(this.clock * 0.23)); }
+    this.yaw += clamp(turnTo(this.yaw, want), -3.2 * dt, 3.2 * dt); this.gaze = sweep;
+  }
+
+  /** The runner goes for the player. */
+  private hunt(dt: number, a: Arena) {
+    this.path = []; const o = (this.order = this.chase!.update(dt, { map: a.map, easy: a.easy, pos: this.pos, yaw: this.yaw, sees: this.sees, target: a.target, mayStrike: () => a.mayStrike?.() ?? true }));
+    if (o.face !== null) this.yaw += clamp(turnTo(this.yaw, o.face), -o.turn * dt, o.turn * dt);
+    if (o.said === 'cut') a.cut?.(this); else if (o.said) a.tell?.(this, o.said);
   }
 
   /** Lost in a gust: hold fire, go to where the player was, then look around there. */
@@ -278,22 +366,31 @@ export class Enemy {
     if (this.path.length && this.stagger <= 0 && this.duck < 0.4) {
       const p = this.path[0], dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz);
       if (d < 0.35) this.path.shift();
-      else { const s = this.spec.speed * (this.busy ? 0.35 : this.vigil ? 0.42 : this.searching ? 0.6 : 1); wx = (dx / d) * s; wz = (dz / d) * s; }
+      else { const s = !this.alert ? (this.odd ? CURIOUS : STROLL) : this.spec.speed * (this.busy ? 0.35 : this.vigil ? 0.42 : this.searching ? 0.6 : 1); wx = (dx / d) * s; wz = (dz / d) * s; }
     }
+    if (this.order) { wx = this.order.x; wz = this.order.z; }
     for (const e of a.enemies) {
       if (e === this || e.dead || e.kind === 'drone') continue;
       const dx = this.pos.x - e.pos.x, dz = this.pos.z - e.pos.z, d = Math.hypot(dx, dz);
       if (d < 0.95 && d > 0.01) { wx += (dx / d) * 1.6; wz += (dz / d) * 1.6; }
     }
-    this.vel.x = damp(this.vel.x, wx, 9, dt); this.vel.z = damp(this.vel.z, wz, 9, dt); this.vel.y -= 14 * dt;
+    const grip = this.order?.grip ?? 9; this.vel.x = damp(this.vel.x, wx, grip, dt); this.vel.z = damp(this.vel.z, wz, grip, dt); this.vel.y -= 14 * dt;
     const { x, z } = this.pos, r = a.map.collision.move(this.pos, this.vel.x * dt, this.vel.y * dt, this.vel.z * dt, 0.34, 1.75);
     if (r.grounded) this.vel.y = -0.5;
+    if (this.chase && a.target.alive) this.keepOff(a);
     this.step.x = this.pos.x - x; this.step.z = this.pos.z - z;
     // Off the edge of a roof: gone, so that no fight waits for somebody lying in the street.
     if (this.pos.y < a.map.collision.level - 12) { this.dead = this.gone = true; }
     if (r.hitWall && Math.hypot(this.vel.x, this.vel.z) < 0.25 && this.path.length && Math.random() < dt * 2) this.path = [];
     this.duck = damp(this.duck, this.wantDuck || this.stagger > 0.1 ? 1 : 0, this.stagger > 0.1 ? 5 : 9, dt);
     if (this.duck < 0.01) this.duck = 0;
+  }
+
+  /** A runner comes close, but never stands inside the player. */
+  private keepOff(a: Arena) {
+    const t = a.target.pos, dx = this.pos.x - t.x, dz = this.pos.z - t.z, d = Math.hypot(dx, dz), gap = CHASE.body - d; if (gap <= 0 || Math.abs(t.y - this.pos.y) > 1.7) return;
+    const nx = d > 0.01 ? dx / d : Math.sin(this.yaw), nz = d > 0.01 ? dz / d : Math.cos(this.yaw); a.map.collision.move(this.pos, nx * gap, 0, nz * gap, 0.34, 1.75);
+    const v = this.vel.x * nx + this.vel.z * nz; if (v < 0) { this.vel.x -= nx * v; this.vel.z -= nz * v; }
   }
 
   private fly(dt: number, a: Arena, dist: number) {
@@ -320,10 +417,13 @@ export class Enemy {
     const root = this.object;
     root.position.copy(this.pos); root.rotation.set(0, this.yaw, 0, 'YXZ');
     if (this.machine) this.drawDrone(dt, this.machine);
-    else if (!this.dead) this.carriage!.update(dt, { pos: this.pos, yaw: this.yaw, step: this.step, mood: this.busy || (this.alert && this.sees) ? 'aim' : this.searching ? 'search' : this.alert ? 'ready' : 'ease', pitch: this.pitch, duck: this.duck, recoil: this.recoil });
+    else if (!this.dead) this.carriage!.update(dt, { pos: this.pos, yaw: this.yaw, step: this.step, mood: this.busy || (this.alert && this.sees) ? 'aim' : this.searching ? 'search' : this.alert ? 'ready' : 'ease', pitch: this.pitch, duck: this.duck, recoil: this.recoil, act: this.own(), quick: this.order?.quick, look: this.chase && this.order ? 0 : this.gaze });
     else if (a) this.collapse(dt, a, root);
     if (this.dead) root.visible = !this.gone;
   }
+
+  /** Poses that are not the usual ones: the runner's, and that of somebody on their round. */
+  private own(): Pose | undefined { return this.chase ? this.order?.pose ?? STAND : this.gaze !== undefined && this.kind === 'guard' ? PATROL : undefined; }
 
   /** Dead: the body falls by itself, then sinks away before it is removed. */
   private collapse(dt: number, a: Arena, root: THREE.Object3D) {

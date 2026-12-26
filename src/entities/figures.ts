@@ -3,18 +3,19 @@ import { hdr, type Materials } from '../world/materials';
 import { clamp, damp, lerp, smooth } from '../world/random';
 import { SURF, Sculpt, bevelBox, grid, outward, tube, type Ring, type Surf, type V3 } from '../world/sculpt';
 import { boot, buckle, cloth, complexion, cord, cuff, cut, faceShape, glove, magazine, move, noise, on, pouch, rodAt, shell, skinOf, stencil, strap, within, type RGB, type Shape, type Skin } from './foeParts';
+import { RUNNER, STAND, runner } from './runnerLook';
 
 /**
  * People. Each look is one skinned mesh of about 1.8 m that faces -z, so a whole soldier is a single draw call and
  * bends at every joint. The shape is built once per look and shared. `Body` is one person: it takes a `Pose` and works
  * out where every bone goes. Enemy.ts decides the poses.
  */
-const HIP_Y = 0.935, KNEE_Y = 0.5, ANKLE_Y = 0.085, UPPER = 0.285, FORE = 0.255, SHOULDER_Y = 1.435, NECK_Y = 1.505, THIGH = HIP_Y - KNEE_Y, SHIN = KNEE_Y - ANKLE_Y;
+export const HIP_Y = 0.935, KNEE_Y = 0.5, ANKLE_Y = 0.085, UPPER = 0.285, FORE = 0.255, SHOULDER_Y = 1.435, NECK_Y = 1.505, THIGH = HIP_Y - KNEE_Y, SHIN = KNEE_Y - ANKLE_Y;
 /** How far the arms stand off the body in the shape the skin is made in. */
 const SPREAD = 0.62;
 
 export interface Look {
-  id: 'breacher' | 'marksman' | 'officer' | 'heavy' | 'courier';
+  id: 'breacher' | 'marksman' | 'officer' | 'heavy' | 'courier' | 'runner';
   /** Height as a share of 1.8 m. */
   tall: number;
   /** Half the distance between the shoulders and between the hips. */
@@ -60,7 +61,7 @@ const NAMES = ['hips', 'spine', 'chest', 'neck', 'head', 'gun', 'tailL', 'tailR'
 type BoneName = (typeof NAMES)[number];
 const ID = Object.fromEntries(NAMES.map((n, i) => [n, i])) as Record<BoneName, number>;
 type Side = 'L' | 'R';
-const SIDES: [Side, number][] = [['L', -1], ['R', 1]];
+export const SIDES: [Side, number][] = [['L', -1], ['R', 1]];
 /** Where every bone is in the shape the skin is made in. */
 function bindOf(l: Look): Record<BoneName, THREE.Matrix4> {
   const b = { hips: move(0, HIP_Y, 0), spine: move(0, 1.05, 0), chest: move(0, 1.2, 0), neck: move(0, NECK_Y - 0.01, 0.012), head: move(0, NECK_Y + 0.055, 0.004), gun: l.id === 'heavy' ? HUNG.clone() : move(0, 0, 0), aerial: move(-0.09, 1.44, 0.17), tailL: move(-0.07, 1.0, 0.08), tailR: move(0.07, 1.0, 0.08) } as Record<BoneName, THREE.Matrix4>;
@@ -72,13 +73,13 @@ function bindOf(l: Look): Record<BoneName, THREE.Matrix4> {
   return b;
 }
 
-type Weights = [BoneName, number][];
+export type Weights = [BoneName, number][];
 /** Which bones pull a part: one of them, or a mix worked out per point. */
-type Pull = BoneName | ((x: number, y: number, z: number) => Weights);
+export type Pull = BoneName | ((x: number, y: number, z: number) => Weights);
 type Paint = (x: number, y: number, z: number, c: THREE.Color) => void;
 
 /** Collects the parts of one person. Parts of a region are shaded together, then all become one skinned shape. */
-class Suit {
+export class Suit {
   private parts: { region: string; s: Sculpt; pull: Pull; paint?: Paint }[] = [];
   readonly bind: Record<BoneName, THREE.Matrix4>;
   constructor(readonly look: Look) { this.bind = bindOf(look); }
@@ -119,9 +120,9 @@ class Suit {
 /** Street dirt: boots and trouser legs are darker towards the ground. */
 function grime(_x: number, y: number, _z: number, c: THREE.Color, region: string) { if (region.startsWith('leg')) c.multiplyScalar(0.62 + 0.38 * smooth(0.03, 0.55, y)); }
 
-const mix = (a: BoneName, b: BoneName, k: number): Weights => [[a, 1 - k], [b, k]];
-const spineAt = (_x: number, y: number): Weights => y < 1.07 ? mix('hips', 'spine', smooth(0.95, 1.07, y)) : y < 1.45 ? mix('spine', 'chest', smooth(1.07, 1.24, y)) : mix('chest', 'neck', smooth(1.46, 1.54, y));
-const legAt = (n: Side) => (_x: number, y: number): Weights => y > 0.7 ? mix(`thigh${n}`, 'hips', smooth(0.86, 1.0, y) * 0.85) : y > 0.3 ? mix(`shin${n}`, `thigh${n}`, smooth(KNEE_Y - 0.06, KNEE_Y + 0.06, y)) : mix(`foot${n}`, `shin${n}`, smooth(0.07, 0.16, y));
+export const mix = (a: BoneName, b: BoneName, k: number): Weights => [[a, 1 - k], [b, k]];
+export const spineAt = (_x: number, y: number): Weights => y < 1.07 ? mix('hips', 'spine', smooth(0.95, 1.07, y)) : y < 1.45 ? mix('spine', 'chest', smooth(1.07, 1.24, y)) : mix('chest', 'neck', smooth(1.46, 1.54, y));
+export const legAt = (n: Side) => (_x: number, y: number): Weights => y > 0.7 ? mix(`thigh${n}`, 'hips', smooth(0.86, 1.0, y) * 0.85) : y > 0.3 ? mix(`shin${n}`, `thigh${n}`, smooth(KNEE_Y - 0.06, KNEE_Y + 0.06, y)) : mix(`foot${n}`, `shin${n}`, smooth(0.07, 0.16, y));
 
 // ---- Clothes and gear that several looks share ------------------------------
 const LEG: Ring[] = [[0.17, 0.056, 0.061, 0, 0.006], [0.215, 0.064, 0.070, 0, 0.007], [0.27, 0.061, 0.069, 0, 0.012], [0.35, 0.066, 0.076, 0, 0.014], [0.43, 0.062, 0.068, 0, 0.004], [0.5, 0.061, 0.070, 0, -0.005], [0.57, 0.066, 0.074, 0, -0.003], [0.68, 0.079, 0.088, 0, 0], [0.8, 0.089, 0.097, 0, 0.002], [0.9, 0.090, 0.102, 0, 0.006], [0.97, 0.080, 0.094, 0, 0.004]];
@@ -129,9 +130,9 @@ const SLEEVE: Ring[] = [[-0.53, 0.032, 0.035], [-0.48, 0.038, 0.041], [-0.39, 0.
 const JACKET: Ring[] = [[0.82, 0.118, 0.098, 0, 0.004], [0.88, 0.162, 0.121, 0, 0.008], [0.95, 0.168, 0.124, 0, 0.007], [1.02, 0.155, 0.113, 0, 0.004], [1.09, 0.147, 0.106], [1.17, 0.156, 0.110], [1.27, 0.176, 0.120], [1.36, 0.186, 0.122], [1.42, 0.17, 0.109, 0, 0.003], [1.462, 0.122, 0.09, 0, 0.008], [1.495, 0.078, 0.074, 0, 0.012], [1.54, 0.064, 0.066, 0, 0.012]];
 const torso = skinOf(JACKET, 2.4), leg = skinOf(LEG, 2.2), arm = skinOf(SLEEVE, 2.1);
 const armY = (suit: Suit, n: Side) => { const inv = suit.bind[`arm${n}`].clone().invert(), p = new THREE.Vector3(); return (x: number, y: number, z: number) => p.set(x, y, z).applyMatrix4(inv).y; };
-const sleeveAt = (suit: Suit, n: Side): Pull => { const down = armY(suit, n); return (x, y, z) => { const p = down(x, y, z); return p > -0.1 ? mix(`arm${n}`, 'chest', smooth(-0.05, 0.07, p)) : p > -0.42 ? mix(`fore${n}`, `arm${n}`, smooth(-UPPER - 0.05, -UPPER + 0.05, p)) : mix(`hand${n}`, `fore${n}`, smooth(-UPPER - FORE - 0.02, -UPPER - FORE + 0.02, p)); }; };
+export const sleeveAt = (suit: Suit, n: Side): Pull => { const down = armY(suit, n); return (x, y, z) => { const p = down(x, y, z); return p > -0.1 ? mix(`arm${n}`, 'chest', smooth(-0.05, 0.07, p)) : p > -0.42 ? mix(`fore${n}`, `arm${n}`, smooth(-UPPER - 0.05, -UPPER + 0.05, p)) : mix(`hand${n}`, `fore${n}`, smooth(-UPPER - FORE - 0.02, -UPPER - FORE + 0.02, p)); }; };
 /** Which way is outwards on a side, in degrees, and a turn from there towards the back. */
-const outer = (e: number, back = 0) => (e > 0 ? back : 180 - back);
+export const outer = (e: number, back = 0) => (e > 0 ? back : 180 - back);
 
 function fatigues(suit: Suit, trousers: RGB, jacket: RGB) {
   for (const [n, e] of SIDES) {
@@ -141,7 +142,7 @@ function fatigues(suit: Suit, trousers: RGB, jacket: RGB) {
   suit.part('torso', spineAt).add(cloth(JACKET, { seg: 22, rows: 15, square: 2.4, seed: 7, loose: 0.006, gathers: [{ y: 1.05, w: 0.06, amp: 0.016, step: 0.06 }], caps: true }), SURF.ripstop, jacket, {}, 70);
 }
 
-function hands(suit: Suit, color: RGB, guard: RGB | null, surf: Surf = SURF.leather) {
+export function hands(suit: Suit, color: RGB, guard: RGB | null, surf: Surf = SURF.leather) {
   for (const [n, e] of SIDES) {
     glove(suit.part('arm' + n, `hand${n}`, suit.bind[`hand${n}`]), e, { rod: e > 0 ? 0.0165 : suit.look.rod, color, guard, surf, trigger: e > 0 });
     cuff(suit.part('arm' + n, `fore${n}`, suit.bind[`hand${n}`]), -0.004, 0.05, 0.034, surf, color, 0x101217);
@@ -149,7 +150,7 @@ function hands(suit: Suit, color: RGB, guard: RGB | null, surf: Surf = SURF.leat
 }
 
 /** Boots, with the shaft up under the trousers. */
-function boots(suit: Suit, c: RGB, o: Parameters<typeof boot>[3] = {}) {
+export function boots(suit: Suit, c: RGB, o: Parameters<typeof boot>[3] = {}) {
   for (const [n, e] of SIDES) {
     const at = move(e * suit.look.hip, 0, 0), k = o.wide ?? 1; boot(suit.part('leg' + n, `foot${n}`, move(e * suit.look.hip, ANKLE_Y, 0)), e, c, o);
     const shaft = suit.part('leg' + n, (_x, y) => mix(`foot${n}`, `shin${n}`, smooth(0.075, 0.17, y)), at), r: Ring[] = [[0.06, 0.039 * k, 0.05 * k, 0, 0.004], [0.1, 0.0405 * k, 0.055 * k, 0, 0.002], [0.15, 0.045 * k, 0.053 * k, 0, 0.004], [0.2, 0.053 * k, 0.058 * k, 0, 0.007], [0.225, 0.054 * k, 0.059 * k, 0, 0.007]];
@@ -158,10 +159,10 @@ function boots(suit: Suit, c: RGB, o: Parameters<typeof boot>[3] = {}) {
   }
 }
 
-const both = (f: (n: Side, e: number) => void) => SIDES.forEach(([n, e]) => f(n, e));
-const HARD = 50;
+export const both = (f: (n: Side, e: number) => void) => SIDES.forEach(([n, e]) => f(n, e));
+export const HARD = 50;
 /** Ceramic plate: matt and white, with bare edges where it is rounded. */
-const CERAMIC: Surf = [0.5, 0.1, 0, 1];
+export const CERAMIC: Surf = [0.5, 0.1, 0, 1];
 /** Padded shell and hard cap on each knee, held by two straps behind it. */
 function knees(suit: Suit, cap: RGB, pad: RGB, only?: number) {
   both((n, e) => {
@@ -252,7 +253,7 @@ function carbine(s: Sculpt, l: Look, o: { scope?: boolean; short?: boolean } = {
   else { s.box(SURF.steel, 0x1d2026, 0, 0.16, -0.085, 0.036, 0.042, 0.066, { r: 0.007 }); s.rod(SURF.lens, hdr(l.eye, 1.4), 0, 0.161, -0.119, 0.0125, 0.003, { axis: 'z', seg: 12 }); s.rod(SURF.glass, 0x07090c, 0, 0.161, -0.0505, 0.0125, 0.003, { axis: 'z', seg: 12 }); }
 }
 
-const inHead = (suit: Suit, paint?: Paint) => suit.part('head', 'head', move(0, NECK_Y, 0), paint);
+export const inHead = (suit: Suit, paint?: Paint) => suit.part('head', 'head', move(0, NECK_Y, 0), paint);
 
 // ---- The breacher: closed helmet, high collar, armour everywhere -------------
 function breacher(suit: Suit) {
@@ -551,7 +552,7 @@ function courier(suit: Suit) {
   k.add(shell(ho, { at: 90, half: [112, 116, 122, 128, 136, 150, 170], y: [-0.07, 0.305], out: -0.004, thick: 0.012, bevel: 0.007, corner: 0.004, nx: 18, ny: 9, hollow: true, lift: (u, v) => 0.012 * Math.sin(v * 9 + u * u * 5) * (1 - Math.abs(v) * 0.6) * Math.abs(u) + 0.01 * (noise(u * 4 + 7, v * 4 + 3, 1) - 0.5) + 0.012 * Math.max(0, Math.abs(u) - 0.78) * 4 }), SURF.ripstop, COAT, {}, 65);
 }
 
-const MAKE: Record<Look['id'], (s: Suit) => void> = { breacher, marksman, officer, heavy, courier };
+const MAKE: Record<Look['id'], (s: Suit) => void> = { breacher, marksman, officer, heavy, courier, runner };
 
 // ---- One person -------------------------------------------------------------
 /** How somebody holds themselves. Metres and radians, on a person of 1.8 m who faces -z. */
@@ -564,6 +565,8 @@ export interface Pose {
   gun: V3; gunYaw: number; gunPitch: number; gunRoll: number;
   /** Where the feet want to be: right, back, turned. */
   left: V3; right: V3;
+  /** For somebody whose left hand is not on a gun: where it is, measured from the middle of the chest, and how it is turned (yaw, pitch, roll). */
+  off?: V3; offTurn?: V3;
 }
 /** At ease: gun across the body, weight on one leg. */
 export const EASE: Pose = { hips: [0.012, 0.912, 0.012], hipYaw: 0.1, hipPitch: 0, hipRoll: 0.02, chestYaw: -0.06, chestPitch: -0.03, chestRoll: 0, headYaw: 0, headPitch: -0.02, headRoll: 0, gun: [0.085, 0.0, -0.245], gunYaw: 0.62, gunPitch: -0.66, gunRoll: 0.2, left: [-0.12, -0.05, 0.2], right: [0.13, 0.05, -0.32] };
@@ -622,7 +625,7 @@ export class Body {
 
     for (const [n, e] of SIDES) {
       // Arms reach for their grip on the gun
-      const wrist = b[`hand${n}`], q = wrist.quaternion.copy(b.gun.quaternion).multiply(turned(0, 0, 0)).multiply(GRIP).multiply(turned(0, e > 0 ? 0.22 : 0.12, 0)), rod = rodAt(e, (e > 0 ? (l.fist > 1 ? 0.018 : 0.0165) : l.rod) / l.fist), grip = at(e > 0 ? [0, 0, 0] : l.hold).applyQuaternion(b.gun.quaternion).add(b.gun.position);
+      const wrist = b[`hand${n}`], free = e < 0 && p.off, q = wrist.quaternion.copy(free ? turned(...p.offTurn ?? [0, 0, 0] as V3) : b.gun.quaternion).multiply(turned(0, 0, 0)).multiply(GRIP).multiply(turned(0, e > 0 ? 0.22 : 0.12, 0)), rod = rodAt(e, (e > 0 ? (l.fist > 1 ? 0.018 : 0.0165) : l.rod) / l.fist), grip = free ? inChest(p.off!) : at(e > 0 ? [0, 0, 0] : l.hold).applyQuaternion(b.gun.quaternion).add(b.gun.position);
       const hand = grip.sub(at(rod).multiplyScalar(l.fist).applyQuaternion(q)), sh = inChest([e * l.shoulder, SHOULDER_Y - 1.2, 0.004]), far = hand.distanceTo(sh) - 0.44; if (far > 0) sh.addScaledVector(hand.clone().sub(sh).normalize(), Math.min(0.035, far * 0.5));
       const pole = at([e * (e > 0 ? 0.75 : 0.35), -1, 0.25]).applyQuaternion(chestQ), el = bend(sh, hand, pole, UPPER, FORE), back = el.clone().sub(sh.clone().add(hand).multiplyScalar(0.5));
       aim(b[`arm${n}`], sh, el, back); aim(b[`fore${n}`], el, hand, back); wrist.position.copy(hand);
@@ -641,13 +644,15 @@ export class Body {
 }
 
 /** Somebody standing at ease, for showing the look. */
-export function humanoid(m: Materials, l: Look, p: Pose = l.id === 'heavy' ? HEFT : AIM): THREE.Group {
+export function humanoid(m: Materials, l: Look, p: Pose = l.id === 'heavy' ? HEFT : l.id === 'runner' ? STAND : AIM): THREE.Group {
   const b = new Body(m, l); b.pose(p); b.root.scale.setScalar(l.tall); return b.root;
 }
 
 // ---- How they move ----------------------------------------------------------
 /** Low ready: stock in the shoulder, barrel down, eyes up. */
 export const READY: Pose = { ...AIM, hips: [0, 0.895, 0.045], chestPitch: -0.13, headPitch: -0.04, headRoll: -0.03, gun: [0.07, 0.19, -0.265], gunYaw: 0.2, gunPitch: -0.62, gunRoll: 0.1 };
+/** On the round: upright, gun level at the ribs, so that the light under it shines where they look. */
+export const PATROL: Pose = { ...EASE, hips: [0.01, 0.912, 0.015], chestYaw: -0.12, chestPitch: -0.05, gun: [0.1, 0.09, -0.27], gunYaw: 0, gunPitch: -0.1, gunRoll: 0.06 };
 /** Running with the gun held across the chest. The hips stay back, so the head keeps over the feet. */
 export const RUN: Pose = { hips: [0, 0.88, 0.09], hipYaw: 0, hipPitch: -0.15, hipRoll: 0, chestYaw: -0.12, chestPitch: -0.34, chestRoll: 0, headYaw: 0, headPitch: -0.08, headRoll: 0, gun: [0.1, 0.04, -0.26], gunYaw: 0.85, gunPitch: -0.32, gunRoll: 0.2, left: [-0.1, -0.1, 0.05], right: [0.1, 0.1, -0.15] };
 /** On the right knee behind cover. */
@@ -658,6 +663,7 @@ const TURNS = ['hipYaw', 'hipPitch', 'hipRoll', 'chestYaw', 'chestPitch', 'chest
 export function between(a: Pose, b: Pose, k: number): Pose {
   const p = { ...a }; for (const n of TURNS) p[n] = lerp(a[n], b[n], k);
   for (const n of PLACES) p[n] = [lerp(a[n][0], b[n][0], k), lerp(a[n][1], b[n][1], k), lerp(a[n][2], b[n][2], k)];
+  for (const n of ['off', 'offTurn'] as const) { const v = a[n] ?? b[n], w = b[n] ?? v; if (v && w) p[n] = [lerp(v[0], w[0], k), lerp(v[1], w[1], k), lerp(v[2], w[2], k)]; }
   return p;
 }
 
@@ -669,6 +675,10 @@ export interface Doing {
   mood: 'ease' | 'search' | 'ready' | 'aim';
   /** Up or down to what they aim at, 0..1 behind cover, 0..1 just after a shot. */
   pitch: number; duck: number; recoil: number;
+  /** What the upper body does instead, for a look with poses of its own, and how fast it gets there. */
+  act?: Pose; quick?: number;
+  /** Where they are looking, in radians to the left of straight on. Head, chest and gun go along. Without it they glance about by themselves. */
+  look?: number;
 }
 /** A foot: where its ankle would be if it stood flat, how high it is above that, and how it is tipped (toes down below 0). */
 interface Foot { x: number; z: number; yaw: number; lift: number; tip: number; q: number; from: { x: number; z: number; yaw: number; lift: number; tip: number } | null }
@@ -685,9 +695,11 @@ export class Carriage {
   private aimed = 0; private low = 0;
   /** Blows still ringing through the body: back, sideways, twist, legs. Each is a spring. */
   private blow = [0, 0, 0, 0]; private kick = [0, 0, 0, 0];
-  private tails = [0, 0]; private whip = 0;
+  private tails = [0, 0]; private whip = 0; private gaze = 0;
+  /** Counts the feet put down while running or walking, for the sound of steps. */
+  steps = 0;
 
-  constructor(readonly body: Body) { this.now = body.look.id === 'heavy' ? HEFT : EASE; }
+  constructor(readonly body: Body, start?: Pose) { this.now = start ?? (body.look.id === 'heavy' ? HEFT : EASE); }
 
   /** A shot has landed. `x` and `z` say which way it pushes, seen from the body; `at` is where on the body it hit. */
   struck(x: number, z: number, at: { x: number; y: number }, power: number) {
@@ -709,21 +721,22 @@ export class Carriage {
     if (v > 0.05) { this.way.x = damp(this.way.x, d.step.x / dt / k / v, 10, dt); this.way.z = damp(this.way.z, d.step.z / dt / k / v, 10, dt); }
     const len = Math.hypot(this.way.x, this.way.z) || 1, wx = this.way.x / len, wz = this.way.z / len, right = wx * cos - wz * sin, ahead = -(wx * sin + wz * cos), pace = this.pace;
     const was = this.going; this.going = pace > (was ? 0.2 : 0.34) && d.duck < 0.6;
-    const walk = this.going ? smooth(0.2, 1.1, pace) : 0, fast = smooth(1.7, 3.1, pace), L = 0.5 + 0.6 * pace - 0.03 * pace * pace, stance = lerp(0.64, 0.42, fast);
+    const walk = this.going ? smooth(0.2, 1.1, pace) : 0, fast = smooth(1.7, 3.1, pace), L = 0.5 + 0.6 * pace - 0.03 * pace * pace, stance = lerp(0.64, 0.42, fast) - 0.13 * smooth(4, 6, pace); // A real sprint: more in the air than on the ground
 
     // What the upper body does
-    const aim = d.mood === 'aim', base = heavy ? HEFT : d.mood === 'ease' ? EASE : aim ? AIM : READY, sprint = heavy || d.recoil > 0.02 ? 0 : fast * smooth(0.25, 0.75, ahead) * (aim ? 0 : 1);
-    this.now = between(this.now, sprint > 0 ? between(base, RUN, sprint) : base, 1 - Math.exp(-(aim ? 12 : 7) * dt)); this.aimed = damp(this.aimed, aim || (heavy && d.mood !== 'ease') ? 1 : 0, 12, dt);
+    const aim = d.mood === 'aim', base = d.act ?? (heavy ? HEFT : d.mood === 'ease' ? EASE : aim ? AIM : READY), sprint = d.act || heavy || d.recoil > 0.02 ? 0 : fast * smooth(0.25, 0.75, ahead) * (aim ? 0 : 1);
+    this.now = between(this.now, sprint > 0 ? between(base, RUN, sprint) : base, 1 - Math.exp(-(d.quick ?? (aim ? 12 : 7)) * dt)); this.aimed = damp(this.aimed, aim || (heavy && d.mood !== 'ease') ? 1 : 0, 12, dt);
     let p = between(this.now, this.now, 0); const t = this.clock, still = 1 - walk, loose = still * (aim ? 0.25 : 1), breath = Math.sin(t * (d.mood === 'ease' ? 1.6 : 2.4));
     p.chestPitch += 0.013 * breath; p.gun[1] += 0.003 * breath; p.hips[1] += 0.0025 * breath;
     const shift = Math.sin(t * 0.43) * 0.7 + Math.sin(t * 0.19 + 1) * 0.3; p.hips[0] += 0.026 * shift * loose; p.hipRoll += 0.035 * shift * loose; p.chestRoll -= 0.022 * shift * loose;
-    if (!aim) { const glance = (d.mood === 'search' ? 0.75 : 0.5) * Math.sin(t * 0.34 + 2) * smooth(-0.3, 0.6, Math.sin(t * 0.77)) * (1 - sprint); p.headYaw += glance; p.chestYaw += glance * 0.3; p.gunYaw += glance * 0.3; }
+    if (d.look !== undefined) { this.gaze = damp(this.gaze, d.look, 7, dt); const g = this.gaze; p.headYaw += g; p.chestYaw += g * 0.55; p.gunYaw += g; }
+    else if (!aim) { const glance = (d.mood === 'search' ? 0.75 : 0.5) * Math.sin(t * 0.34 + 2) * smooth(-0.3, 0.6, Math.sin(t * 0.77)) * (1 - sprint); p.headYaw += glance; p.chestYaw += glance * 0.3; p.gunYaw += glance * 0.3; }
     p.chestPitch += d.pitch * 0.4 * this.aimed; p.headPitch += d.pitch * 0.9 * this.aimed; p.gunPitch += d.pitch * this.aimed;
 
     // Legs. A cycle is one step of each foot; `phase` runs with the ground covered.
     if (this.going) {
       if (!was) { const z = feet.map((f) => (f.x - d.pos.x) * wx + (f.z - d.pos.z) * wz); this.phase = z[0] < z[1] ? stance : part(stance + 0.5); } // The foot behind goes first
-      this.phase = part(this.phase + (pace * dt) / L);
+      const from = this.phase; this.phase = part(from + (pace * dt) / L); if (Math.floor(from * 2) !== Math.floor(this.phase * 2)) this.steps++;
     }
     feet.forEach((f, i) => {
       const e = i ? 1 : -1, want = stand(i ? p.right : p.left), forward = clamp(-(wx * Math.sin(f.yaw) + wz * Math.cos(f.yaw)), 0, 1), own = part(this.phase + (i ? 0.5 : 0)), off = lerp(0.55, 0.95, fast) * (0.2 + 0.8 * forward);
@@ -736,7 +749,7 @@ export class Carriage {
         const { from, q } = f, go = q * q * (3 - 2 * q), rest = this.going ? ((1 - own) + stance * 0.5) * L * k : 0, lane = e * lerp(0.1, 0.065, fast) * wide * k;
         const tx = this.going ? d.pos.x + wx * rest + lane * cos : want.x, tz = this.going ? d.pos.z + wz * rest - lane * sin : want.z, ty = this.going ? d.yaw + p.hipYaw * 0.6 + e * -0.1 : want.yaw;
         f.x = lerp(from.x, tx, go); f.z = lerp(from.z, tz, go); f.yaw = from.yaw + near(ty - from.yaw) * go;
-        lift = Math.sin(Math.PI * Math.pow(q, 0.8)) * (this.going ? lerp(0.055, 0.25, fast) * (heavy ? 1.5 : 1) : 0.06); tip = this.going ? lerp(-off, 0.24 * forward, smooth(0, 0.8, q)) - fast * forward * 0.8 * Math.sin(Math.PI * q) * (1 - q) : lerp(from.tip, tip, go);
+        lift = Math.sin(Math.PI * Math.pow(q, 0.8)) * (this.going ? (lerp(0.055, 0.25, fast) + 0.13 * smooth(4, 6, pace)) * (heavy ? 1.5 : 1) : 0.06); tip = this.going ? lerp(-off, 0.24 * forward, smooth(0, 0.8, q)) - fast * forward * 0.8 * Math.sin(Math.PI * q) * (1 - q) : lerp(from.tip, tip, go);
         if (!this.going && q >= 1) { f.from = null; f.q = 0; }
       } else if (!feet[1 - i].from && (Math.hypot(f.x - want.x, f.z - want.z) > 0.09 * k || Math.abs(near(f.yaw - want.yaw)) > 0.38)) { f.from = { x: f.x, z: f.z, yaw: f.yaw, lift: f.lift, tip: f.tip }; f.q = 0; }
       f.lift = this.going || f.from ? lift : damp(f.lift, 0, 30, dt); f.tip = damp(f.tip, tip, 34, dt);
@@ -746,6 +759,7 @@ export class Carriage {
     const mid = TAU * (this.phase - stance / 2), swing = walk * (heavy ? 1.7 : 1); p.hips[0] -= 0.022 * Math.cos(mid) * swing * (1 - fast * 0.5); p.hipRoll -= 0.05 * Math.cos(mid) * swing; p.chestRoll += 0.03 * Math.cos(mid) * swing;
     p.hips[1] += walk * lerp(0.012, -0.026, fast) * Math.cos(2 * mid); p.chestPitch -= walk * (0.05 * ahead + 0.02 * Math.cos(2 * mid + 0.6) * fast); p.chestRoll -= right * walk * 0.035 * pace;
     p.hipYaw += (ahead > -0.35 ? -right : right) * 0.5 * walk; const lead = (f: Foot) => ((f.x - d.pos.x) * sin + (f.z - d.pos.z) * cos) / k, twist = clamp((lead(feet[0]) - lead(feet[1])) * 0.3, -0.24, 0.24) * walk * Math.max(0, ahead); p.hipYaw += twist; p.chestYaw -= twist * (aim ? 0.2 : 0.7); p.gunYaw -= twist * (aim ? 0 : 0.5); p.gun[1] += walk * 0.012 * Math.cos(2 * mid + 1);
+    if (p.off) { const s = clamp(lead(feet[0]) - lead(feet[1]), -1, 1) * walk * fast; p.off = [p.off[0] + 0.05 * Math.max(0, s), p.off[1] + 0.16 * s, p.off[2] - 0.2 * s]; p.gun = [p.gun[0], p.gun[1] - 0.05 * s, p.gun[2]]; } // The free arm swings against the legs, the knife stays back
     if (!this.going) p.hipYaw += clamp((near(feet[0].yaw - d.yaw - p.left[2]) + near(feet[1].yaw - d.yaw - p.right[2])) * 0.3, -0.5, 0.5); // Turning on the spot: the hips come after
     if (d.duck > 0) { const g = p.gun, y = p.gunYaw, r = p.gunRoll, h = p.gunPitch; p = between(p, KNEEL, d.duck); if (heavy) { p.gun = g; p.gunYaw = y; p.gunRoll = r; p.gunPitch = h; } }
 
@@ -775,7 +789,7 @@ export class Carriage {
 /** Points of a falling body, in this order, and how thick it is round each. */
 const HL = 0, HR = 1, SL = 2, SR = 3, TOP = 4, EL = 5, ER = 6, WL = 7, WR = 8, KL = 9, KR = 10, AL = 11, AR = 12, ROUND = [0.115, 0.115, 0.1, 0.1, 0.105, 0.05, 0.05, 0.045, 0.045, 0.066, 0.066, 0.062, 0.062];
 /** How far the gear on the back stands out, for lying on it. */
-const BACK: Record<Look['id'], number> = { breacher: 0.085, marksman: 0.06, officer: 0.03, heavy: 0.2, courier: 0.1 };
+const BACK: Record<Look['id'], number> = { breacher: 0.085, marksman: 0.06, officer: 0.03, heavy: 0.2, courier: 0.1, runner: 0.035 };
 
 /**
  * Somebody shot dead: points held together by the bones and left to gravity, pushed where the shot hit. They stop
@@ -885,4 +899,4 @@ export class Fall {
 }
 
 // Sewing a look takes about a tenth of a second, so it is done while the title is on screen, one at a time.
-if (typeof window !== 'undefined') { const later = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 300)), queue = [...GUARDS, HEAVY, COURIER], sew = () => { const l = queue.shift(); if (l) { skinOfLook(l); later(sew); } }; later(sew); }
+if (typeof window !== 'undefined') { let queue: Look[] | null = null; const later = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 300)), sew = () => { queue ??= [...GUARDS, HEAVY, RUNNER, COURIER]; const l = queue.shift(); if (l) { skinOfLook(l); later(sew); } }; later(sew); }

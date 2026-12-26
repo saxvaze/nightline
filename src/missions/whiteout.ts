@@ -21,7 +21,7 @@ export function whiteout(): MissionDef<Game> {
   const wave = (g: Game, group: string, list: Crew) => { for (const [kind, x, z] of list) g.spawn(kind, x, z, { alert: true, group }); };
 
   return {
-    id: 'whiteout', title: 'Whiteout', map: 'mountain',
+    id: 'whiteout', title: 'Whiteout', map: 'mountain', next: 'treeline',
     brief: 'Orison has cut the network. One old radio station can still reach the city. It is at the top.',
     kit: { weapon: 'smg', stims: 2, ammo: { pistol: { mag: 12, reserve: 0 }, smg: { mag: 32, reserve: 160 }, shotgun: { mag: 6, reserve: 18 } } },
     objectives: [

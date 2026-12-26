@@ -76,6 +76,13 @@ describe('SaveStore', () => {
     const s = new SaveStore(mem); expect(s.data.version).toBe(2); expect(s.data.current).toEqual(progress); expect(s.data.completed).toEqual(['dead-drop']); expect(s.data.settings).toEqual({ ...DEFAULT_SETTINGS, shake: 0.4, fov: 90 });
   });
 
+  it('loads a save from before there was a rifle, and keeps the rifle once it is found', () => {
+    const mem = new MemoryStorage(); mem.data.set(SAVE_KEY, JSON.stringify({ version: 2, current: progress, unlocked: ['dead-drop'], completed: [], settings: DEFAULT_SETTINGS }));
+    const s = new SaveStore(mem); expect(s.data.current).toEqual(progress); expect(s.data.current!.ammo.rifle).toBeUndefined();
+    const found: Progress = { ...progress, weapon: 'rifle', ammo: { ...progress.ammo, rifle: { mag: 9, reserve: 72 } } }; s.saveProgress(found); expect(new SaveStore(mem).data.current).toEqual(found);
+    mem.data.set(SAVE_KEY, JSON.stringify({ version: 2, current: { ...progress, weapon: 'rifle' } })); expect(new SaveStore(mem).data.current!.weapon).toBe('pistol'); // In hand, but never found
+  });
+
   it('gives a phone its own picture unless somebody chose one', () => {
     const old = (settings: object) => { const mem = new MemoryStorage(); mem.data.set(SAVE_KEY, JSON.stringify({ version: 1, settings })); return new SaveStore(mem, PHONE_SETTINGS).data.settings; };
     expect(new SaveStore(new MemoryStorage(), PHONE_SETTINGS).data.settings).toEqual(PHONE_SETTINGS);

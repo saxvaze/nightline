@@ -86,13 +86,18 @@ export function boughSheet(): THREE.DataTexture {
 
 // ---- Shapes -----------------------------------------------------------------------------------------------------
 class Shape {
-  pos: number[] = []; nor: number[] = []; uv: number[] = []; col: number[] = []; idx: number[] = [];
+  pos: number[] = []; nor: number[] = []; uv: number[] = []; col: number[] = []; idx: number[] = []; low: number[] = [];
   vert(p: P, n: P, x: number, y: number, shade: number) { const l = Math.hypot(...n) || 1; this.pos.push(...p); this.nor.push(n[0] / l, n[1] / l, n[2] / l); this.uv.push(x / SHEET, y / SHEET); this.col.push(shade, shade, shade); return this.pos.length / 3 - 1; }
   /** Joins `rows` rows of `n` points each, counted from `from`. */
-  weave(from: number, rows: number, n: number) { for (let i = 0; i < rows - 1; i++) for (let j = 0; j < n - 1; j++) { const a = from + i * n + j, b = a + 1, c = a + n; this.idx.push(a, b, c, b, c + 1, c); } }
-  done(): THREE.BufferGeometry {
+  weave(from: number, rows: number, n: number, low = 1, round = false) { // `low`: the far version takes every so many rows, 0 leaves the piece out. `round`: a tube, which has to face outwards
+    const put = (to: number[], a: number, b: number, c: number, d: number) => { if (round) to.push(a, c, b, b, c, d); else to.push(a, b, c, b, d, c); };
+    for (let i = 0; i < rows - 1; i++) for (let j = 0; j < n - 1; j++) { const a = from + i * n + j; put(this.idx, a, a + 1, a + n, a + n + 1); }
+    if (low) for (let i = 0; i + low < rows; i += low) for (let j = 0; j < n - 1; j++) { const a = from + i * n + j; put(this.low, a, a + 1, a + n * low, a + n * low + 1); }
+  }
+  /** With `both`, the triangles of the far version follow those of the near one: `parts` says how many of each. */
+  done(both = false): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', this.pos, 3], ['normal', this.nor, 3], ['uv', this.uv, 2], ['color', this.col, 3]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
-    g.setIndex(this.idx); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+    g.setIndex(both ? [...this.idx, ...this.low] : this.idx); if (both) g.userData.parts = [this.idx.length, this.low.length]; g.computeBoundingBox(); g.computeBoundingSphere(); return g;
   }
 }
 
@@ -100,7 +105,7 @@ class Shape {
 function stem(s: Shape, pts: P[], radius: (t: number) => number, seg: number, shade = 1) {
   const from = s.pos.length / 3;
   pts.forEach((p, i) => { const t = i / (pts.length - 1), q = radius(t); for (let j = 0; j <= seg; j++) { const a = (j / seg) * Math.PI * 2, c = Math.cos(a), k = Math.sin(a); s.vert([p[0] + c * q, p[1], p[2] + k * q], [c, 0.05, k], BARK.x + (j / seg) * BARK.w, BARK.y + BARK.h * (1 - ((t * 2.2) % 1) * 0.98), shade * lerp(0.75, 1, t)); } });
-  s.weave(from, pts.length, seg + 1);
+  s.weave(from, pts.length, seg + 1, 1, true);
 }
 
 interface Bough { y: number; a: number; len: number; wide: number; from: number; to: number; root: P; shade: number; fine: number }
@@ -113,19 +118,19 @@ function bough(s: Shape, b: Bough) {
     const w = (u * b.wide) / 2, sag = Math.abs(u) ** 1.4 * b.wide * 0.2, shade = b.shade * lerp(0.34, 1, smooth(0, 0.65, t)); // Dark towards the trunk
     s.vert([p[0] + sx * w, p[1] - sag, p[2] + sz * w], [up[0] + sx * u * 0.55 + dx * 0.35, up[1] * 0.9 + 0.15, up[2] + sz * u * 0.55 + dz * 0.35], TOP.x + TOP.w * (0.5 + u * 0.49), lerp(505, 8, t), shade);
   } });
-  s.weave(a0, n + 1, cols.length);
+  s.weave(a0, n + 1, cols.length, n / 2);
   const a1 = s.pos.length / 3, deep = b.len * 0.36;
   line.forEach(({ p }, i) => { const t = i / n; for (const v of [0, 1]) s.vert([p[0], p[1] + deep * 0.17 - v * deep * (1 - 0.3 * t), p[2]], [dx * 0.8 + sx * 0.2, 0.55 - v * 0.5, dz * 0.8 + sz * 0.2], SIDE.x + SIDE.w * (0.004 + t * 0.985), SIDE.y + SIDE.h * (0.012 + v * 0.97), b.shade * lerp(0.45, 0.95, t)); });
-  s.weave(a1, n + 1, 2);
+  s.weave(a1, n + 1, 2, 0);
 }
 
 interface Recipe { h: number; spread: number; first: number; gap: number; dense: number; lean: number; load: number; missing: number }
 /** A living conifer. Everything is a little irregular: lengths, gaps, height of each bough, lean of the trunk. */
-function conifer(seed: number, o: Recipe, fine: number): THREE.BufferGeometry {
+function conifer(seed: number, o: Recipe, fine: number, both = false): THREE.BufferGeometry {
   const r = seeded(seed * 97 + 5), s = new Shape(), bend = r() * 6.28, axis = (y: number): P => { const k = o.lean * (Math.max(0, y) / o.h) ** 1.6 * o.h; return [Math.cos(bend) * k, y, Math.sin(bend) * k]; };
   stem(s, [-0.6, 0, 0.35, o.h * 0.3, o.h * 0.65, o.h * 0.97].map((y) => { const p = axis(Math.max(0, y)); return [p[0], y, p[2]] as P; }), (t) => o.h * 0.021 * (1 - t * 0.93) * (t < 0.15 ? 1.35 : 1), fine > 1 ? 9 : 6, 0.8);
   // Dark heart, so the sky does not show between the whorls
-  { const a = s.pos.length / 3, n = 8, rows = 7; for (let i = 0; i <= rows; i++) { const t = i / rows, y = lerp(o.first + 0.3, o.h * 0.96, t), c = axis(y); for (let j = 0; j <= n; j++) { const w = (j / n) * 6.2832 + i * 0.4, q = o.spread * 0.3 * (1 - t) ** 0.85 * smooth(-0.12, 0.3, t) * (0.6 + 0.8 * r()) + 0.02; s.vert([c[0] + Math.cos(w) * q, y - 0.25 * (j % 2), c[2] + Math.sin(w) * q], [Math.cos(w), 0.2, Math.sin(w)], 512 + 150 + (j / n) * 200, 420 - (i % 2) * 180, 0.4); } } s.weave(a, rows + 1, n + 1); }
+  { const a = s.pos.length / 3, n = 8, rows = 7; for (let i = 0; i <= rows; i++) { const t = i / rows, y = lerp(o.first + 0.3, o.h * 0.96, t), c = axis(y); for (let j = 0; j <= n; j++) { const w = (j / n) * 6.2832 + i * 0.4, q = o.spread * 0.3 * (1 - t) ** 0.85 * smooth(-0.12, 0.3, t) * (0.6 + 0.8 * r()) + 0.02; s.vert([c[0] + Math.cos(w) * q, y - 0.25 * (j % 2), c[2] + Math.sin(w) * q], [Math.cos(w), 0.2, Math.sin(w)], 512 + 150 + (j / n) * 200, 420 - (i % 2) * 180, 0.4); } } s.weave(a, rows + 1, n + 1, 1, true); }
   const side = r() * 6.28; // The side that lost its boughs to the wind
   let turn = r() * 6.28;
   for (let y = o.first; y < o.h * 0.965; ) {
@@ -139,11 +144,11 @@ function conifer(seed: number, o: Recipe, fine: number): THREE.BufferGeometry {
   }
   // The leader: one straight shoot, and a few short ones that hug it
   for (let i = 0; i < 6; i++) { const a = turn + i * 2.2, len = (i ? 0.34 : 0.62) + o.h * (i ? 0.012 : 0.03); bough(s, { y: 0, a, len, wide: len * (i ? 0.7 : 0.42), from: i ? 0.55 : 1.52, to: i ? -0.2 : 1.5, root: axis(o.h * (i ? 0.915 + i * 0.008 : 0.95)), shade: 1, fine: 1 }); }
-  return s.done();
+  return s.done(both);
 }
 
 /** A larch without needles, or what is left of a tree that broke. Snow lies along the upper side of every limb. */
-function bare(seed: number, h: number, broken: boolean, fine: number): THREE.BufferGeometry {
+function bare(seed: number, h: number, broken: boolean, fine: number, both = false): THREE.BufferGeometry {
   const r = seeded(seed * 53 + 1), s = new Shape(), lean = (r() - 0.5) * (broken ? 0.22 : 0.08), axis = (y: number): P => [lean * y, y, lean * 0.5 * y + Math.sin(y * 0.9 + seed) * 0.05];
   stem(s, Array.from({ length: 7 }, (_, i) => { const y = lerp(-0.6, h, i / 6), p = axis(Math.max(0, y)); return [p[0], y, p[2]] as P; }), (t) => h * 0.019 * (broken ? 2.5 - t * 1.1 : 1.15 - t * 1.05) + 0.012, fine > 1 ? 9 : 6);
   if (broken) { for (let i = 0; i < 6; i++) { const p = axis(h), a = i * 1.05; stem(s, [[p[0] + Math.cos(a) * 0.07, h - 0.3, p[2] + Math.sin(a) * 0.07], [p[0] + Math.cos(a) * 0.12, h + 0.1 + r() * r() * 1.3, p[2] + Math.sin(a) * 0.12]], (t) => 0.075 * (1 - t) + 0.004, 4, 1.3); } for (let i = 0; i < 9; i++) { const at = h * (0.3 + r() * 0.6); bough(s, { y: at, a: r() * 6.28, len: 0.5 + r() * 0.8, wide: 0.5 + r() * 0.3, from: -0.3, to: -1.1, root: axis(at), shade: 0.7, fine: 1 }); } }
@@ -154,25 +159,41 @@ function bare(seed: number, h: number, broken: boolean, fine: number): THREE.Buf
     if (deep) for (let i = 1; i < 4; i++) if (r() < 0.8) limb(pts[i], a + (r() < 0.5 ? -1 : 1) * (0.6 + r() * 0.5), len * (0.3 + r() * 0.25), up * 0.7 + 0.1, thick * 0.5, 0);
   };
   const n = broken ? 7 : 24; for (let i = 0; i < n; i++) { const t = broken ? 0.3 + r() * 0.65 : 0.16 + (i / n) * 0.8, len = broken ? 0.3 + r() * 0.9 : h * 0.27 * (1 - t) ** 0.7 * (0.7 + r() * 0.5) + 0.2; limb(axis(t * h), i * 2.4 + r(), len, broken ? -0.2 + r() * 0.5 : lerp(0.05, 0.75, t), h * 0.0055 * (1.2 - t), broken ? 0 : 1); }
-  return s.done();
+  return s.done(both);
 }
 
 /** The trees there are. Heights in metres; scale an instance by 0.6 to 1.5 for more variety. */
 export const TREES = ['spruce', 'spire', 'old', 'heavy', 'young', 'sapling', 'larch', 'snag'] as const;
 export type TreeKind = (typeof TREES)[number];
-const MAKE: Record<TreeKind, (fine: number) => THREE.BufferGeometry> = {
-  spruce: (f) => conifer(1, { h: 10, spread: 2.5, first: 0.9, gap: 0.62, dense: 8, lean: 0.02, load: 1.15, missing: 0.1 }, f),
-  spire: (f) => conifer(2, { h: 12, spread: 1.75, first: 1.4, gap: 0.6, dense: 7, lean: 0.035, load: 1.35, missing: 0.13 }, f),
-  old: (f) => conifer(3, { h: 11, spread: 3.0, first: 2.3, gap: 0.85, dense: 7, lean: 0.06, load: 1.0, missing: 0.3 }, f),
-  heavy: (f) => conifer(4, { h: 8, spread: 2.1, first: 0.4, gap: 0.5, dense: 8, lean: 0.05, load: 1.6, missing: 0.04 }, f),
-  young: (f) => conifer(5, { h: 4.6, spread: 1.45, first: 0.2, gap: 0.42, dense: 7, lean: 0.03, load: 1.25, missing: 0.08 }, f),
-  sapling: (f) => conifer(6, { h: 2.1, spread: 0.85, first: 0.05, gap: 0.3, dense: 6, lean: 0.1, load: 1.2, missing: 0.1 }, f),
-  larch: (f) => bare(7, 9, false, f), snag: (f) => bare(8, 4.6, true, f),
+const MAKE: Record<TreeKind, (fine: number, both?: boolean) => THREE.BufferGeometry> = {
+  spruce: (f, b) => conifer(1, { h: 10, spread: 2.5, first: 0.9, gap: 0.62, dense: 8, lean: 0.02, load: 1.15, missing: 0.1 }, f, b),
+  spire: (f, b) => conifer(2, { h: 12, spread: 1.75, first: 1.4, gap: 0.6, dense: 7, lean: 0.035, load: 1.35, missing: 0.13 }, f, b),
+  old: (f, b) => conifer(3, { h: 11, spread: 3.0, first: 2.3, gap: 0.85, dense: 7, lean: 0.06, load: 1.0, missing: 0.3 }, f, b),
+  heavy: (f, b) => conifer(4, { h: 8, spread: 2.1, first: 0.4, gap: 0.5, dense: 8, lean: 0.05, load: 1.6, missing: 0.04 }, f, b),
+  young: (f, b) => conifer(5, { h: 4.6, spread: 1.45, first: 0.2, gap: 0.42, dense: 7, lean: 0.03, load: 1.25, missing: 0.08 }, f, b),
+  sapling: (f, b) => conifer(6, { h: 2.1, spread: 0.85, first: 0.05, gap: 0.3, dense: 6, lean: 0.1, load: 1.2, missing: 0.1 }, f, b),
+  larch: (f, b) => bare(7, 9, false, f, b), snag: (f, b) => bare(8, 4.6, true, f, b),
 };
 const shapes = new Map<string, THREE.BufferGeometry>();
 /** `fine` 1 is for trees that go past, 2 for trees somebody can walk up to. A fresh copy, so a map may throw it away. */
-export function treeShape(kind: TreeKind, fine: 1 | 2 = 1): THREE.BufferGeometry { const k = kind + fine; let g = shapes.get(k); if (!g) shapes.set(k, (g = MAKE[kind](fine))); return g.clone(); }
+export function treeShape(kind: TreeKind, fine: 1 | 2 = 1, both = false): THREE.BufferGeometry { const k = kind + fine + both; let g = shapes.get(k); if (!g) shapes.set(k, (g = MAKE[kind](fine, both))); return g.clone(); }
 
+/** A tall pine whose crown starts above everybody's head, so people can walk, see and shoot under it. Three to choose from. */
+export const PINES = 3;
+/** Draws a block of pines with a third of the triangles from `metres` away, and always in shadows. */
+export function thinFar(mesh: THREE.InstancedMesh, metres: number) {
+  const g = mesh.geometry, [near, far] = g.userData.parts as [number, number], eye = new THREE.Vector3(); mesh.computeBoundingSphere(); const ball = mesh.boundingSphere!;
+  mesh.onBeforeRender = (_r, _s, camera) => { if (ball.distanceToPoint(eye.setFromMatrixPosition(camera.matrixWorld)) > metres) g.setDrawRange(near, far); else g.setDrawRange(0, near); };
+  mesh.onBeforeShadow = () => g.setDrawRange(near, far);
+}
+export function pineShape(i: number, fine: 1 | 2 = 1): THREE.BufferGeometry {
+  const k = `pine${i}${fine}`; let g = shapes.get(k);
+  if (!g) {
+    const o = [{ h: 15, spread: 2.7, first: 5.2, gap: 0.95, dense: 7, lean: 0.03, load: 0.9, missing: 0.22 }, { h: 17, spread: 2.3, first: 6.6, gap: 0.9, dense: 6, lean: 0.045, load: 1.05, missing: 0.3 }, { h: 12.5, spread: 3.1, first: 4.4, gap: 0.9, dense: 7, lean: 0.06, load: 0.85, missing: 0.26 }][i % PINES];
+    shapes.set(k, (g = conifer(21 + i, o, fine, true)));
+  }
+  return g.clone();
+}
 /** Picks a kind for a spot: mostly living trees, now and then a bare or broken one. `t` is 0 to 1. */
 export function treeKind(t: number): number { let i = 0; for (const w of [0.24, 0.19, 0.13, 0.16, 0.13, 0.08, 0.045, 0.025]) { t -= w; if (t < 0) return i; i++; } return 0; }
 
@@ -266,14 +287,14 @@ export interface Spot { x: number; y: number; z: number; scale: number }
  * A standing forest for a map that does not move. Spots for which `near` answers true get real trees with shadows
  * (one draw call for each kind in use), the rest flat pictures (one draw call for all of them).
  */
-export function plantForest(renderer: THREE.WebGLRenderer, spots: readonly Spot[], o: { near: (x: number, z: number) => boolean; fine?: 1 | 2; seed?: number; kind?: (s: Spot, t: number) => number }): THREE.Group {
+export function plantForest(renderer: THREE.WebGLRenderer, spots: readonly Spot[], o: { near: (x: number, z: number) => boolean; fine?: 1 | 2; /** Metres from which close trees show their far version, see `thinFar` */ thin?: number; seed?: number; kind?: (s: Spot, t: number) => number }): THREE.Group {
   const r = seeded(o.seed ?? 5), out = new THREE.Group(), close = TREES.map(() => [] as THREE.Matrix4[]), far: FarTree[] = [], mat = treeMaterial(), q = new THREE.Quaternion(), e = new THREE.Euler();
   for (const s of spots) {
     const t = r(), kind = o.kind?.(s, t) ?? treeKind(t), vary = r();
     if (o.near(s.x, s.z)) close[kind].push(new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), q.setFromEuler(e.set((r() - 0.5) * 0.07, vary * 6.2832, (r() - 0.5) * 0.07)), new THREE.Vector3(s.scale, s.scale * (0.9 + r() * 0.2), s.scale)));
     else far.push({ ...s, kind, vary });
   }
-  close.forEach((list, k) => { if (!list.length) return; const m = new THREE.InstancedMesh(treeShape(TREES[k], o.fine ?? 1), mat, list.length); list.forEach((x, i) => m.setMatrixAt(i, x)); m.computeBoundingSphere(); out.add(m); });
+  close.forEach((list, k) => { if (!list.length) return; const m = new THREE.InstancedMesh(treeShape(TREES[k], o.fine ?? 1, !!o.thin), mat, list.length); list.forEach((x, i) => m.setMatrixAt(i, x)); m.computeBoundingSphere(); if (o.thin) thinFar(m, o.thin); out.add(m); });
   if (far.length) { const g = farShape(far.length); setFar(g, far); const m = new THREE.Mesh(g, farTreeMaterial(renderer)); m.frustumCulled = false; m.userData.noShadow = true; out.add(m); }
   return out;
 }

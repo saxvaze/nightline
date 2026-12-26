@@ -15,7 +15,7 @@ export type Skin = 'stone' | 'metal' | 'paint' | 'wood' | 'cloth' | 'rubber' | '
 
 const SKINS: Record<keyof typeof SURF, Skin> = {
   paint: 'paint', armour: 'paint', satin: 'metal', metal: 'metal', chrome: 'metal', steel: 'metal', alu: 'metal', glass: 'glass', rubber: 'rubber', tyre: 'rubber', polymer: 'plastic', carbon: 'plastic',
-  cloth: 'cloth', leather: 'cloth', skin: 'cloth', ripstop: 'cloth', webbing: 'cloth', velvet: 'cloth', concrete: 'stone', rock: 'stone', wood: 'wood', bark: 'wood', glow: 'lamp', lens: 'lamp', snow: 'snow', ice: 'ice',
+  cloth: 'cloth', leather: 'cloth', skin: 'cloth', ripstop: 'cloth', webbing: 'cloth', velvet: 'cloth', concrete: 'stone', rock: 'stone', wood: 'wood', bark: 'wood', glow: 'lamp', lens: 'lamp', snow: 'snow', ice: 'ice', wreck: 'metal', poured: 'stone', porcelain: 'stone',
 };
 const BY_ROUGHNESS = (Object.keys(SURF) as (keyof typeof SURF)[]).map((k) => [SURF[k][0], SKINS[k]] as const);
 /** The roughness stored in a model names its surface. */
@@ -175,6 +175,9 @@ export class Damage {
       let o = this.openings.find((q) => q.key === key); if (!o) { o = new Openings(key, s, this.clock, map.scene.fog); this.openings.push(o); }
       this.rooms.set(mat, o);
     }
+    // Read while loading: it takes a tenth of a second or more. Maps without such walls never need it
+    const used = new Set<THREE.Material>(); map.scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (Array.isArray(m)) m.forEach((q) => used.add(q)); else if (m) used.add(m); });
+    for (const mat of this.rooms.keys()) if (used.has(mat)) this.mask(mat);
     fx.group.add(...this.openings.map((o) => o.mesh)); fx.unmirrored.push(...this.openings.map((o) => o.mesh));
   }
 
@@ -498,7 +501,7 @@ export class Damage {
   // ---- Every frame -----------------------------------------------------------------------
   update(dt: number, eye: P3) {
     this.clock.value += dt; const { fx } = this; for (const o of this.openings) o.mesh.visible = o.busy || this.clock.value < 0.2; // Drawn once at the start, so the first window does not stutter
-    if (!this.surface.warm(eye)) for (const m of this.rooms.keys()) if (!this.masks.has(m)) { this.mask(m); break; }
+    this.surface.warm(eye);
     this.follow();
     for (let i = this.dying.length - 1; i >= 0; i--) { const q = this.dying[i]; if ((q.left -= dt) <= 0) { q.lamp.on = false; q.lamp.flicker = q.flicker; this.dying.splice(i, 1); } }
     for (const s of new Set(this.states.values())) {

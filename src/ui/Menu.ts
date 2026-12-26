@@ -57,7 +57,7 @@ export class Menu {
   private missions() {
     const { completed } = this.save.data;
     this.show('title', el('header', '', el('h2', '', 'Missions'), el('p', '', 'Starting a mission replaces your current checkpoint.')), this.board([
-      ...MISSION_LIST.map((m, i) => ({ time: `${i + 1}`, name: m.title, note: m.brief, mark: completed.includes(m.id) ? 'Complete' : { city: 'City', skyline: 'Roofs', train: 'Train', mountain: 'Mountain' }[m.map], go: () => this.act.start(m.id) })),
+      ...MISSION_LIST.map((m, i) => ({ time: `${i + 1}`, name: m.title, note: m.brief, mark: completed.includes(m.id) ? 'Complete' : { city: 'City', skyline: 'Roofs', train: 'Train', mountain: 'Mountain', valley: 'Forest' }[m.map], go: () => this.act.start(m.id) })),
       { time: '', name: 'Back', go: () => this.title() }], ['No.', 'Mission', 'Status']));
   }
 
@@ -85,7 +85,7 @@ export class Menu {
   loading(title: string, brief: string) { this.show('loading', el('header', '', el('h2', '', title), el('p', '', brief))); }
 
   private controls(back: () => void) {
-    const keys: [string, string][] = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Fire'], ['Right click', 'Aim'], ['Shift', 'Sprint'], ['C', 'Crouch, and brace on the train or in wind'], ['Space', 'Jump'], ['R', 'Reload'], ['E', 'Use'], ['Q', 'Med stim'], ['1 2 3, wheel', 'Change weapon'], ['Esc', 'Pause']];
+    const keys: [string, string][] = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Fire'], ['Right click', 'Aim'], ['Shift', 'Sprint'], ['C', 'Crouch, and brace on the train or in wind'], ['Space', 'Jump'], ['R', 'Reload'], ['E', 'Use'], ['Q', 'Med stim'], ['1 2 3 4, wheel', 'Change weapon'], ['Esc', 'Pause']];
     const touch: [string, string][] = [['Left thumb', 'Drag to walk. All the way up to run'], ['Keep running', 'Drag up to the arrows, let go'], ['Right thumb', 'Swipe to look'], ['Fire', 'Hold. Keep swiping to aim'], ['Aim', 'Tap on, tap off'], ['Crouch', 'Tap on, tap off. Braces on the train or in wind'], ['Jump', 'Tap. Also gets you up from a crouch'], ['Bottom row', 'Change weapon']];
     this.show('title', el('header', '', el('h2', '', 'Controls')), el('dl', 'keys', ...(this.act.touch() ? touch : keys).map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v)))), this.board([{ time: '', name: 'Back', hot: true, go: back }], ['', '', '']));
   }

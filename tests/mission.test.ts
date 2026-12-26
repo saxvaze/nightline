@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MissionRunner, type MissionDef } from '../src/missions/MissionRunner';
+import { MissionRunner, mapOf, type MissionDef } from '../src/missions/MissionRunner';
 
 const make = () => {
   const log: string[] = [];
@@ -40,5 +40,15 @@ describe('MissionRunner', () => {
     const r = new MissionRunner(def, null, {});
     r.start(42);
     expect(r.current?.id).toBe('c');
+  });
+
+  it('stops before a step on another map, with its checkpoint saved, and begins it only there', () => {
+    const { log, flags, def } = make(); def.objectives[1].map = def.objectives[2].map = 'valley';
+    const saved: number[] = [], went: number[] = [], r = new MissionRunner(def, null, { onCheckpoint: (i) => saved.push(i), onTravel: (i) => went.push(i) });
+    r.start(0); flags.add('a'); flags.add('b'); r.update(0.1); r.update(0.1);
+    expect(log).toEqual(['enter a', 'leave a']); expect(saved).toEqual([0, 1]); expect(went).toEqual([1]); expect(r.away).toBe(true);
+    expect([0, 1, 2, 9].map((i) => mapOf(def, i))).toEqual(['city', 'valley', 'valley', 'valley']);
+    const there = new MissionRunner(def, null, {}); there.start(1);
+    expect(log.slice(2)).toEqual(['leave a', 'enter b']); expect(there.away).toBe(false);
   });
 });

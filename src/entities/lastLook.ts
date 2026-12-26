@@ -43,7 +43,7 @@ export const glowAt = (t: number) => BEATS.reduce((a, b, i) => (t < b ? a : Math
 export type Killer = EnemyKind | 'gunship';
 /** One line for the menu. `left` counts everybody who was still standing. */
 export function howItEnded(by: Killer, metres: number, left: number): string {
-  const who = { guard: 'A guard', heavy: 'The heavy', drone: 'A drone', gunship: 'The gunship' }[by], shot = `${who} shot you from ${Math.max(1, Math.round(metres))} m.`;
+  const who = { guard: 'A guard', heavy: 'The heavy', drone: 'A drone', gunship: 'The gunship', runner: 'A runner' }[by], shot = by === 'runner' ? 'A runner got to you with the knife.' : `${who} shot you from ${Math.max(1, Math.round(metres))} m.`;
   return by === 'gunship' || left < 1 ? shot : left === 1 ? `${shot} It was the last one.` : `${shot} ${left} were left.`;
 }
 

@@ -21,6 +21,8 @@ export interface GameMap {
   readonly reach?: number;
   /** How well enemies shoot here, 1 being indoors. High wind spoils it. */
   readonly theirAim?: number;
+  /** How much of a noise is lost here, 0 to 1: a stream, a transformer. Only maps where enemies go by ear have it. */
+  muffle?(x: number, z: number): number;
   mirror: WetMirror | null;
   /** Things that can be shot to pieces. */
   breakables?: Breakables;

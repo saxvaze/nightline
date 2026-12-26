@@ -37,5 +37,7 @@ describe('the death scene', () => {
     expect(howItEnded('heavy', 0.2, 1)).toBe('The heavy shot you from 1 m. It was the last one.');
     expect(howItEnded('gunship', 40, 1)).toBe('The gunship shot you from 40 m.');
     expect(howItEnded('drone', 9, 0)).toBe('A drone shot you from 9 m.');
+    expect(howItEnded('runner', 1.1, 2)).toBe('A runner got to you with the knife. 2 were left.');
+    expect(howItEnded('runner', 1.1, 1)).toBe('A runner got to you with the knife. It was the last one.');
   });
 });

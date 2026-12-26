@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gait } from '../src/entities/gait';
 import { RELOADS, reloadPose } from '../src/entities/reload';
+import { followerAt, magazineRounds } from '../src/entities/meridian';
 import { WEAPONS, WEAPON_ORDER } from '../src/entities/weapons';
 
 const size = (g: ReturnType<typeof gait>) => Math.max(...Object.values(g).map(Math.abs));
@@ -20,6 +21,21 @@ describe('running shake', () => {
   });
   it('stays small enough to play with', () => {
     expect(worst(1, 1, 1, 'y')).toBeLessThan(0.14); expect(worst(1, 1, 1, 'pitch')).toBeLessThan(0.02); expect(worst(1, 1, 1, 'roll')).toBeLessThan(0.04);
+  });
+});
+
+describe('the rifle', () => {
+  const { rifle, smg, pistol } = WEAPONS;
+  it('is an upgrade: three hits for a guard instead of five, or one to the head and any other', () => {
+    expect(rifle.damage).toBe(34); expect(rifle.damage * rifle.head).toBeGreaterThan(82 - rifle.damage); expect(Math.ceil(82 / rifle.damage)).toBe(3); expect(Math.ceil(82 / smg.damage)).toBe(5); expect(rifle.damage / rifle.gap).toBeGreaterThan(smg.damage / smg.gap);
+  });
+  it('is slower to fire and nearly as accurate as the pistol when aimed', () => { expect(rifle.gap).toBeGreaterThan(smg.gap); expect(rifle.aimSpread).toBeLessThan(smg.aimSpread / 2); expect(rifle.spread).toBeGreaterThan(pistol.spread); expect(rifle.spread).toBeLessThan(smg.spread); });
+  it('looks further than any other gun', () => { for (const id of WEAPON_ORDER) if (id !== 'rifle') expect(rifle.zoom).toBeLessThan(WEAPONS[id].zoom); });
+  it('comes last, so key 4 is its key and the old keys stay', () => { expect(WEAPON_ORDER).toEqual(['pistol', 'smg', 'shotgun', 'rifle']); });
+  it('keeps every round of its clear magazine where it can be seen, one under the other', () => {
+    for (let n = 1; n <= rifle.mag; n++) expect(followerAt(n).y).toBeLessThan(followerAt(n - 1).y);
+    expect(followerAt(rifle.mag).y).toBeGreaterThan(-0.156);
+    const { mesh, each, total } = magazineRounds('#ffffff'); expect(total).toBe(rifle.mag); expect(mesh.attributes.position.count).toBe(each * total);
   });
 });
 

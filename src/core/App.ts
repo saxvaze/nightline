@@ -52,7 +52,7 @@ export class App {
     addEventListener('pointerdown', (e) => { this.pointer = e.pointerType; }, true);
     if (HANDHELD) this.forHands(uiHost);
     // Whoever has seen enough gets the menu at once. Not with a click: in a lost fight people are still firing.
-    addEventListener('keydown', (e) => { if ((this.game?.last || this.game?.feat) && !this.paused && ['Space', 'Enter', 'NumpadEnter', 'Escape'].includes(e.code)) { e.preventDefault(); if (!e.repeat) this.game.hurry(); } });
+    addEventListener('keydown', (e) => { if ((this.game?.last || this.game?.feat || this.game?.scene) && !this.paused && ['Space', 'Enter', 'NumpadEnter', 'Escape'].includes(e.code)) { e.preventDefault(); if (!e.repeat) this.game.hurry(); } });
     addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && !this.paused) this.game?.hurry(true); });
     addEventListener('keydown', (e) => { if (e.code === 'KeyP' || (e.code === 'Escape' && !document.pointerLockElement)) this.pause(); });
     this.view.setQuality(this.save.data.settings.quality);
@@ -126,6 +126,13 @@ export class App {
     this.begin();
   }
 
+  /** The next step is somewhere else. It is black already, and stays black until the player opens their eyes there. */
+  private travel(g: Game) {
+    const { stats, before, time, falls } = g, def = MISSIONS[this.mission](); g.dispose(); this.game = null; this.input.clear();
+    this.view.grade.uniforms.uFade.value = 1; this.sound.muffle(true);
+    const n = (this.game = new Game(this.view, this.input, this.sound, this.save, this.hud, def, this.save.data.current)); n.stats = stats; n.falls = falls; n.before = before + time; n.awaken();
+  }
+
   private begin() {
     this.menu.hide(); this.hud.show(true); this.input.clear(); this.input.active = true; this.paused = false;
     // Esc during loading gives the mouse back to the browser, so do not start a fight without it.
@@ -156,7 +163,7 @@ export class App {
     this.sound.quiet();
     const next = g.runner.def.next, n = MISSION_LIST.find((m) => m.id === next);
     this.save.completeMission(g.runner.def.id, next, g.player.save());
-    this.menu.complete(g.runner.def.title, n ? { title: n.title } : null, { time: g.time, ...g.stats });
+    this.menu.complete(g.runner.def.title, n ? { title: n.title } : null, { time: g.before + g.time, ...g.stats });
   }
 
   /** One frame. Kept public so tests can drive the game without a visible window. */
@@ -166,7 +173,7 @@ export class App {
     if (g && (!this.paused || g.over === 'dead')) {
       g.update(dt);
       this.input.endFrame();
-      if (g.over && !this.paused) this.finish(g);
+      if (g.over === 'away') this.travel(g); else if (g.over && !this.paused) this.finish(g);
     } else if (!g && this.backdrop) {
       const cam = this.view.camera, t = this.time;
       cam.position.set(1.4 + Math.sin(t * 0.07) * 1.6, 1.75 + Math.sin(t * 0.11) * 0.25, 44 - ((t * 0.55) % 26));
@@ -174,7 +181,7 @@ export class App {
       if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); }
       this.backdrop.update(dt, t, cam.position);
     }
-    if (g || this.backdrop) this.view.render(dt);
+    if (this.game || this.backdrop) this.view.render(dt);
   }
 
   private loop = (now: number) => {

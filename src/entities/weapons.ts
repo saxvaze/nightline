@@ -6,6 +6,7 @@ import { clamp, lerp, smooth } from '../world/random';
 import { SURF, Sculpt, place, plate, profile as sculpted, tube, type Place, type Ring, type Surf, type V3 } from '../world/sculpt';
 import { LATIN, canvas, texture } from '../world/textures';
 import { Arm, grasp, surface, type Hold, type Pose, type Solid } from './hands';
+import { follower, followerAt, magazineRounds, magazineShell, meridian, reticle } from './meridian';
 import { RELOADS, type Fingers } from './reload';
 
 export interface WeaponSpec {
@@ -16,16 +17,19 @@ export interface WeaponSpec {
   spread: number; aimSpread: number; kick: number; endless: boolean;
   /** Colour of everything this gun fires. Never red or orange: those are enemy fire. */
   tracer: string;
+  /** Share of the normal field of view that is left when aiming. */
+  zoom: number;
 }
 
 export const WEAPONS: Record<WeaponId, WeaponSpec> = {
-  pistol: { id: 'pistol', name: 'Kestrel 9', damage: 30, head: 2.4, pellets: 1, gap: 0.16, auto: false, mag: 12, maxReserve: 0, reload: 0.92, spread: 0.006, aimSpread: 0.0006, kick: 0.014, endless: true, tracer: '#3fd8ff' },
-  smg: { id: 'smg', name: 'Wasp', damage: 17, head: 2, pellets: 1, gap: 0.072, auto: true, mag: 32, maxReserve: 224, reload: 1.28, spread: 0.0145, aimSpread: 0.0025, kick: 0.0065, endless: false, tracer: '#9a5cff' },
-  shotgun: { id: 'shotgun', name: 'Bulwark 12', damage: 14, head: 1.5, pellets: 9, gap: 0.82, auto: false, mag: 6, maxReserve: 42, reload: 1.68, spread: 0.042, aimSpread: 0.026, kick: 0.046, endless: false, tracer: '#3dffb0' },
+  pistol: { id: 'pistol', name: 'Kestrel 9', damage: 30, head: 2.4, pellets: 1, gap: 0.16, auto: false, mag: 12, maxReserve: 0, reload: 0.92, spread: 0.006, aimSpread: 0.0006, kick: 0.014, endless: true, tracer: '#3fd8ff', zoom: 0.78 },
+  smg: { id: 'smg', name: 'Wasp', damage: 17, head: 2, pellets: 1, gap: 0.072, auto: true, mag: 32, maxReserve: 224, reload: 1.28, spread: 0.0145, aimSpread: 0.0025, kick: 0.0065, endless: false, tracer: '#9a5cff', zoom: 0.7 },
+  shotgun: { id: 'shotgun', name: 'Bulwark 12', damage: 14, head: 1.5, pellets: 9, gap: 0.82, auto: false, mag: 6, maxReserve: 42, reload: 1.68, spread: 0.042, aimSpread: 0.026, kick: 0.046, endless: false, tracer: '#3dffb0', zoom: 0.78 },
+  rifle: { id: 'rifle', name: 'Meridian', damage: 34, head: 2.45, pellets: 1, gap: 0.112, auto: true, mag: 24, maxReserve: 168, reload: 1.5, spread: 0.0105, aimSpread: 0.0009, kick: 0.0098, endless: false, tracer: '#d6ff45', zoom: 0.55 },
 };
 /** From this far an aimed shot of the pistol to the head puts a guard down, whatever is left of their health. */
 export const CLEAN_FROM = 16;
-export const WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'shotgun'];
+export const WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'shotgun', 'rifle'];
 
 export interface WeaponModel {
   root: THREE.Group; mag: THREE.Group; slide: THREE.Group;
@@ -38,6 +42,10 @@ export interface WeaponModel {
   muzzle: THREE.Vector3; sight: number;
   /** Small screen on the gun with the rounds left. */
   counter: Counter | null;
+  /** Rifle only: the handle of the bolt, which stays put while the bolt works, and what is drawn in the sight. */
+  handle?: THREE.Group; reticle?: THREE.Mesh;
+  /** Rifle only: shows this many rounds in the clear magazine. */
+  load?(rounds: number): void;
 }
 
 /** The screen on the back of a gun. Redrawn only when what it says changes. */
@@ -47,10 +55,10 @@ export class Counter {
   private tex: THREE.CanvasTexture;
   private last = '';
 
-  constructor(private color: string, w: number) {
+  constructor(private color: string, w: number, bright = 1.35) {
     const [c, g] = canvas(128, 72);
     this.g = g; this.tex = texture(c, true, false);
-    const mat = new THREE.MeshBasicMaterial({ map: this.tex }); mat.color.setScalar(1.35);
+    const mat = new THREE.MeshBasicMaterial({ map: this.tex }); mat.color.setScalar(bright);
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.5625), mat);
   }
 
@@ -87,18 +95,18 @@ const pierced = (pts: P2[], w: number, holes: P2[][], o: { bevel?: number; round
 const slot = (z: number, y: number, l: number, h: number, lean = 0): P2[] => [[z - l / 2 - lean * h, y - h / 2], [z + l / 2 - lean * h, y - h / 2], [z + l / 2 + lean * h, y + h / 2], [z - l / 2 + lean * h, y + h / 2]];
 
 /** Small printed and engraved markings, and the coated glass of a sight: one see-through sheet per gun. */
-class Print {
-  private g: CanvasRenderingContext2D; private c: HTMLCanvasElement; private y = 2; private quads: THREE.BufferGeometry[] = [];
-  constructor() { [this.c, this.g] = canvas(512, 512); }
-  private quad(w: number, h: number, y0: number, wide: number, high: number, at: Place) {
-    const q = new THREE.PlaneGeometry(w, h), uv = q.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (uv.getX(i) * wide) / 512, 1 - (y0 + (1 - uv.getY(i)) * high) / 512);
-    this.quads.push(q.applyMatrix4(place(at)));
+export class Print {
+  private g: CanvasRenderingContext2D; private c: HTMLCanvasElement; private y = 2; private quads: THREE.BufferGeometry[] = []; private loose: THREE.BufferGeometry[] = []; private mat: THREE.MeshStandardMaterial | null = null;
+  constructor(private tall = 512) { [this.c, this.g] = canvas(512, tall); }
+  private quad(w: number, h: number, y0: number, wide: number, high: number, at: Place, to = this.quads) {
+    const q = new THREE.PlaneGeometry(w, h), uv = q.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, (uv.getX(i) * wide) / 512, 1 - (y0 + (1 - uv.getY(i)) * high) / this.tall);
+    to.push(q.applyMatrix4(place(at)));
   }
   /** `h` is the height of the letters' line in metres. */
-  text(words: string, h: number, at: Place, o: { color?: string; weight?: number; box?: boolean } = {}) {
+  text(words: string, h: number, at: Place, o: { color?: string; weight?: number; box?: boolean; to?: 'mag' } = {}) {
     const { g } = this, px = 34; g.font = `${o.weight ?? 600} 26px ${LATIN}`; g.textBaseline = 'middle'; const w = Math.min(508, Math.ceil(g.measureText(words).width) + (o.box ? 20 : 6));
     g.globalAlpha = 0.85; g.fillStyle = o.color ?? '#d5dae2'; if (o.box) { g.fillRect(1, this.y + 1, w - 2, px - 3); g.fillStyle = '#15181d'; } g.fillText(words, o.box ? 10 : 3, this.y + px / 2, w); g.globalAlpha = 1;
-    this.quad((h * w) / px, h, this.y, w, px, at); this.y += px + 4; return this;
+    this.quad((h * w) / px, h, this.y, w, px, at, o.to ? this.loose : this.quads); this.y += px + 4; return this;
   }
   /** Coated glass: nearly clear, with the colour of its coating and one soft reflection. */
   pane(w: number, h: number, at: Place, tint: string) {
@@ -106,8 +114,19 @@ class Print {
     g.globalAlpha = 0.1; g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(s * 0.1, this.y); g.lineTo(s * 0.34, this.y); g.lineTo(s * 0.12, this.y + s); g.lineTo(0, this.y + s); g.lineTo(0, this.y + s * 0.4); g.fill(); g.globalAlpha = 1;
     this.quad(w, h, this.y + 1, s - 2, s - 2, at); this.y += s + 4; return this;
   }
+  /** Fine divisions like those of a ruler, every fifth one longer. */
+  scale(w: number, h: number, at: Place, color: string) {
+    const { g } = this; g.globalAlpha = 0.8; g.fillStyle = color; for (let i = 0; i <= 50; i++) g.fillRect(3 + i * 10, this.y, i % 5 ? 1.5 : 2.5, i % 5 ? 9 : i % 10 ? 14 : 20); g.globalAlpha = 1;
+    this.quad(w, h, this.y, 508, 21, at); this.y += 25; return this;
+  }
+  /** What is printed on the magazine, and its smoked walls `shell`. They move with it, so they are a sheet of their own. Call after `build`. */
+  onMag(shell: THREE.BufferGeometry): THREE.Mesh {
+    const { g } = this, n = shell.attributes.position.count, uv = new Float32Array(n * 2); g.globalAlpha = 0.17; g.fillStyle = '#6d786f'; g.fillRect(500, this.tall - 12, 12, 12); g.globalAlpha = 1;
+    for (let i = 0; i < n; i++) uv.set([506 / 512, 6 / this.tall], i * 2);
+    shell.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); const m = new THREE.Mesh(mergeGeometries([shell, ...this.loose]), this.mat!); m.name = 'print'; return m;
+  }
   build(): THREE.Mesh {
-    const mat = new THREE.MeshStandardMaterial({ map: texture(this.c, true, false), transparent: true, depthWrite: false, roughness: 0.55, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+    const mat = this.mat = new THREE.MeshStandardMaterial({ map: texture(this.c, true, false), transparent: true, depthWrite: false, roughness: 0.55, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
     const m = new THREE.Mesh(mergeGeometries(this.quads), mat); m.name = 'print'; return m;
   }
 }
@@ -129,7 +148,7 @@ function grain(g: THREE.BufferGeometry) {
 
 /** The barrel points to -z and the origin is the top of the grip. The player mostly sees the left side, the top and the back. */
 export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponModel {
-  const body = new Sculpt(), mag = new Sculpt(), slide = new Sculpt(), beam = WEAPONS[id].tracer, near = hands, print = near ? new Print() : null;
+  const body = new Sculpt(), mag = new Sculpt(), slide = new Sculpt(), beam = WEAPONS[id].tracer, near = hands, print = near ? new Print(id === 'rifle' ? 1024 : 512) : null;
   // A gun on the ground is seen from a distance: plain boxes, fewer sides, no small parts
   body.plain = mag.plain = slide.plain = !near;
   // Edges finer than half a millimetre cannot be seen even in the hand, so those boxes stay sharp too
@@ -166,7 +185,7 @@ export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponM
   /** Rail with proper recoil slots. */
   const rail = (y: number, z0: number, z1: number, w = 0.021) => { body.box(alu, DARK, 0, y - 0.0012, (z0 + z1) / 2, w * 0.76, 0.0056, z1 - z0, { r: 0.0008 }); const n = Math.floor((z1 - z0) / 0.01); for (let i = 0; i < n; i++) body.box(alu, DARK, 0, y + 0.0028, z0 + 0.005 + i * 0.01, w, 0.0048, 0.0054, { r: 0.0016 }); };
 
-  let right: [Hold, Solid[]] | null = null, left: Partial<Record<Fingers, [Hold, Solid[]]>> = {};
+  let hot: THREE.BufferGeometry | null = null, handle: Sculpt | null = null, right: [Hold, Solid[]] | null = null, left: Partial<Record<Fingers, [Hold, Solid[]]>> = {};
   if (id === 'pistol') {
     // Slide: a solid rear block, an open port over the barrel, then thin walls with windows
     const half: P2[] = [[-0.0146, 0.0266], [-0.0152, 0.0475], [-0.0112, 0.0582], [-0.0078, 0.0614]];
@@ -290,6 +309,8 @@ export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponM
         rack: [{ wrist: [-0.09, 0.0, -0.075], fore: [0.34, 0.24, -0.9], back: [-0.8, 0.55, -0.1], most: [0.95, 1.25, 0.7], from: RELOADS.smg.rack }, []],
       };
     }
+  } else if (id === 'rifle') {
+    ({ muzzle, sight, heat: hot, handle, right, left } = meridian({ body, mag, slide, near, beam, print, profile, bar, lathe, pierced, slot, both, mirror, screw, trigger, grip, rail, screen: (at, from) => { screen = at; if (near) counterBox(from); } }));
   } else {
     // Receiver: one block of steel, milled flat on the sides
     body.add(profile([[0.052, 0.022], [0.028, 0.0425], [0.012, 0.0475], [-0.2, 0.0475], [-0.214, 0.041], [-0.2165, 0.03], [-0.2165, -0.0205], [-0.206, -0.0285], [-0.02, -0.0285], [0.05, -0.0205]], 0.0425, { bevel: 0.0065, round: 0.008 }), steel, 0x77808f);
@@ -351,19 +372,28 @@ export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponM
       };
     }
   }
-  const root = new THREE.Group(), hand = new THREE.Group(), parts = id === 'shotgun' && !hands ? [body, slide] : [body, slide, mag];
-  const [bodyGroup, slideGroup, magGroup = new THREE.Group()] = Sculpt.together(parts).map((g) => { if (near) grain(g); const mesh = new THREE.Mesh(g, m.model), o = new THREE.Group(); mesh.matrixAutoUpdate = false; o.add(mesh); return o; });
-  root.add(bodyGroup, magGroup, slideGroup);
+  const root = new THREE.Group(), hand = new THREE.Group(), parts = id === 'shotgun' && !hands ? [body, slide] : [body, slide, mag, ...(handle ? [handle] : [])];
+  const [bodyGroup, slideGroup, magGroup = new THREE.Group(), handleGroup] = Sculpt.together(parts).map((g) => { if (near) grain(g); const mesh = new THREE.Mesh(g, m.model), o = new THREE.Group(); mesh.matrixAutoUpdate = false; o.add(mesh); return o; });
+  root.add(bodyGroup, magGroup, slideGroup); if (handleGroup) root.add(handleGroup);
   let counter: Counter | null = null, heat: THREE.Mesh | null = null, arms: WeaponModel['arms'] = null;
   if (hands && right) {
     const { rest } = RELOADS[id], poses = Object.fromEntries(Object.entries(left).map(([k, [h, s]]) => [k, grasp(-1, h, s)])) as Record<Fingers, Pose>;
     const trigger = grasp(1, ...right); arms = { right: new Arm(m.model, 1, trigger), left: new Arm(m.model, -1, poses.hold), trigger, poses };
     hand.add(arms.left.root); hand.position.set(...rest); root.add(hand, arms.right.root);
-    counter = new Counter(beam, screen[5]); counter.mesh.position.set(screen[0], screen[1], screen[2]); counter.mesh.rotation.set(screen[3], screen[4], 0, 'YXZ'); root.add(counter.mesh);
+    counter = new Counter(beam, screen[5], id === 'rifle' ? 0.8 : 1.35); /* Yellow-green looks twice as bright as violet */ counter.mesh.position.set(screen[0], screen[1], screen[2]); counter.mesh.rotation.set(screen[3], screen[4], 0, 'YXZ'); root.add(counter.mesh);
     (id === 'pistol' ? slideGroup : root).add(print!.build());
     // Hot metal round the muzzle after a burst, in the colour of the gun's own energy
-    heat = new THREE.Mesh(new THREE.CylinderGeometry(vent[1], vent[1] * 0.92, 0.02, 20, 1, true).rotateX(Math.PI / 2).translate(0, muzzle.y, vent[0]), new THREE.MeshBasicMaterial({ color: beam, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); heat.visible = false; root.add(heat);
+    heat = new THREE.Mesh(hot ?? new THREE.CylinderGeometry(vent[1], vent[1] * 0.92, 0.02, 20, 1, true).rotateX(Math.PI / 2).translate(0, muzzle.y, vent[0]), new THREE.MeshBasicMaterial({ color: beam, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); heat.visible = false; root.add(heat);
+  }
+  const extra: Partial<WeaponModel> = {};
+  if (id === 'rifle') {
+    extra.handle = handleGroup;
+    if (hands) {
+      const { mesh, each, total } = magazineRounds(beam), rounds = new THREE.Mesh(mesh, m.model), foot = new THREE.Mesh(follower(), m.model); let shown = -1;
+      magGroup.add(rounds, foot, print!.onMag(magazineShell())); root.add((extra.reticle = reticle(beam)));
+      extra.load = (n) => { if (n === shown) return; shown = n; mesh.setDrawRange(0, each * Math.min(n, total)); const { y, z, rx } = followerAt(Math.min(n, total)); foot.position.set(0, y, z); foot.rotation.x = rx; }; extra.load(total);
+    }
   }
   root.traverse((o) => { o.frustumCulled = false; });
-  return { root, mag: magGroup, slide: slideGroup, hand, muzzle, sight, counter, arms, heat };
+  return { root, mag: magGroup, slide: slideGroup, hand, muzzle, sight, counter, arms, heat, ...extra };
 }

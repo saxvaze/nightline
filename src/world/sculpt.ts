@@ -28,6 +28,12 @@ export const SURF = {
   snow: [0.76, 0, 0, 0.5], ice: [0.09, 0, 0, 2.2], rock: [0.91, 0, 0, 0.5], bark: [0.87, 0, 0, 0.4],
   /** A lamp behind moulded glass: half its own light, half what falls on it. */
   lens: [0.16, 0, 0.5, 2.4],
+  /** Old paint on steel left outside for years. The second number is how far the rust has got, 0 to 1; frost settles on what faces up. */
+  wreck: [0.64, 0.5, 0, 0.8],
+  /** Concrete poured between boards and left in the rain: board marks, streaks, a damp foot. */
+  poured: [0.73, 0, 0, 0.5],
+  /** Glazed insulators. */
+  porcelain: [0.2, 0, 0, 2],
 } satisfies Record<string, Surf>;
 
 /** What the weather and the place do to every model: `wet` 0 to 1 for rain on it, `rim` for the light of the sky on its outline. */
@@ -70,11 +76,18 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
         float stain = mNoise(vObj * 4.3) * 0.65 + mNoise(vObj * 11.0) * 0.35;
         float fine = close > 0.0 ? mNoise(vObj * 95.0) - 0.5 : 0.0;
         float rough = smoothstep(0.3, 0.9, vSurf.x), cloth = is(0.95), stone = is(0.93), timber = is(0.85), plate = is(0.34), skinny = is(0.58) + is(0.55);
-        float paint = is(0.27), steel = is(0.3), alu = is(0.42), poly = is(0.68), carbon = is(0.22), rip = is(0.9), web = is(0.97), velvet = is(0.88), snowy = is(0.76), icy = is(0.09), rocky = is(0.91), barky = is(0.87), tyre = is(0.8);
+        float paint = is(0.27), steel = is(0.3), alu = is(0.42), poly = is(0.68), carbon = is(0.22), rip = is(0.9), web = is(0.97), velvet = is(0.88), snowy = is(0.76), icy = is(0.09), rocky = is(0.91), barky = is(0.87), tyre = is(0.8), wreck = is(0.64), poured = is(0.73);
         vec3 face = abs(vObjN); vec2 flat2 = face.y > max(face.x, face.z) ? vObj.xz : face.x > face.z ? vObj.zy : vObj.xy;
         // How sharply the surface turns, in 1/metres. Rounded edges are where metal wears bright and paint goes first.
         float turn = length(fwidth(vNormal)) / max(length(fwidth(vViewPosition)), 1e-5), edge = smoothstep(50.0, 220.0, turn) * touch;
         if (edge > 0.01) edge *= smoothstep(0.25, 0.6, mNoise(vObj * 31.0) * 0.6 + mNoise(vObj * 90.0) * 0.4);
+        // Rust: patches that join up, runs down steep sides, the edges first. Kept in world size, so big plates are not one flat colour.
+        float rust = 0.0, frost = 0.0, steepness = 1.0 - abs(vObjN.y);
+        if (wreck > 0.5) {
+          float big = mNoise(vObj * 1.3 + 9.0) * 0.5 + mNoise(vObj * 4.7) * 0.32 + mNoise(vObj * 15.0) * 0.18, run = mNoise(vObj * vec3(17.0, 0.9, 17.0)) * steepness;
+          rust = smoothstep(0.0, 0.1, big + run * 0.16 + edge * 0.2 + (fine * 0.12) - 0.80 + vSurf.y * 0.52);
+          frost = smoothstep(0.35, 0.95, vObjN.y) * smoothstep(0.34, 0.6, mNoise(vObj * 2.6 + 4.0) * 0.6 + mNoise(vObj * 13.0) * 0.4);
+        }
         // Small height map of the surface itself: folds and weave, pores, wood grain, hammered metal.
         float bump = 0.0;
         if (close > 0.0 && vSurf.z < 0.5) {
@@ -91,6 +104,8 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
           else if (icy > 0.5) bump = mNoise(vObj * 6.0) * 0.006 * close;
           else if (rocky > 0.5) { float q = mNoise(vObj * 3.1), w = mNoise(vObj * vec3(9.0, 21.0, 9.0)); bump = (abs(q - 0.5) * 0.05 + abs(w - 0.5) * 0.022 + mNoise(vObj * 60.0) * 0.002) * close; }
           else if (barky > 0.5) bump = (abs(mNoise(vObj * vec3(24.0, 4.5, 24.0)) - 0.5) * 0.022 + mNoise(vObj * 90.0) * 0.0016) * close;
+          else if (wreck > 0.5) bump = (rust * (mNoise(vObj * 60.0) * 0.0022 - 0.0012) + mNoise(vObj * 5.0) * 0.006 + frost * mNoise(vObj * 120.0) * 0.0012) * close;
+          else if (poured > 0.5) bump = (mNoise(vObj * 70.0) * 0.0012 - 0.004 * steepness * smoothstep(0.93, 0.99, abs(fract(vObj.y * 5.0) * 2.0 - 1.0)) + mNoise(vObj * vec3(5.0, 40.0, 5.0)) * 0.002) * close;
           else if (tyre > 0.5) bump = mNoise(vObj * 190.0) * 0.00012 * touch;
           else if (vSurf.y > 0.8 && vSurf.x > 0.2) bump = mNoise(vObj * vec3(60.0, 420.0, 26.0)) * 0.00016 * touch;
         }
@@ -107,6 +122,16 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
         float flake = 0.0; if (paint > 0.5 && touch > 0.0) { vec3 k = floor(vObj * 1300.0); flake = step(0.86, mHash(k)) * mHash(k + 7.0) * touch; }
         if (snowy > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.86, 1.12), 0.5 * (1.0 - smoothstep(-0.2, 0.8, vObjN.y)));
         if (rocky > 0.5) diffuseColor.rgb *= 0.62 + 0.76 * mNoise(vObj * vec3(2.0, 7.0, 2.0));
+        if (wreck > 0.5) {
+          float tone = mNoise(vObj * 24.0) * 0.6 + mNoise(vObj * 7.0) * 0.4;
+          diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + 0.6 * mNoise(vObj * vec3(3.0, 1.1, 3.0))), mix(vec3(0.045, 0.017, 0.009), vec3(0.30, 0.105, 0.032), smoothstep(0.2, 0.85, tone)) * (0.35 + 0.65 * smoothstep(0.0, 0.06, max(diffuseColor.r, diffuseColor.g))), rust);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.52, 0.64), max(frost * 0.7, 0.16 * smoothstep(0.4, 0.75, mNoise(vObj * 3.3 + 2.0)) * (1.0 - rust)));
+        }
+        if (poured > 0.5) {
+          float board = mHash(vec3(floor(vObj.y * 5.0), floor((vObj.x + vObj.z) * 0.4), 3.0)), streak = smoothstep(0.42, 0.8, mNoise(vObj * vec3(6.0, 0.35, 6.0)) * 0.65 + mNoise(vObj * vec3(21.0, 0.8, 21.0)) * 0.35) * steepness;
+          diffuseColor.rgb *= (0.86 + 0.2 * board * steepness) * (1.0 - 0.5 * streak) * (0.6 + 0.4 * smoothstep(-0.1, 0.9 + mNoise(vObj * 1.7), vObj.y)) * (0.82 + 0.36 * mNoise(vObj * 0.6));
+          diffuseColor.rgb *= 1.0 - 0.45 * steepness * smoothstep(0.93, 0.99, abs(fract(vObj.y * 5.0) * 2.0 - 1.0)) * (1.0 - smoothstep(9.0, 26.0, far));
+        }
         if (barky > 0.5) diffuseColor.rgb *= 0.45 + 1.1 * mNoise(vObj * vec3(24.0, 4.5, 24.0));
         diffuseColor.rgb *= (1.0 - vSurf.z) * (1.0 + (stain - 0.5) * mix(0.1, 0.5, rough) + fine * 0.4 * rough * close);
         // Rain: beads on hard surfaces (never on skin, where they look like warts), dark soaked cloth on top.
@@ -131,9 +156,9 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
           diffuseColor.rgb *= 1.0 - soak * rough * 0.38 * smoothstep(-0.2, 0.9, vObjN.y);
         }`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(vSurf.x + (stain - 0.5) * 0.16 + chip * 0.2 - soak * rough * 0.3 * smoothstep(-0.2, 0.9, vObjN.y), 0.04, 1.0);
-        roughnessFactor = mix(mix(roughnessFactor, 0.24, bare), 0.05, bead); roughnessFactor -= flake * 0.1;
+        roughnessFactor = mix(mix(roughnessFactor, 0.24, bare), 0.05, bead); roughnessFactor -= flake * 0.1; if (wreck > 0.5) roughnessFactor = mix(roughnessFactor, 0.92, max(rust, frost));
         if (snowy > 0.5 && touch > 0.0) roughnessFactor -= 0.5 * step(0.93, mHash(floor(vObj * 420.0))) * touch;`)
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix(vSurf.y, 0.75, max(chip, bare));')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = wreck > 0.5 ? 0.12 : mix(vSurf.y, 0.75, max(chip, bare));')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);

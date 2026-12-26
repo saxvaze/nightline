@@ -55,6 +55,9 @@ html, body { height: 100%; overflow: hidden; background: #05060b; color: var(--i
 .hitmark i { position: absolute; width: 11px; height: 2px; background: #fff; left: 0; top: -1px; transform-origin: 0 50%; }
 .hitmark i:nth-child(1) { transform: rotate(45deg) translateX(7px); } .hitmark i:nth-child(2) { transform: rotate(135deg) translateX(7px); } .hitmark i:nth-child(3) { transform: rotate(225deg) translateX(7px); } .hitmark i:nth-child(4) { transform: rotate(315deg) translateX(7px); }
 .hitmark.head i { background: var(--signal); } .hitmark.kill i { background: var(--red); width: 16px; height: 3px; }
+.cuts, .cuts i, .cuts svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cuts i { animation: heal 1.5s ease-in forwards; } .cuts path { fill: #0b0a09; opacity: .8; stroke: #ffd9cf; stroke-width: .8; } .cuts .glow { fill: #ff4a22; opacity: .5; stroke: none; filter: blur(5px); }
+@keyframes heal { 0% { opacity: 0; clip-path: inset(0 0 100% 0); } 9% { opacity: 1; clip-path: inset(0); } 45% { opacity: .9; } 100% { opacity: 0; } }
 .hurt i { position: absolute; left: -150px; top: -150px; width: 300px; height: 300px; border-radius: 50%; background: conic-gradient(from -26deg, transparent, var(--red) 26deg, transparent 52deg); mask: radial-gradient(circle, transparent 138px, #000 140px, #000 149px, transparent 150px); animation: fade .9s forwards; }
 @keyframes fade { to { opacity: 0; } }
 .objective { position: absolute; left: 32px; top: 28px; max-width: 380px; font-size: 21px; font-weight: 600; line-height: 1.25; }
@@ -110,6 +113,7 @@ html { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-text-size
 .key.use u { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--signal); transform-origin: 0 50%; transform: scaleX(0); }
 .cards { position: absolute; left: calc(50% - 24px); translate: -50% 0; bottom: max(var(--b), 8px); display: flex; gap: 6px; }
 .cards .key { position: relative; inset: auto; width: clamp(62px, 10vw, 96px); height: 44px; border-radius: 4px; border-width: 1px; padding: 3px 6px; align-content: center; font-size: 15px; line-height: 1.1; } .cards .key::after { inset: -4px -3px; }
+.cards.four { left: calc(50% - 40px); gap: 4px; } .cards.four .key { width: clamp(58px, 9vw, 96px); padding: 3px; font-size: 13.5px; }
 .cards small { font-size: clamp(10.5px, 1.7vw, 12px); white-space: nowrap; } .cards b { font-weight: 700; white-space: nowrap; } .cards .set { background: rgba(255, 210, 63, .9); } .cards .dry b { color: #b3001b; }
 .hint { position: absolute; font-size: 16px; font-weight: 600; text-shadow: 0 0 5px #000; transition: opacity .4s; pointer-events: none; } .hint.done { opacity: 0; }
 .hint.move { left: calc(max(var(--l), 16px) + 84px); translate: -50% 0; bottom: calc(max(var(--b), 14px) + 144px); } .hint.look { left: 62%; bottom: 72%; }

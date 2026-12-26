@@ -19,6 +19,7 @@ District 9 loses power at midnight. Paracetamol, a fixer, has data that proves t
 | 2 | Skyline | Rooftops | Big pads throw you across the gaps, a barge leans when it turns, and a gunship waits at the helipad |
 | 3 | Northbound | The train | Snow, bridges and tunnels each shake the train differently and disturb your aim |
 | 4 | Whiteout | The mountain | Gusts of snow blind everybody for a few seconds. Guards lose you, but you can still see their visors |
+| 5 | Treeline | The forest and the power station | Fog and trunks hide everybody, so enemies go by ear. Creep, or be heard. Some of them only carry a knife, and they are fast |
 
 Every mission can be started from the menu. Each objective is a checkpoint and saves by itself, in your browser.
 
@@ -36,7 +37,7 @@ Every mission can be started from the menu. Each objective is a checkpoint and s
 | R | Reload |
 | E or F | Use |
 | Q | Med stim |
-| 1 2 3 or wheel | Change weapon |
+| 1 2 3 4 or wheel | Change weapon |
 | Esc | Pause |
 
 Now and then, a long headshot is shown from outside in slow motion. Space or Enter ends it early.
@@ -64,6 +65,7 @@ On an iPhone, tap Share and then Add to Home Screen to play in full screen.
 | Kestrel 9 | Pistol | Cyan | Careful shots. It never runs out of ammunition |
 | Wasp | SMG | Violet | Most fights |
 | Bulwark 12 | Shotgun | Mint | Close range |
+| Meridian | Rifle | Yellow-green | Far away. Its sight brings things closer, and the clear magazine shows what is left |
 
 Enemy fire is always red or orange, so you can tell who is shooting.
 

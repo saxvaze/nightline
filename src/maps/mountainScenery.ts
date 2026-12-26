@@ -94,7 +94,7 @@ function landTextures() {
 export const makeAir = (): Air => { const t = landTextures(); return { uTime: { value: 0 }, uMoon: { value: MOON }, uFog: { value: new THREE.Color(NIGHT) }, uThick: { value: 0.005 }, uGust: { value: 0 }, uAurora: { value: 1 }, uNoise: { value: noiseTexture(19) }, uSnow: { value: t.snow }, uRock: { value: t.rock }, uCracks: { value: t.cracks } }; };
 
 /** The night sky as a function, so the ice can reflect it without drawing the world twice. */
-const SKY = (steps: number) => `
+export const SKY = (steps: number) => `
   uniform float uTime, uGust, uAurora; uniform vec3 uMoon, uFog; uniform sampler2D uNoise;
   float sh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   vec3 skyLight(vec3 d) {
@@ -332,7 +332,7 @@ export class SnowBed {
 }
 
 /** Snow, rock and their glitter as functions: the ground, the cliffs and every boulder are the same stuff. */
-const LAND = /* glsl */`
+export const LAND = /* glsl */`
   uniform sampler2D uSnow, uRock, uCracks;
   vec2 slopeOf(vec4 t) { return (t.rg - 0.5) * ${(STEEP * 2).toFixed(1)}; }
   // Worked by the wind: slope, height from 0 to 1, and hard crust.
@@ -567,8 +567,8 @@ export class Blizzard {
   private drift = new THREE.Vector3();
   private vel = new THREE.Vector3(1.6, -1.5, 0.7);
 
-  /** `roofs` are x0, x1, z0, z1 of places that stay dry below 3.6 m. */
-  constructor(private air: Air, count: number, roofs: [number, number, number, number][]) {
+  /** `roofs` are x0, x1, z0, z1 of places that stay dry below `under` metres. */
+  constructor(private air: Air, count: number, roofs: [number, number, number, number][], under = 3.6) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(count * 4).map(() => Math.random()), 4)); g.instanceCount = count;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
@@ -584,7 +584,7 @@ export class Blizzard {
           vec3 dir = normalize(uVel), view = normalize(p - uEye), side = normalize(cross(dir, view) + 1e-4);
           float len = mix(0.05, 0.55 + aSeed.w * 0.5, uGust), wide = mix(0.020, 0.013, uGust) * (0.6 + aSeed.z * 0.9), d = length(p - uEye);
           vP = position.xy; vA = smoothstep(0.5, 2.2, d) * (1.0 - smoothstep(box.x * 0.3, box.x * 0.5, d)) * (step(fract(aSeed.x * 7.0), 0.45) + uGust) * mix(0.55, 0.36, uGust);
-          for (int i = 0; i < ${roofs.length}; i++) if (p.x > uRoofs[i].x && p.x < uRoofs[i].y && p.z > uRoofs[i].z && p.z < uRoofs[i].w && p.y < 3.6) vA = 0.0;
+          for (int i = 0; i < ${roofs.length}; i++) if (p.x > uRoofs[i].x && p.x < uRoofs[i].y && p.z > uRoofs[i].z && p.z < uRoofs[i].w && p.y < ${under.toFixed(1)}) vA = 0.0;
           gl_Position = projectionMatrix * viewMatrix * vec4(p + side * position.x * wide + dir * (position.y - 0.5) * len, 1.0);
         }`,
       fragmentShader: 'varying vec2 vP; varying float vA; void main() { float a = smoothstep(1.0, 0.0, length(vec2(vP.x, vP.y * 2.0 - 1.0))); gl_FragColor = vec4(vec3(0.80, 0.90, 1.10) * a * vA, 1.0); }',

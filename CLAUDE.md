@@ -1,13 +1,13 @@
 # Nightline
 
-A first-person shooter that runs in the browser. You are a courier carrying stolen data out of a rain-soaked cyberpunk city, then north on the last night train through snowy mountains.
+A first-person shooter that runs in the browser. You are a courier carrying stolen data out of a rain-soaked cyberpunk city, north on the last night train through snowy mountains, and down into the forest that feeds the city its power.
 
-Design and story: `docs/superpowers/specs/2026-12-25-nightline-design.md`. Read it before adding a mission. Phones and tablets: `docs/superpowers/specs/2026-12-26-mobile-design.md`. The death scene: `docs/superpowers/specs/2026-12-26-death-scene-design.md`. The great shot: `docs/superpowers/specs/2026-12-26-great-shot-design.md`.
+Design and story: `docs/superpowers/specs/2026-12-25-nightline-design.md`. Read it before adding a mission. Phones and tablets: `docs/superpowers/specs/2026-12-26-mobile-design.md`. The death scene: `docs/superpowers/specs/2026-12-26-death-scene-design.md`. The great shot: `docs/superpowers/specs/2026-12-26-great-shot-design.md`. The forest and the fall: `docs/superpowers/specs/2026-12-26-treeline-design.md`.
 
 ## Commands
 ```bash
 npm run dev        # http://localhost:5190
-npm test           # rules: saving, collision, boost pads, big pads and falling, barge, gunship, pathfinding, train route, storm, searching guards, mountain edges, mission steps, gestures and lips, touch controls, device, death scene, great shot
+npm test           # rules: saving, collision, boost pads, big pads and falling, barge, gunship, pathfinding, train route, storm, searching guards, mountain edges, mission steps, gestures and lips, touch controls, device, death scene, great shot, the fall, the valley, what enemies hear
 npm run typecheck
 npm run build      # typecheck + production build in dist/
 ```
@@ -37,6 +37,7 @@ This uploads the folder as it is and builds it there. `.vercelignore` lists what
 | Train inside | dark green, brick red, warm lamp yellow | The one warm place. Lamps fail in tunnels. |
 | Train outside | cold blue snow, green aurora | Wind, no warm light except from the train. |
 | Mountain | cold blue snow, black rock, green aurora | Warm light only from the train, the hut, the station and the lamps on the path. In a gust everything goes pale. |
+| Forest | deep pine green, blue-grey fog, rust; sodium amber and blue-white arcs at the power station | Fog between the trunks and moonlight through the crowns. Army wrecks are dark olive under snow, so they read by outline. The hall is lit red until its breakers are closed. |
 | Orison (the enemy) | clean white and blue; red when hostile | Their adverts look polite. |
 
 - **Cars:** mix futuristic wedges with 1990s Japanese-style coupes, sedans and hatches. Original shapes only: no real badges, brands or model names, in the world or in text.
@@ -44,7 +45,7 @@ This uploads the folder as it is and builds it there. `.vercelignore` lists what
 - **Interface:** a railway departure board. Amber on black, plain rows, yellow for whatever needs attention, red only for danger. In play, keep the middle of the screen empty.
 - **Glow:** use `hdr(color, k)` with `k` above 1. If words on a sign cannot be read, it is too bright.
 
-- **Shots are light.** Each gun has one energy colour (`WEAPONS.tracer`) for its flash, beam, hits and wall marks: cyan pistol, violet SMG, mint shotgun. Enemy fire is always red or orange, so the player can tell at a glance who is shooting.
+- **Shots are light.** Each gun has one energy colour (`WEAPONS.tracer`) for its flash, beam, hits and wall marks: cyan pistol, violet SMG, mint shotgun, yellow-green rifle. Enemy fire is always red or orange, so the player can tell at a glance who is shooting.
 - **Running is felt.** A sprint lands on each foot, rolls from side to side and swings the gun (`src/entities/gait.ts`). It fades while aiming, and firing brings the gun back up at once: it is there for the feeling, never to spoil a shot.
 - **Hits read as electronics, not blood:** hexagons light up on armour, current runs over the body, and gear shorts out when somebody falls.
 - **An effect must not hide the target.** The flash shrinks when aiming, and the SMG's stays dim because it repeats 14 times a second.
@@ -65,10 +66,10 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 | Folder | Holds |
 |---|---|
 | `src/core` | `App` (menus and flow), `Game` (one mission being played), `Save`, `Input`, `Audio`, `View` (renderer and effects), `Occlusion` (dark corners), `Pace` (less sharp when frames come late), `device.ts` (phone or computer), `touch.ts` (rules of the stick and the swipe) |
-| `src/world` | Reusable parts: collision, pathfinding, batching, textures, signs, screens, sculpting, building fronts (`buildings.ts`, `facadeMaterial.ts`), cars, air traffic (`flyers.ts`), cover (`props.ts`, `roofProps.ts`), falling (`falling.ts`), lights, wet ground, weather, things that stand in snow (`alpine.ts`), the lighter build for phones (`detail.ts`) |
-| `src/maps` | `city.ts`, `train.ts` and what moves outside the train; `skyline.ts` (roofs, lift, barge, train), `skylineStarts.ts` (its start and restarts, and what hides them from the guards), `stage.ts` (a place that slides as one), `highSky.ts`, `bargeRide.ts` (the flight as a table); `mountain.ts` (layout), `mountainScenery.ts` (sky, valley, ground, snow), `mountainShape.ts` (heights and edges), `storm.ts` (the gusts) |
+| `src/world` | Reusable parts: collision, pathfinding, batching, textures, signs, screens, sculpting, building fronts (`buildings.ts`, `facadeMaterial.ts`), cars, air traffic (`flyers.ts`), cover (`props.ts`, `roofProps.ts`), falling (`falling.ts`), lights, wet ground, weather, things that stand in snow (`alpine.ts`), army wrecks (`army.ts`), the power station (`powerStation.ts`), tools for big steel things (`forge.ts`), the train from outside (`nightline.ts`), the lighter build for phones (`detail.ts`) |
+| `src/maps` | `city.ts`, `train.ts` and what moves outside the train; `skyline.ts` (roofs, lift, barge, train), `skylineStarts.ts` (its start and restarts, and what hides them from the guards), `stage.ts` (a place that slides as one), `highSky.ts`, `bargeRide.ts` (the flight as a table); `mountain.ts` (layout), `mountainScenery.ts` (sky, valley, ground, snow), `mountainShape.ts` (heights and edges), `storm.ts` (the gusts); `valley.ts` (layout), `valleyScenery.ts` (ground, cliff, trees, stream, fog), `valleyShape.ts` (heights, edges, paths, where trees stand) |
 | `src/missions` | One file per mission, plus `MissionRunner` |
-| `src/entities` | Player, enemies, how people look (`figures.ts`), Paracetamol, the contact (`mako.ts`, gestures and lips in `acting.ts`), drones, weapons, effects, how a guard searches (`hunt.ts`), the death scene (`lastLook.ts`), the long headshot seen from outside (`greatShot.ts`), the gunship (`gunship.ts` flies and draws it, `gunshipMind.ts` decides), help with aiming by thumb (`aimHelp.ts`) |
+| `src/entities` | Player, enemies, how people look (`figures.ts`), Paracetamol, the contact (`mako.ts`, gestures and lips in `acting.ts`), drones, weapons, effects, how a guard searches (`hunt.ts`), the death scene (`lastLook.ts`), the long headshot seen from outside (`greatShot.ts`), the fall and waking up (`plunge.ts`), what enemies hear (`hearing.ts`), the knife runner (`chase.ts`, `runnerLook.ts`), torches (`torch.ts`), the Meridian rifle (`meridian.ts`), the gunship (`gunship.ts` flies and draws it, `gunshipMind.ts` decides), help with aiming by thumb (`aimHelp.ts`) |
 | `src/ui` | HUD, menus, touch controls (`TouchPad.ts`), CSS |
 | `src/dev` | Test bot and still camera (`look`). Never imported in a production build |
 
@@ -80,6 +81,7 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 - **Edge wear on steel and armour comes from rounded edges** (`bevelBox`, `profile`, `tube`). A sharp edge gets none.
 - **Hits go through `damage.shot`** (`src/world/damage.ts`), and things that break are listed in `map.breakables`. A map that does not return the list has nothing that breaks. A pane needs its own box, separate from the wall.
 - **`probe` on a map** takes a picture of the finished place, once, for metal and glass to mirror.
+- **A step may name its own `map`** (`Objective.map`). `MissionRunner` saves, calls `onTravel`, and `App.travel` builds a new `Game` there while the screen is black. Steps before it ran on another map, so their `leave()` must not touch this one.
 - **`leave()` must finish the world on its own** (doors open, barriers down). Continue calls it for every earlier objective without calling `enter()`.
 - **Build static shapes through `Batcher`**, using the shared `materials`. One mesh per object would mean thousands of draw calls.
 - **Detailed shapes go through `Sculpt`** (`src/world/sculpt.ts`) and the one material `mats.model`. Each part picks a surface from `SURF`, so a whole car or limb is one draw call. Do not add a material per surface.
@@ -106,6 +108,10 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 - **Guns are accurate on purpose.** An aimed burst must stay on a guard at 20 m without the player correcting it. The gun may jump on screen, but the aim springs back. The train's shaking is what spoils aim, not the gun.
 - **New effects go through the pools in `Effects.ts`** (`beams`, `glyphs`, particles). Each pool is one draw call however many shapes are alive. Do not add a mesh per shot, or more flash lights than the three there are.
 - **Never keep geometry in `userData`.** `clone()` copies it through JSON and breaks it. Use a `WeakMap`.
+- **In the valley enemies go by ear** (`src/entities/hearing.ts`): a map with `muffle` has it, the others do not. A shot there wakes only who hears it. The board on the HUD must always say what the ears would.
+- **Trunks people walk between come from `trunks()`** in `valleyShape.ts`, with their crown above 4 m. Lower branches would hide the player from the picture but not from the enemies.
+- **The ground of the valley is painted once** from the boxes and trees (`paintGround` in `valleyScenery.ts`): red is mud, green is trodden snow, blue is concrete. Paths are the lines in `valleyShape.ts`; change them there and mud, trees and undergrowth follow.
+- **The fall and the waking are plain functions of time** at the top of `src/entities/plunge.ts`. While `Game.scene` is set nobody can be hurt, and the mission and the player wait.
 - **Lamps go through `LightPool`.** Only the nearest few are real lights. Do not add `PointLight`s to a map.
 - **After changing solid boxes during play, call `nav.rebuild()`**, or enemies walk into walls.
 - **Leave at least 1 m between solid objects** where people should pass. Pathfinding treats narrower gaps as closed.
@@ -135,6 +141,19 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 - **`screenMaterial()` is shared by all maps.** Never dispose it.
 - **Changing the shape of the save:** raise `version`, convert old saves, and add a test. A save that cannot be read is ignored, never a crash.
 
+- **The rifle's reticle is worked out from the view direction**, not painted on the glass, and stays in `Game.ready`. Yellow-green looks twice as bright as violet: keep its flash and screen dim.
+- **A runner never fires and never pushes.** It raises its knife 0.4 s before it strikes: that moment must always be visible and long enough to step aside. At most two strike at once.
+- **The runner's numbers are in `CHASE`** (`src/entities/chase.ts`). After changing them measure again: standing still it always cuts, walking nearly always, strafing about one time in three, stepping aside as the knife rises almost never. Its hit boxes follow the head bone.
+- **`runnerLook.ts` and `figures.ts` import each other.** Use the other's constants only inside functions.
+- **Army wrecks (`army.ts`) and the power station (`powerStation.ts`) bring their own `solidsOf`, lamps and anchor points.** Place them through `obj()` in `valley.ts`, in quarter turns only. Look at one with `look.night(name, from, to, { boxes: true })`.
+- **A tube must face outwards.** Trunks once faced inwards and the moon lit them from behind, which only showed where nothing cast a shadow: on phones.
+- **Trees carry their far version in the same shape** (`thinFar` in `forest.ts`): the far triangles follow the near ones, and shadows always use them.
+- **`scene.userData.coarse`** draws heavy blocks from a coarse copy beyond that many metres, on computers too. Only the valley asks for it. It also stops casting shadows from models beyond 26 m, because the moon's are painted.
+- **Nothing slow in the first seconds of play.** What needs preparing (masks of windows, first use of an effect) belongs in a constructor or in `Game.ready`.
+- **`SURF` roughness 0.64, 0.73 and 0.2 are taken** by `wreck`, `poured` and `porcelain`. The second number of `wreck` is its rust.
+- **A hole in a long plate made with `profile` can close.** Build two halves.
+- **Vehicles are obstacles.** Nothing in this game is driven by the player.
+
 ### Phones and tablets
 - **`HANDHELD` is about the device, `input.touch` about the player.** The first decides how the world is built, the second which controls are on. An iPad with a mouse has the first and not the second.
 - **The desktop must not change.** Anything lighter goes behind `DETAIL.lite`, set once in `main.ts` before the first map.
@@ -163,7 +182,7 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 4. Check `unreachable(app.game, spots)` in the browser console.
 
 ## Limits
-- About 300 draw calls, 1.5 million triangles and 10 real lights in the busiest view. Distant traffic uses `far: true`.
+- About 300 draw calls, 1.5 million triangles and 10 real lights in the busiest view. Distant traffic uses `far: true`. The city (2.0) and the valley (up to 3.0, shadows included) are over it and still run as fast; do not add to them without taking something away.
 - On a phone: about 240 draw calls, 0.8 million triangles and 6 real lights.
 - 60 frames a second on a laptop at High. Low quality must still show reflections.
 - Nothing may download during play.

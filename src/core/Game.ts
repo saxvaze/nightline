@@ -4,16 +4,21 @@ import { Gunship } from '../entities/gunship';
 import { Enemy, type Arena, type EnemyKind } from '../entities/Enemy';
 import type { Act } from '../entities/acting';
 import { helpAim } from '../entities/aimHelp';
+import { NOISE, carries, footNoise } from '../entities/hearing';
+import { torchBeam } from '../entities/torch';
 import { GreatShot, LAND, ShotProps, dimAt, worthy, type Shot } from '../entities/greatShot';
 import { BEATS, LastLook, MENU_AT, SKIP_FROM, darkAt, howItEnded, pace, type Killer } from '../entities/lastLook';
+import { HIT, Plunge, SKIP_AFTER, Wake, type OwnEyes } from '../entities/plunge';
 import { Mako } from '../entities/mako';
 import { Player, STILL } from '../entities/Player';
-import { CLEAN_FROM, WEAPONS, weaponModel, type WeaponSpec } from '../entities/weapons';
+import { CLEAN_FROM, WEAPONS, WEAPON_ORDER, weaponModel, type WeaponSpec } from '../entities/weapons';
 import { RIDE_SECS, TURNS, turnSoon } from '../maps/bargeRide';
 import { buildCity, type CityMap } from '../maps/city';
 import { disposeMap, free, type GameMap } from '../maps/GameMap';
 import { buildSkyline, type SkylineMap } from '../maps/skyline';
 import { buildMountain, type MountainMap } from '../maps/mountain';
+import { buildValley, type ValleyMap } from '../maps/valley';
+import { streamZ } from '../maps/valleyShape';
 import { STORM, StormShake, guardView } from '../maps/storm';
 import { TrainShake } from '../maps/TrainShake';
 import { buildTrain, type TrainMap } from '../maps/train';
@@ -27,7 +32,7 @@ import { shadowed } from '../world/LightPool';
 import { FALL_DEPTH, SafeSpot, afterFall } from '../world/falling';
 import { flyerModel } from '../world/flyers';
 import { PAD_COLOR } from '../world/pads';
-import { MissionRunner, type MissionDef } from '../missions/MissionRunner';
+import { MissionRunner, mapOf, type MissionDef } from '../missions/MissionRunner';
 import { Hud } from '../ui/Hud';
 import type { Sound } from './Audio';
 import type { Input } from './Input';
@@ -43,7 +48,7 @@ interface Pickup { kind: 'ammo' | 'stim' | WeaponId; object: THREE.Object3D; pos
 /** Damage is counted in pistol shots when it hits a thing and not a person. */
 const PISTOL = WEAPONS.pistol.damage;
 const STEAM = new THREE.Color('#ffd9b0').multiplyScalar(0.07);
-const MAPS = { city: buildCity, skyline: buildSkyline, train: buildTrain, mountain: buildMountain };
+const MAPS = { city: buildCity, skyline: buildSkyline, train: buildTrain, mountain: buildMountain, valley: buildValley };
 /** A fall: black after a moment, back on the roof, then the picture returns. */
 const DARK_BY = 0.22, BACK_AT = 0.5, LIGHT_BY = 0.95;
 const FRESH: Kit = { health: 100, stims: 1, weapon: 'pistol', ammo: { pistol: { mag: 12, reserve: 0 } } };
@@ -63,11 +68,17 @@ export class Game {
   readonly runner: MissionRunner<Game>;
   /** Shown after the objective text, for example a percentage. */
   detail = '';
-  over: 'dead' | 'complete' | null = null;
+  over: 'dead' | 'complete' | 'away' | null = null;
   /** The player is dying: the scene that ends with the menu, and goes on behind it. */
   last: LastLook | null = null;
   /** A great shot is being shown from outside. The player and the mission wait for it. */
   feat: GreatShot | null = null;
+  /** The fall, or coming round after it. The player and the mission wait for it. */
+  scene: OwnEyes | null = null;
+  /** The fall is over. It stays black until the next place is there. */
+  landed = false;
+  /** Seconds played on the maps before this one. */
+  before = 0;
   /** One line on how it happened. */
   ending = '';
   time = 0;
@@ -103,13 +114,17 @@ export class Game {
   /** Seconds since the view came back, while the world picks up speed again. */
   private back = 9;
   private lastEye = new THREE.Vector3();
+  /** The last loud thing the player did, for the moment it rings. */
+  private loud = { metres: 0, left: 0 };
+  /** Where the tip of each moving blade was a frame ago. */
+  private tips = new WeakMap<Enemy, THREE.Vector3>();
 
   constructor(private view: View, private input: Input, private sound: Sound, private save: SaveStore, readonly hud: Hud, def: MissionDef<Game>, start: Progress | null) {
-    this.map = MAPS[def.map](view.renderer);
+    this.map = MAPS[mapOf(def, start?.checkpoint ?? 0)](view.renderer);
     this.player = new Player(this.map.mats, {
       fire: (spec, spread, muzzle) => this.fire(spec, spread, muzzle),
       step: (run) => sound.step(this.map.footstep, run),
-      sound: (n) => { if (n === 'empty') sound.empty(); else if (n === 'stim') sound.stim(); else if (n === 'land') { if (this.player.boost && this.player.boost !== 'dash') sound.land(this.map.footstep); else sound.step(this.map.footstep, true); } else sound.reload(Number(n.at(-1)) as 0); },
+      sound: (n) => { if (n === 'land') this.loudly(NOISE.land); if (n === 'empty') sound.empty(); else if (n === 'stim') sound.stim(); else if (n === 'land') { if (this.player.boost && this.player.boost !== 'dash') sound.land(this.map.footstep); else sound.step(this.map.footstep, true); } else sound.reload(Number(n.at(-1)) as 0, this.player.weapon === 'rifle'); },
     });
     this.fx = new Effects(this.map.mats.dot);
     this.damage = new Damage(this.map, this.fx, sound); // Before anybody walks in: it only knows what belongs to the map
@@ -126,13 +141,16 @@ export class Game {
     this.player.health = Math.max(this.player.health, 85);
     this.player.stims = Math.max(this.player.stims, 1);
     if (this.isTrain()) { this.map.distance = 240; this.map.onDoor = () => sound.door(); }
+    if (this.isValley()) this.map.onBurst = (at) => { this.explode(at, 7.5, 46); sound.strike(); };
 
     this.runner = new MissionRunner<Game>(def, this, {
       onCheckpoint: (i) => save.saveProgress({ missionId: def.id, checkpoint: i, ...this.player.save() }),
       onObjective: (text) => { this.detail = ''; hud.objective(text); sound.objective(); },
+      onTravel: () => { this.over = 'away'; },
       onComplete: () => { this.endIn = 2.4; },
     });
-    this.ready.add(this.pickup('ammo'), this.pickup('stim'), new THREE.Mesh(this.player.glow.geometry, this.player.glow.material)); this.ready.position.set(0, -60, 0); this.ready.traverse((o) => { o.frustumCulled = false; }); scene.add(this.ready);
+    if (this.map.muffle) this.ready.add(torchBeam());
+    this.ready.add(this.pickup('ammo'), this.pickup('stim'), new THREE.Mesh(this.player.glow.geometry, this.player.glow.material), new THREE.Mesh(this.player.reticle.geometry, this.player.reticle.material)); this.ready.position.set(0, -60, 0); this.ready.traverse((o) => { o.frustumCulled = false; }); scene.add(this.ready);
     this.runner.start(start?.checkpoint ?? 0);
     const at = this.runner.current!.spawn;
     this.player.pos.set(at.x, at.y, at.z); this.player.yaw = at.yaw;
@@ -149,6 +167,8 @@ export class Game {
   isTrain(): this is { map: TrainMap } { return 'doors' in this.map; }
   isMountain(): this is { map: MountainMap } { return 'storm' in this.map; }
   get mountain() { return this.map as MountainMap; }
+  isValley(): this is { map: ValleyMap } { return 'muffle' in this.map; }
+  get valley() { return this.map as ValleyMap; }
   get city() { return this.map as CityMap; }
   get train() { return this.map as TrainMap; }
   isSky(): this is { map: SkylineMap } { return 'ride' in this.map; }
@@ -192,17 +212,63 @@ export class Game {
     ring.rotation.x = -Math.PI / 2; ring.position.y = -0.24; g.add(ring);
     shadowed(g); return g;
   }
+  /** Metres the player is heard over right now, for the board and for the enemies' ears. */
+  get noise() { const p = this.player, steps = p.grounded ? footNoise(p.speed, p.crouch) : 0; return carries(Math.max(steps, this.loud.left > 0 ? this.loud.metres : 0), this.map.muffle?.(p.pos.x, p.pos.z) ?? 0); }
+  /** The most suspicious of all who have not found the player yet, 0 to 1. */
+  get suspected() { return this.enemies.reduce((a, e) => (e.dead || e.alert ? a : Math.max(a, e.suspicion)), 0); }
+  private loudly(metres: number) { if (this.loud.left <= 0 || metres >= this.loud.metres) this.loud = { metres, left: 0.15 }; }
   toast(text: string) { this.hud.toast(text); }
-  play(name: 'horn' | 'ui' | 'engine') { if (name === 'horn') this.sound.horn(); else if (name === 'engine') this.sound.engine(this.mountain.generator); else this.sound.ui(); }
+  play(name: 'horn' | 'ui' | 'engine' | 'breaker' | 'fuse') { if (name === 'horn') this.sound.horn(); else if (name === 'engine') this.sound.engine(this.mountain.generator); else if (name === 'breaker') this.sound.breaker(this.player.pos); else if (name === 'fuse') this.sound.chirp(this.valley.gateAt); else this.sound.ui(); }
+  /** Puts a gun in the player's hands if they have none of its kind, and sees that it has at least so many rounds. */
+  arm(id: WeaponId, rounds: number) {
+    const p = this.player, had = p.ammo[id]; if (!had) { p.give(id, rounds); p.select(id); this.toast(`New weapon: ${WEAPONS[id].name}`); this.sound.pickup(); } else if (had.reserve < rounds) had.reserve = rounds;
+  }
+  /** A light under the gun of somebody on patrol. */
+  torch(e: Enemy) { const lamp = e.carryTorch(); if (lamp) this.map.lights.add(lamp); }
+
+  private shells: { at: THREE.Vector3; left: number }[] = [];
+  /** A mortar shell: a whistle first, so there is time to run. */
+  shell(x: number, z: number, y = 0) { const at = new THREE.Vector3(x, y + 0.3, z); this.shells.push({ at, left: 0.95 }); this.sound.shell(at); }
+  private shelling(dt: number) {
+    for (let i = this.shells.length - 1; i >= 0; i--) {
+      const q = this.shells[i]; if ((q.left -= dt) > 0) continue;
+      this.shells.splice(i, 1); this.explode(q.at, 5.5, 34);
+    }
+  }
+  /** Fire, noise, broken glass, and harm to everybody near it who is not behind something. */
+  explode(at: THREE.Vector3, r: number, harm: number, mine = false) {
+    this.fx.burst(at); this.fx.burst(at.clone().add(new THREE.Vector3(0.5, 0.5, -0.3))); this.damage.blast(at, r * 1.6); this.sound.explode(at);
+    const p = this.player, d = p.eye().distanceTo(at), free = (to: THREE.Vector3) => this.map.collision.clear({ x: at.x, y: at.y + 0.5, z: at.z }, to);
+    this.jolt = Math.max(this.jolt, Math.min(0.9, 9 / (d + 4)) * this.save.data.settings.shake);
+    if (d < r && this.exposed && free(p.eye())) this.wound(harm * (1 - (d / r) * 0.75) * (mine ? 0.6 : 1), at, 'guard');
+    for (const e of this.enemies) { const q = this.middle(e), k = q.distanceTo(at); if (e.dead || k > r || !free(q)) continue; if (e.damage(140 * (1 - k / r) + 30, at)) { if (e.kind !== 'drone') e.fling(q.clone().sub(at)); this.onKill(e, '#ffb45a', true); this.loot(e); } }
+  }
+  /** Whether anything can hurt the player right now. */
+  private get exposed() { return this.player.alive && !this.over && !this.runner.finished && this.falling < 0 && !this.feat && !this.scene; }
+  /** The edge breaks off under the player, who falls the way they look. */
+  plunge(yaw = this.player.yaw) {
+    if (this.scene || !this.player.alive) return;
+    if (this.feat) { this.feat.end(); this.endFeat(); }
+    this.begin(new Plunge(this.map.scene, this.map.mats, this.player.eye(), yaw, this.save.data.settings.shake));
+  }
+  /** Coming round, where the player stands. */
+  awaken() { this.begin(new Wake(this.player.pos.clone(), this.player.yaw, this.save.data.settings.shake)); }
+  private begin(scene: OwnEyes) { this.scene = scene; this.player.rig.visible = false; this.player.vel.set(0, 0, 0); this.hud.show(false); this.sound.muffle(true); }
+  private endScene() {
+    const s = this.scene!; s.dispose(); this.scene = null; this.sound.muffle(false);
+    if (s.kind === 'fall') { this.landed = true; this.sound.quiet(); } else { this.player.rig.visible = true; this.hud.show(true); this.view.grade.uniforms.uFade.value = 0; }
+  }
 
   // ---- Shooting ------------------------------------------------------------
   private fire(spec: WeaponSpec, spread: number, muzzle: THREE.Vector3) {
     const cam = this.view.camera, o = this.player.eye(), base = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
     o.copy(cam.position);
-    this.sound.shot(spec.id); 
+    this.sound.shot(spec.id); this.loudly(NOISE.shot);
     // Smaller when aiming, so the flash never hides what you are shooting at.
-    this.fx.muzzle(muzzle, base, spec.tracer, (spec.id === 'shotgun' ? 0.8 : spec.id === 'pistol' ? 0.6 : 0.5) * (1 - this.player.aim * 0.65), spec.id === 'shotgun' ? 34 : spec.id === 'pistol' ? 22 : 13);
+    this.fx.muzzle(muzzle, base, spec.tracer, { pistol: 0.6, smg: 0.5, shotgun: 0.8, rifle: 0.62 }[spec.id] * (1 - this.player.aim * (spec.id === 'rifle' ? 0.8 : 0.65)), { pistol: 22, smg: 13, shotgun: 34, rifle: 7 * (1 - this.player.aim * 0.6) }[spec.id]);
+    // Seen through the sight of the rifle, a beam that began at the muzzle would cross the target
+    const tail = spec.id === 'rifle' ? this.player.aim * 7 : 0;
     this.stats.shots++;
     const dealt = new Map<Enemy, { amount: number; head: boolean }>();
     for (let i = 0; i < spec.pellets; i++) {
@@ -214,7 +280,7 @@ export class Game {
       const hull = this.ship?.hitTest(o, d, dist); if (hull) { dist = hull.dist; target = null; }
       const end = hull ? o.clone().addScaledVector(d, dist) : this.damage.shot(o, d, dist, target ? null : wall, { tint: spec.tracer, power: spec.damage / PISTOL, mine: true, quiet: i > 0 });
       if (target && head && spec.pellets === 1 && this.showcase(target, spec, o, end, this.worth(spec, dist, true, target))) continue;
-      if (spec.pellets === 1 || i % 3 === 0) this.fx.tracer(muzzle, end, spec.tracer);
+      if (spec.pellets === 1 || i % 3 === 0) this.fx.tracer(tail ? muzzle.clone().lerp(end, Math.min(0.35, tail / Math.max(1, dist))) : muzzle, end, spec.tracer);
       if (hull) this.hitShip(hull.part, spec, end, d);
       else if (target) {
         const was = dealt.get(target) ?? { amount: 0, head: false };
@@ -225,20 +291,20 @@ export class Game {
     let killed = false, head = false;
     for (const [e, h] of dealt) { head ||= h.head; if (e.damage(h.amount, this.player.pos)) { killed = true; this.onKill(e, spec.tracer); this.loot(e); } }
     if (dealt.size) { this.stats.hits++; this.hud.hit(head, killed); this.sound.hit(head); if (killed) this.sound.kill(); }
-    for (const e of this.enemies) if (!e.alert && e.pos.distanceTo(this.player.pos) < 26 && Math.abs(e.pos.z - this.player.pos.z) < (this.isTrain() ? 14 : 26)) e.alert = true;
+    if (!this.map.muffle) for (const e of this.enemies) if (!e.alert && e.pos.distanceTo(this.player.pos) < 26 && Math.abs(e.pos.z - this.player.pos.z) < (this.isTrain() ? 14 : 26)) e.alert = true;
     if (this.isMountain() && this.map.storm.blind) for (const e of this.enemies) if (e.alert && e.pos.distanceTo(this.player.pos) < 34) e.hear(this.player.pos);
   }
 
   /** Damage of one hit. */
   private worth(spec: WeaponSpec, dist: number, head: boolean, e: Enemy) {
-    const fall = spec.id === 'shotgun' ? Math.max(0.25, 1 - Math.max(0, dist - 6) / 16) : Math.max(0.6, 1 - Math.max(0, dist - 30) / 60), n = spec.damage * fall * (head ? spec.head : 1);
+    const fall = spec.id === 'shotgun' ? Math.max(0.25, 1 - Math.max(0, dist - 6) / 16) : spec.id === 'rifle' ? Math.max(0.8, 1 - Math.max(0, dist - 60) / 250) : Math.max(0.6, 1 - Math.max(0, dist - 30) / 60), n = spec.damage * fall * (head ? spec.head : 1);
     return head && spec.id === 'pistol' && e.kind === 'guard' && dist >= CLEAN_FROM && this.player.aim > 0.5 ? Math.max(n, e.health) : n;
   }
 
   /** Shows the shot from outside, if it is worth it and there is a place to see it from. The hit then waits for the bullet. */
   private showcase(e: Enemy, spec: WeaponSpec, from: THREE.Vector3, to: THREE.Vector3, amount: number): boolean {
     const p = this.player, set = this.save.data.settings, dist = from.distanceTo(to);
-    if (!set.showShots || this.feat || this.last || amount < e.health || this.falling >= 0 || this.runner.finished) return false;
+    if (!set.showShots || this.feat || this.scene || this.last || amount < e.health || this.falling >= 0 || this.runner.finished) return false;
     const lastFoe = !this.enemies.some((q) => q !== e && !q.dead && q.alert) && !(this.ship && !this.ship.gone);
     if (!worthy({ dist, since: this.time - this.featAt, best: this.featBest, lastFoe, inside: this.isTrain() })) return false;
     const d = to.clone().sub(from).normalize(), shot: Shot = {
@@ -275,7 +341,7 @@ export class Game {
     const p = this.player, d = end.clone().sub(from).normalize();
     this.sound.shot('heavy', from); this.fx.muzzle(from, d, '#ff5a2a', 1.5, 30); this.fx.tracer(from, hit ? p.eye().addScaledVector(d, -0.4) : end, '#ff5a2a', 0.15);
     if (!hit) { const wall = this.map.collision.raycast(from, d, from.distanceTo(end) + 1); if (wall) this.damage.shot(from, d, wall.dist, wall, { tint: '#ff5a2a', power: 0.7, mine: false }); if (end.distanceTo(p.pos) < 5) this.sound.whiz(end); return; }
-    if (!p.alive || this.over || this.runner.finished || this.falling >= 0 || this.feat) return;
+    if (!this.exposed) return;
     this.wound(4.5, from, 'gunship');
   }
 
@@ -311,6 +377,7 @@ export class Game {
   /** Somebody wants the menu now, or the fight back. A tap may still belong to the shooting, so it only counts once the hit has been seen. */
   hurry(tap = false) {
     if (this.feat && this.feat.t > (tap ? LAND + 0.4 : 0.25)) this.feat.end();
+    if (this.scene && this.scene.t > SKIP_AFTER && !tap) this.scene.end();
     if (this.last && !this.over && this.last.t > SKIP_FROM) this.over = 'dead';
   }
 
@@ -338,16 +405,30 @@ export class Game {
     const wall = this.map.collision.raycast(from, d, hit ? len : 60);
     const end = this.damage.shot(from, d, wall ? wall.dist : hit ? len - 0.3 : 60, wall, { tint: e.spec.tracer, power: 0.5, mine: false });
     this.mako?.flinch();
-    this.sound.shot(e.kind, e.pos); const tip = e.barrel(); this.fx.muzzle(tip, d, e.spec.tracer, e.kind === 'heavy' ? 1.1 : 0.85, 26); this.fx.tracer(tip, end, e.spec.tracer, 0.11);
+    this.sound.shot(e.kind as 'guard', e.pos); const tip = e.barrel(); this.fx.muzzle(tip, d, e.spec.tracer, e.kind === 'heavy' ? 1.1 : 0.85, 26); this.fx.tracer(tip, end, e.spec.tracer, 0.11);
     if (wall) return;
     if (!hit) { this.sound.whiz(aim); return; }
-    if (!this.player.alive || this.over || this.runner.finished || this.falling >= 0 || this.feat) return;
+    if (!this.exposed) return;
     this.wound(e.spec.damage, e.pos, e.kind);
+  }
+
+  /** A runner's blade has landed. */
+  private cut(e: Enemy) {
+    this.sound.knife('cut', e.pos); if (!this.exposed) return; this.hud.slash();
+    const tip = e.barrel(), c = new THREE.Color(e.spec.tracer).multiplyScalar(2.2); // Embers and no flash: this happens right in front of the eyes
+    for (let i = 0; i < 10; i++) this.fx.particle(tip, (Math.random() - 0.5) * 2.4, Math.random() * 1.6, (Math.random() - 0.5) * 2.4, c, 0.0015 + Math.random() * 0.002, 0.25 + Math.random() * 0.3, 6, true);
+    this.jolt = Math.max(this.jolt, 0.5 * this.save.data.settings.shake);
+    this.wound(e.spec.damage, e.pos, 'runner');
+  }
+  /** A short trail of heat behind every moving blade. */
+  private blades() {
+    for (const e of this.enemies) if (e.kind === 'runner') { const was = this.tips.get(e); if (!e.slashing) { if (was) this.tips.delete(e); continue; } const tip = e.barrel(); if (was) this.fx.wake(was, tip, e.spec.tracer); this.tips.set(e, tip); }
   }
 
   // ---- Frame ---------------------------------------------------------------
   update(real: number) {
     if (this.feat?.over) { if (!this.feat.landed) this.feat.update(0); this.endFeat(); }
+    if (this.scene?.over) this.endScene();
     this.back += real; if (this.ready.visible && this.time > 0.3) this.ready.visible = false;
     const { last } = this, dt = real * (last ? pace(last.t) : this.feat ? this.feat.speed : lerp(0.4, 1, Math.min(1, this.back / 0.35)));
     this.time += dt;
@@ -368,7 +449,8 @@ export class Game {
       this.frame = this.wind.update(dt, { strength: this.map.indoors(player.pos.x, player.pos.z) ? 0 : storm.strength, moving: Math.min(1, player.speed / 4), brace: player.crouch, sheltered: this.map.sheltered(player.pos), exposure: this.map.exposure(player.pos.x, player.pos.z), amount: set.shake });
     }
     this.jolt = Math.max(0, this.jolt - dt * 3);
-    const waits = !!this.feat; if (waits) this.feat!.update(real);
+    const waits = !!this.feat || !!this.scene || this.landed, was = this.scene?.t ?? 0; this.feat?.update(real); this.scene?.update(real);
+    if (this.scene instanceof Plunge && was < HIT && this.scene.t >= HIT) { this.sound.drop('snow'); this.sound.strike(); } this.shelling(dt);
     if (player.alive && input.touch && !waits) this.thumb(dt, set);
     if (player.alive && !waits) { player.update(dt, input, map.collision, set, this.frame); this.boosts(dt); this.fallen(dt); }
     if (last) {
@@ -380,27 +462,31 @@ export class Game {
     const limit = set.easy ? 1 : 2 + Number(fighting > 5);
     const arena: Arena = {
       map, enemies: this.enemies, easy: set.easy, sight: this.isTrain() ? 1 - this.train.dark * 0.7 : 0.92,
-      view: this.isMountain() ? guardView(this.map.storm.strength, player.crouch) : STORM.view, blind: this.isMountain() && this.map.storm.blind,
-      target: { eye: this.feat ? player.eye() : eye, pos: last?.middle ?? player.pos, speed: player.speed, boosted: !!player.boost, alive: player.alive && !this.runner.finished },
-      mayFire: () => !this.feat && this.enemies.filter((e) => !e.dead && e.busy).length < limit,
+      // Fog and trunks: in the valley the ear is better than the eye
+      view: this.isMountain() ? guardView(this.map.storm.strength, player.crouch) : this.isValley() ? (player.pos.z > -80 ? lerp(18, 9, player.crouch) : 40) : STORM.view, blind: this.isMountain() && this.map.storm.blind,
+      target: { eye: this.feat ? player.eye() : eye, pos: last?.middle ?? player.pos, speed: player.speed, boosted: !!player.boost, alive: player.alive && !this.runner.finished, yaw: player.yaw },
+      noise: map.muffle ? this.noise : undefined,
+      mayStrike: () => !this.feat && !this.scene && this.enemies.filter((e) => e.striking).length < (set.easy ? 1 : 2), cut: (e) => this.cut(e), tell: (e, what) => { if (what === 'step') sound.scurry(map.footstep, e.pos); else sound.knife(what, e.pos); },
+      mayFire: () => !this.feat && !this.scene && this.enemies.filter((e) => !e.dead && e.busy).length < limit,
       shoot: (e, from, hit) => this.enemyFire(e, from, hit),
     };
     const held = this.feat && !this.feat.landed ? this.feat.target : null; // It stands still until the bullet is there, or the bullet would miss
     for (const e of this.enemies) e.update(e === held ? 0 : this.feat && e !== this.feat.target ? dt * 0.3 : dt, arena);
+    this.loud.left -= dt; this.blades();
     this.ship?.update(dt, { eye: arena.target.eye, pos: player.pos, alive: player.alive && this.falling < 0, easy: set.easy, world: map.collision, fx: this.fx, shoot: (from, end, hit) => this.shipFire(from, end, hit), sound: (n, at) => { if (n === 'charge') sound.charge(at); else { sound.explode(at); this.damage.blast(at, 9); } } });
     for (let i = this.enemies.length - 1; i >= 0; i--) if (this.enemies[i].gone) { map.scene.remove(this.enemies[i].object); this.enemies.splice(i, 1); }
     if (this.isMountain()) this.map.watchers(this.enemies.filter((e) => !e.dead));
     if (this.isTrain()) this.train.people = this.enemies.filter((e) => !e.dead).map((e) => e.pos);
 
     this.collect(dt); this.interactions(dt); this.talk(dt); this.people(dt);
-    if (player.alive && !this.feat) this.runner.update(dt);
+    if (player.alive && !this.feat && !this.scene) this.runner.update(dt);
     if (!last && !this.feat && this.endIn > 0 && (this.endIn -= dt) <= 0) this.over = 'complete';
     map.lights.haste = this.feat ? 1 / this.feat.speed : 1;
     map.update(dt, this.time, eye);
     this.damage.update(dt, arena.target.eye); this.fx.update(this.feat ? Math.max(dt, real * (this.feat.landed ? 0.45 : 0.14)) : dt);
-    if (last) this.frameLast(real, last); else if (this.feat) this.frameFeat(real, this.feat); else this.frameCamera(dt);
+    if (last) this.frameLast(real, last); else if (this.feat) this.frameFeat(real, this.feat); else if (this.scene || this.landed) this.frameOwn(real); else this.frameCamera(dt);
     this.ambience(last ? 0 : fighting);
-    if (!last && !this.feat) this.drawHud(dt);
+    if (!last && !this.feat && !this.scene && !this.landed) this.drawHud(dt);
     sound.update(dt);
   }
 
@@ -481,7 +567,15 @@ export class Game {
     this.sound.ear = { x: cam.position.x, z: cam.position.z, yaw };
   }
 
+  /** Falling, or coming round. */
+  private frameOwn(real: number) {
+    const u = this.view.grade.uniforms, cam = this.view.camera; this.scene?.frame(cam); cam.updateMatrixWorld(true); this.jolt = Math.max(0, this.jolt - real * 3);
+    u.uHurt.value = 0; u.uLow.value = this.scene?.kind === 'wake' ? 0.5 * (1 - Math.min(1, this.scene.t / 4)) : 0; u.uJolt.value = this.jolt; u.uFade.value = this.landed ? 1 : this.scene?.dark ?? 0;
+    this.sound.ear = { x: cam.position.x, z: cam.position.z, yaw: this.player.yaw };
+  }
+
   private ambience(fighting: number) {
+    if (this.scene instanceof Plunge) { this.sound.bed('wind', 0.2 + this.scene.rush * 0.9 * (1 - this.scene.dark), 420 + this.scene.rush * 900); return; }
     const s = this.sound; s.playing = !this.last; s.tension = fighting ? Math.min(1, 0.65 + fighting * 0.1) : 0;
     if (this.isTrain()) {
       const m = this.train, inside = m.indoors(this.player.pos.z), sec = m.section.surface;
@@ -493,6 +587,9 @@ export class Game {
     } else if (this.isMountain()) {
       const k = this.map.storm.strength, inside = this.map.indoors(this.player.pos.x, this.player.pos.z);
       s.bed('wind', (0.1 + k * 0.62) * (inside ? 0.4 : 1), (380 + k * 520) * (inside ? 0.6 : 1)); s.bed('hum', this.map.engine(this.player.pos) * 0.9); s.bed('rail', this.map.engine(this.player.pos) * 0.4, 110);
+    } else if (this.isValley()) {
+      const { pos } = this.player, inside = this.map.indoors(pos.x, pos.z), near = Math.max(0, 1 - Math.abs(pos.z - streamZ(pos.x)) / 22);
+      s.bed('wind', inside ? 0.03 : 0.075, inside ? 260 : 430); s.bed('rain', near * near * 0.3, 2400); s.bed('hum', this.map.hum(pos) * 0.9 + (inside ? 0.18 : 0)); s.bed('rail', this.map.train === 'coming' ? 0.45 * this.map.nearing : 0, 170);
     } else { s.bed('rain', 0.07); s.bed('hum', 0.35); }
   }
 
@@ -504,10 +601,10 @@ export class Game {
       let text = '';
       if (p.kind === 'stim') { if (pl.giveStim()) text = this.input.touch ? 'Med stim' : 'Med stim  [Q]'; }
       else if (p.kind === 'ammo') {
-        const id = (['smg', 'shotgun'] as const).filter((w) => pl.ammo[w] && pl.ammo[w]!.reserve < WEAPONS[w].maxReserve).sort((a, b) => pl.ammo[a]!.reserve / WEAPONS[a].maxReserve - pl.ammo[b]!.reserve / WEAPONS[b].maxReserve)[0];
-        if (id && pl.give(id, id === 'smg' ? 34 : 7)) text = `${WEAPONS[id].name} ammo`;
-        else if (!pl.ammo.smg && !pl.ammo.shotgun) text = '';
-      } else { const isNew = !pl.ammo[p.kind]; if (pl.give(p.kind, p.kind === 'smg' ? 96 : 18)) text = isNew ? `New weapon: ${WEAPONS[p.kind].name}` : `${WEAPONS[p.kind].name} ammo`; }
+        const id = (['smg', 'shotgun', 'rifle'] as const).filter((w) => pl.ammo[w] && pl.ammo[w]!.reserve < WEAPONS[w].maxReserve).sort((a, b) => pl.ammo[a]!.reserve / WEAPONS[a].maxReserve - pl.ammo[b]!.reserve / WEAPONS[b].maxReserve)[0];
+        if (id && pl.give(id, { smg: 34, shotgun: 7, rifle: 24 }[id])) text = `${WEAPONS[id].name} ammo`;
+        else if (!pl.ammo.smg && !pl.ammo.shotgun && !pl.ammo.rifle) text = '';
+      } else { const isNew = !pl.ammo[p.kind]; if (pl.give(p.kind, p.kind === 'smg' ? 96 : p.kind === 'rifle' ? 72 : 18)) text = isNew ? `New weapon: ${WEAPONS[p.kind].name}` : `${WEAPONS[p.kind].name} ammo`; }
       if (!text) continue;
       this.toast(text); this.sound.pickup(); this.map.scene.remove(p.object); this.pickups.splice(i, 1);
     }
@@ -563,16 +660,17 @@ export class Game {
       else if (t > 0 && t < RIDE_SECS) this.hud.notice('飛行中', 'In flight', null);
       else this.hud.quietLine();
     }
+    if (this.isValley()) this.hud.ear(this.noise, this.suspected, this.enemies.some((e) => e.alert && !e.dead));
     if (this.isMountain()) this.hud.storm(this.map.storm.phase, this.map.storm.left);
     const a = p.ammo[p.weapon]!;
     this.hud.update(dt, {
-      health: p.health, stims: p.stims, mag: a.mag, magSize: p.spec.mag, reserve: p.spec.endless ? null : a.reserve, weapon: p.spec.name, owned: (['pistol', 'smg', 'shotgun'] as WeaponId[]).map((w) => ({ on: !!p.ammo[w], now: w === p.weapon, name: WEAPONS[w].name, mag: p.ammo[w]?.mag ?? 0, reserve: WEAPONS[w].endless ? null : p.ammo[w]?.reserve ?? 0 })),
+      health: p.health, stims: p.stims, mag: a.mag, magSize: p.spec.mag, reserve: p.spec.endless ? null : a.reserve, weapon: p.spec.name, owned: WEAPON_ORDER.map((w) => ({ on: !!p.ammo[w], now: w === p.weapon, name: WEAPONS[w].name, mag: p.ammo[w]?.mag ?? 0, reserve: WEAPONS[w].endless ? null : p.ammo[w]?.reserve ?? 0 })),
       spread: p.spread, aim: p.aim, fov: this.view.camera.fov, reloading: p.reloadLeft > 0, detail: this.detail, mark, braced: p.crouch > 0.6,
     });
   }
 
   dispose() {
-    this.view.grade.uniforms.uFade.value = 0; this.last?.dispose(this.view.camera); this.feat?.dispose(this.view.camera); this.hud.film(false);
+    this.view.grade.uniforms.uFade.value = 0; this.last?.dispose(this.view.camera); this.feat?.dispose(this.view.camera); this.scene?.dispose(); this.hud.film(false);
     free(this.player.rig, this.view.renderer); // It hangs on the camera, not in the map
     this.view.camera.clear();
     this.sound.quiet();

@@ -34,6 +34,7 @@ You are a courier. Paracetamol, a fixer, has data that proves the Orison Group i
 | 3 | Northbound | Train | First playable |
 | 4 | Runaway | Train | Later |
 | 5 | Whiteout | Mountain | First playable; follows Northbound |
+| 6 | Treeline | Mountain, then valley | First playable; design in `2026-12-26-treeline-design.md` |
 
 ### Dead Drop
 Walk from the alley to the noodle bar, talk to Paracetamol, survive the ambush, fight up the avenue, pull the data in the plaza while it is attacked, reach the station gates.
@@ -58,6 +59,9 @@ Orison has cut the network, so the proof cannot leave the train. An old radio st
 | Go out to the terrace | The wind drops. The mast is sending, the valley wakes up window by window, and Paracetamol is back on the radio. |
 
 The conductor talks by radio all the way. Paracetamol is only heard at the end, because nothing reaches the city before that.
+
+### Treeline
+Whiteout did not end it: Orison comes back for the desk. The player is driven off the terrace, falls into the valley, and finds a better rifle in a wrecked car. Through a wood where patrols listen, past a dead tank, into the power station Orison switched off. Three breakers and the desk bring the light back to District 9; the train picks the player up below. Full design: `2026-12-26-treeline-design.md`.
 
 ## Play
 - Move, sprint, jump, crouch, aim, fire, reload, interact.

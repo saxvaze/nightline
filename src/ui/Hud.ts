@@ -38,6 +38,7 @@ export class Hud {
   private markText = el('span');
   private markEl = el('div', 'mark', el('i'), this.markText);
   private lineEl = el('div', 'line');
+  private cutEl = el('div', 'cuts');
   private hitLeft = 0;
   private last = '';
 
@@ -46,13 +47,13 @@ export class Hud {
   private reel = el('div', 'reel', el('i'), el('i'), this.reelText);
 
   constructor(private host: HTMLElement) {
-    this.root.append(this.markEl, this.hurtEl, this.cross, this.hitEl, this.obj, this.lineEl, el('div', 'vitals', el('div', 'hp', this.hp, el('div', 'bar', this.bar)), this.stims), this.ammo, this.promptEl, this.sub, this.toasts);
+    this.root.append(this.cutEl, this.markEl, this.hurtEl, this.cross, this.hitEl, this.obj, this.lineEl, el('div', 'vitals', el('div', 'hp', this.hp, el('div', 'bar', this.bar)), this.stims), this.ammo, this.promptEl, this.sub, this.toasts);
     host.append(this.root, this.reel);
     this.show(false);
   }
 
   show(on: boolean) { this.root.hidden = !on; this.root.classList.toggle('touch', !!this.pad); this.pad?.show(on); }
-  clear() { this.subtitle(null); this.prompt('', 0); this.toasts.replaceChildren(); this.hurtEl.replaceChildren(); this.lineEl.textContent = ''; this.lineEl.className = 'line'; this.last = ''; this.markEl.hidden = true; }
+  clear() { this.subtitle(null); this.prompt('', 0); this.toasts.replaceChildren(); this.hurtEl.replaceChildren(); this.cutEl.replaceChildren(); this.lineEl.textContent = ''; this.lineEl.className = 'line'; this.last = ''; this.markEl.hidden = true; }
 
   /** Everything else on the screen steps aside, but stays under the fingers. */
   film(on: boolean) { this.host.classList.toggle('filming', on); this.reelText.replaceChildren(); }
@@ -72,6 +73,12 @@ export class Hud {
   private get brace() { return this.pad ? 'Crouch to brace' : 'Hold C to brace'; }
   toast(text: string) { const t = el('div', '', text); this.toasts.append(t); setTimeout(() => t.remove(), 2600); while (this.toasts.childElementCount > 3) this.toasts.firstElementChild!.remove(); }
   hit(head: boolean, kill: boolean) { this.hitLeft = kill ? 0.3 : 0.14; this.hitEl.className = `hitmark on${head ? ' head' : ''}${kill ? ' kill' : ''}`; }
+  /** A knife went across the visor: three long scratches that heal in a moment. They pass beside the middle, never over it. */
+  slash() {
+    const side = Math.random() < 0.5 ? -1 : 1, cut = (at: number, long: number, wide: number) => { const x = side * (190 + at), y = -30 + at * 0.4, dx = -side * long * 0.42, dy = long; return `M${x} ${y - dy / 2}Q${x + dx * 0.45 + wide} ${y} ${x + dx} ${y + dy / 2}Q${x + dx * 0.45 - wide} ${y} ${x} ${y - dy / 2}Z`; };
+    const box = el('i'); box.innerHTML = `<svg viewBox="-500 -280 1000 560" preserveAspectRatio="xMidYMid slice">${[[0, 330, 5], [62, 430, 8], [120, 300, 4]].map(([a, l, w]) => `<path d="${cut(a, l, w + 5)}" class="glow"/><path d="${cut(a, l, w)}"/>`).join('')}</svg>`;
+    this.cutEl.append(box); setTimeout(() => box.remove(), 1500); while (this.cutEl.childElementCount > 3) this.cutEl.firstElementChild!.remove();
+  }
   hurtFrom(angle: number) { const a = el('i'); a.style.transform = `rotate(${-angle}rad)`; this.hurtEl.append(a); setTimeout(() => a.remove(), 900); while (this.hurtEl.childElementCount > 5) this.hurtEl.firstElementChild!.remove(); }
 
   /** Train only: what is under the wheels, and what is about to be. */
@@ -91,6 +98,12 @@ export class Hud {
 
   /** Takes the line away again. */
   quietLine() { if (!this.last) return; this.last = ''; this.lineEl.className = 'line'; }
+  /** Forest only: how far off the player is heard, and whether anybody has pricked up their ears. */
+  ear(metres: number, suspected: number, found: boolean) {
+    const [jp, en] = found ? ['発見', 'They have found you'] : suspected > 0.05 ? ['気配', 'Somebody heard you'] : metres < 3 ? ['静か', metres < 0.5 ? 'Silent' : 'Quiet'] : metres < 12 ? ['足音', 'Heard close by'] : ['騒音', 'Heard far off'], key = jp + en;
+    if (key === this.last) return;
+    this.last = key; this.lineEl.className = `line on${!found && suspected > 0.05 ? ' soon' : ''}`; this.lineEl.replaceChildren(el('b', '', jp), el('span', '', en));
+  }
   /** Mountain only: the weather. Counts down to a gust, and then to the end of it. */
   storm(phase: StormPhase, left: number) {
     const secs = Math.max(1, Math.ceil(left)), key = phase === 'clear' ? phase : phase + secs;

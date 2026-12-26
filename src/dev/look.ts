@@ -3,6 +3,7 @@ import type { App } from '../core/App';
 import type { WeaponId } from '../core/Save';
 import type { Act } from '../entities/acting';
 import { GUARDS, HEAVY, humanoid } from '../entities/figures';
+import { PROWL, RAISE_A, RAISE_B, RUNNER, SPRINT, STAND, slash } from '../entities/runnerLook';
 import { Mako } from '../entities/mako';
 import { droneModel } from '../entities/drone';
 import { STILL } from '../entities/Player';
@@ -12,6 +13,7 @@ import { makeMaterials, neonEnvironment } from '../world/materials';
 import { flyerModel, type FlyerKind } from '../world/flyers';
 import { crate, planter, roadBarrier, shieldBarrier, vendingMachine } from '../world/props';
 import { Sculpt } from '../world/sculpt';
+import { EXHIBITS, nightScene } from './steelLook';
 
 type V = [number, number, number];
 
@@ -49,13 +51,13 @@ export function makeLook(app: App) {
       if (app.game) app.game.player.rig.visible = !!o.gun;
       hold((dt) => { aim(from, to, fov); map.update(o.live === false ? 0 : dt, time, app.view.camera.position); });
     },
-    show(what: 'cars' | 'guns' | 'people' | 'props' | 'drone' | 'flyers' | CarKind | WeaponId, turn = 0.6, zoom = 1, height = 0.35) {
+    show(what: 'cars' | 'guns' | 'people' | 'props' | 'drone' | 'flyers' | 'runner' | CarKind | WeaponId | keyof typeof EXHIBITS, turn = 0.6, zoom = 1, height = 0.35) {
       const scene = new THREE.Scene(), mats = makeMaterials({ wet: 1, rim: 0x1c2a4c }), row: THREE.Object3D[] = [];
       scene.background = new THREE.Color(0x14171f); scene.environment = neonEnvironment(app.view.renderer, 'city'); scene.environmentIntensity = 0.42;
       const key = new THREE.PointLight('#ffd9a8', 60, 30, 1.7), rim = new THREE.PointLight('#58c8ff', 50, 30, 1.7);
       key.position.set(-3, 4, 4); rim.position.set(4, 3, -3.5); scene.add(key, rim, new THREE.HemisphereLight(0x4a62a0, 0x1a0f1c, 1.1));
       // A floor to stand on and one hard light, so shape and shadow can be judged. Guns float.
-      const flat = what === 'guns' || what === 'drone' || what === 'pistol' || what === 'smg' || what === 'shotgun' || what === 'flyers', sun = new THREE.SpotLight('#fff1de', 420, 40, 0.7, 0.5, 1.8);
+      const flat = what === 'guns' || what === 'drone' || what === 'pistol' || what === 'smg' || what === 'shotgun' || what === 'rifle' || what === 'flyers', sun = new THREE.SpotLight('#fff1de', 420, 40, 0.7, 0.5, 1.8);
       sun.position.set(-5, 8, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.02; sun.shadow.bias = -0.0004; scene.add(sun, sun.target); if (flat) sun.intensity = 160;
       if (!flat) { const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshStandardMaterial({ color: 0x3c424d, roughness: 0.55, metalness: 0 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.002; scene.add(floor); }
       scene.background = new THREE.Color(0x2a303b);
@@ -63,23 +65,30 @@ export function makeLook(app: App) {
       const car = (k: CarKind) => carModel(mats, k, { paint: { coupe: 0xc01b24, sedan: 0x18307e, hatch: 0xf0efe9, wedge: 0x20242e, van: 0x8f979f }[k], under: k === 'wedge' ? '#ff2f7d' : k === 'coupe' ? '#35e0ff' : undefined, taxi: k === 'sedan', stripe: k === 'coupe' ? 0xf0f0f0 : undefined });
       const prop = (f: (s: Sculpt) => void) => { const s = new Sculpt(); f(s); return s.build(mats.model); };
       if (what === 'cars') { row.push(...(['coupe', 'sedan', 'hatch', 'wedge', 'van'] as const).map(car)); gap = 3.4; size = 2.4; }
-      else if (what === 'people') { row.push(...GUARDS.map((l) => humanoid(mats, l)), humanoid(mats, HEAVY), (() => { const m = new Mako(mats, 0, 0, 0, 0); m.update(0.03, { eye: new THREE.Vector3(0, 1.6, -4), line: null, threat: null }); return m.root; })()); gap = 1.05; eye = 0.95; size = 1.05; }
+      else if (what === 'people') { row.push(...GUARDS.map((l) => humanoid(mats, l)), humanoid(mats, HEAVY), humanoid(mats, RUNNER), (() => { const m = new Mako(mats, 0, 0, 0, 0); m.update(0.03, { eye: new THREE.Vector3(0, 1.6, -4), line: null, threat: null }); return m.root; })()); gap = 1.05; eye = 0.95; size = 1.05; }
+      else if (what === 'runner') { row.push(...[STAND, PROWL, SPRINT, RAISE_A, slash(0, 0.5), slash(0, 1), RAISE_B, slash(1, 0.5)].map((p) => humanoid(mats, RUNNER, p))); gap = 1.15; eye = 0.95; size = 1.05; }
       else if (what === 'guns') { row.push(...WEAPON_ORDER.map((w) => weaponModel(w, mats, false).root)); gap = 0.7; eye = 0; size = 0.3; }
       else if (what === 'props') { row.push(prop((s) => roadBarrier(s, 0, 0, false, 3)), prop((s) => shieldBarrier(s, 0, 0, false)), prop((s) => crate(s, 'case', 0, 0, 0, 1.6, 1.1, 1.2, 0x2f5a4c)), prop((s) => crate(s, 'wood', 0, 0, 0, 1.4, 1.3, 1.4, 0x7a5230)), prop((s) => vendingMachine(s, 0, 0, 0, '#35e0ff', 2)), prop((s) => planter(s, 0, 0, 5)), prop((s) => motorbike(s, 0, 0, 0, 0.5, 0x8f1420, '#35e0ff'))); gap = 3; size = 2.4; }
       else if (what === 'flyers') { row.push(...(['courier', 'taxi', 'police', 'racer', 'sedan', 'bus', 'hauler'] as FlyerKind[]).map((k) => { const g = new THREE.Group(); g.add(new THREE.Mesh(flyerModel(k), mats.model)); return g; })); gap = 5; eye = 1; size = 4; }
       else if (what === 'drone') { row.push(droneModel(mats)); eye = 0; size = 0.5; }
-      else if (what === 'pistol' || what === 'smg' || what === 'shotgun') { row.push(weaponModel(what, mats, true).root); eye = 0; size = 0.25; }
-      else { row.push(car(what)); size = 1.4; }
+      else if (what === 'pistol' || what === 'smg' || what === 'shotgun' || what === 'rifle') { row.push(weaponModel(what as WeaponId, mats, true).root); eye = 0; size = 0.25; }
+      else if (what === 'army' || what === 'power' || EXHIBITS[what]) { const names = EXHIBITS[what] ? [what] : Object.keys(EXHIBITS).filter((k) => EXHIBITS[k].group === what); gap = Math.max(...names.map((k) => EXHIBITS[k].wide)) * 0.8; row.push(...names.map((k) => prop((s) => EXHIBITS[k].draw(s)))); size = gap * 0.55; eye = 1.1; }
+      else { row.push(car(what as CarKind)); size = 1.4; }
       row.forEach((o, i) => { o.position.x += (i - (row.length - 1) / 2) * gap; o.rotation.y = turn; scene.add(o); });
       const wide = ((row.length - 1) * gap) / 2 + size, d = (Math.max(wide / app.view.camera.aspect, size) * 2.4) / zoom;
       if (app.game) app.game.player.rig.visible = false;
       app.view.setScene(scene, null, []);
       hold(() => aim([0, eye + d * height, d], [0, eye, 0], 45));
     },
+    /** Big things of the valley under the moon: one by name, or all of 'army' or 'power' in a row. From, to; `boxes` shows what is solid. Returns the triangles. */
+    night(what: string, from: V = [-7, 1.7, -8], to: V = [0, 1.1, 0], o: { fov?: number; boxes?: boolean; indoor?: boolean } = {}) {
+      const names = what === 'army' || what === 'power' ? Object.keys(EXHIBITS).filter((k) => EXHIBITS[k].group === what) : [what], { scene, tris } = nightScene(app.view.renderer, makeMaterials({ wet: 0, rim: 0x1a2c44 }), names, o);
+      if (app.game) app.game.player.rig.visible = false; app.view.setScene(scene, null, []); hold(() => aim(from, to, o.fov ?? 50)); return tris;
+    },
     /** Your own hands during a mission: `reload` from 0 to 1, `aim` from 0 to 1, or a sprint at some point of a stride. */
     hands(id: WeaponId, o: { reload?: number; aim?: number; sprint?: number; stride?: number; at?: V; yaw?: number; pitch?: number } = {}) {
       const g = app.game!, p = g.player as unknown as Record<string, number>, kit = g.player;
-      kit.ammo[id] ??= { mag: 6, reserve: 40 }; kit.weapon = id; kit.rig.visible = true;
+      kit.ammo[id] ??= { mag: id === 'rifle' ? 17 : 6, reserve: 40 }; kit.weapon = id; kit.rig.visible = true;
       if (o.at) kit.pos.set(...o.at);
       kit.yaw = o.yaw ?? kit.yaw; kit.pitch = o.pitch ?? 0;
       hold((dt) => {
@@ -105,7 +114,7 @@ export function makeLook(app: App) {
       app.step = (dt) => app.view.render(dt * 0.001);
     },
     /** A great shot at the nearest guard from `dist` metres, `t` seconds in and frozen there. `from` and `to` say where the player and the guard stand. */
-    shot(t = 0.6, o: { from?: V; to?: V; weapon?: 'pistol' | 'smg'; text?: boolean } = {}) {
+    shot(t = 0.6, o: { from?: V; to?: V; weapon?: 'pistol' | 'smg' | 'rifle'; text?: boolean } = {}) {
       const g = app.game!, p = g.player, k = g as unknown as { featAt: number; showcase(...a: unknown[]): boolean; feat: { t: number } | null }; app.step = step;
       if (o.from) p.pos.set(...o.from); const e = g.enemies.find((q) => !q.dead && q.kind !== 'drone' && o.to) ?? g.enemies.filter((q) => !q.dead && q.kind !== 'drone').sort((a, b) => a.pos.distanceTo(p.pos) - b.pos.distanceTo(p.pos))[0] ?? g.spawn('guard', 0, 0);
       if (o.to) e.pos.set(...o.to); const at = e.eye(), eye = p.eye(); e.yaw = Math.atan2(at.x - eye.x, at.z - eye.z) + Math.PI; e.yaw = Math.atan2(-(eye.x - at.x), -(eye.z - at.z)); e.alert = true;

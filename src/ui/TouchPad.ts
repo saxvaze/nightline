@@ -17,7 +17,7 @@ const ICONS = {
 type Icon = keyof typeof ICONS;
 const icon = (n: Icon) => { const s = el('i'); s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`; return s; };
 
-type Key = 'fire' | 'aim' | 'jump' | 'crouch' | 'reload' | 'stim' | 'use' | 'pause' | 'weapon1' | 'weapon2' | 'weapon3';
+type Key = 'fire' | 'aim' | 'jump' | 'crouch' | 'reload' | 'stim' | 'use' | 'pause' | 'weapon1' | 'weapon2' | 'weapon3' | 'weapon4';
 /** Share of the width that belongs to the left thumb, and how high up the stick may be taken. */
 const LEFT = 0.42, TOP = 0.2;
 interface Finger { key: Key | null; stick: boolean; x0: number; y0: number; x: number; y: number; t: number; out: [number, number] }
@@ -34,6 +34,7 @@ export class TouchPad {
   private useText = el('span');
   private useBar = el('u');
   private stims = el('em');
+  private row!: HTMLElement;
   private cards: { root: HTMLElement; name: HTMLElement; count: HTMLElement }[] = [];
   private hintMove = el('p', 'hint move', 'Drag to walk');
   private hintLook = el('p', 'hint look', 'Swipe to look');
@@ -44,7 +45,7 @@ export class TouchPad {
 
   constructor(host: HTMLElement, private input: Input, private act: { pause(): void }) {
     const key = (k: Key, label: string, ...inside: Node[]) => { const b = el('div', `key ${k}`, ...inside); b.dataset.key = k; b.setAttribute('role', 'button'); b.setAttribute('aria-label', label); this.keys[k] = b; return b; };
-    const cards = el('div', 'cards'); for (const k of ['weapon1', 'weapon2', 'weapon3'] as const) { const name = el('small'), count = el('b'), root = key(k, 'Weapon', name, count); this.cards.push({ root, name, count }); cards.append(root); }
+    const cards = (this.row = el('div', 'cards')); for (const k of ['weapon1', 'weapon2', 'weapon3', 'weapon4'] as const) { const name = el('small'), count = el('b'), root = key(k, 'Weapon', name, count); this.cards.push({ root, name, count }); cards.append(root); }
     this.root.append(this.base, this.hintMove, this.hintLook, cards, key('fire', 'Fire', icon('fire')), key('aim', 'Aim', icon('aim')), key('jump', 'Jump', icon('jump')), key('crouch', 'Crouch', icon('crouch')), key('reload', 'Reload', icon('reload')), key('stim', 'Med stim', icon('stim'), this.stims), key('use', 'Use', this.useText, this.useBar), key('pause', 'Pause', icon('pause')));
     this.keys.use.hidden = true; host.append(this.root); this.show(false);
     const on = (n: string, f: (e: TouchEvent) => void) => this.root.addEventListener(n, (e) => { e.preventDefault(); f(e as TouchEvent); }, { passive: false });
@@ -129,6 +130,7 @@ export class TouchPad {
     this.keys.aim.classList.toggle('set', this.aiming); this.keys.crouch.classList.toggle('set', this.crouched);
     this.keys.reload.classList.toggle('off', s.mag >= s.magSize || s.reserve === 0); this.keys.reload.classList.toggle('want', s.mag <= s.magSize * 0.25 && !s.reloading && s.reserve !== 0);
     this.keys.stim.classList.toggle('off', !s.stims); this.keys.stim.classList.toggle('want', s.stims > 0 && s.health <= 35); text(this.stims, String(s.stims));
+    this.row.classList.toggle('four', s.owned.every((o) => o.on)); // Four have to fit between the thumbs
     s.owned.forEach((o, i) => {
       const c = this.cards[i]; c.root.hidden = !o.on; if (!o.on) return;
       c.root.classList.toggle('set', o.now); c.root.classList.toggle('dry', o.now && s.mag <= s.magSize * 0.25);

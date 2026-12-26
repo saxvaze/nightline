@@ -87,14 +87,16 @@ const FAR = 18, COARSE = 0.1;
 export class Blocks {
   private pairs: { near: THREE.Mesh; far: THREE.Mesh; ball: THREE.Sphere; until: number }[] = [];
   private ball = new THREE.Sphere();
+  private from = FAR;
 
   constructor(scene: THREE.Object3D) {
-    if (!DETAIL.lite) return;
+    const own = scene.userData.coarse as number | undefined; if (!DETAIL.lite && !own) return; // A computer needs this only on a map that asks for it
+    if (!DETAIL.lite) this.from = own!; const cell = DETAIL.lite ? COARSE : COARSE * 0.7;
     const list: THREE.Mesh[] = []; scene.traverse((o) => { if (o instanceof THREE.Mesh && o.type === 'Mesh' && !(o instanceof THREE.InstancedMesh) && !(o instanceof THREE.SkinnedMesh) && !Array.isArray(o.material) && o.material.userData.dull && o.geometry.index && o.geometry.index.count > 9000) list.push(o); });
     for (const near of list) {
-      const g = near.geometry.clone(); if (!simplify(g, COARSE)) { g.dispose(); continue; }
+      const g = near.geometry.clone(); if (!simplify(g, cell)) { g.dispose(); continue; }
       if (g.attributes.position.count > near.geometry.index!.count * 0.7) { g.dispose(); continue; }
-      const far = new THREE.Mesh(weld(g), near.material); far.matrixAutoUpdate = near.matrixAutoUpdate; far.matrix.copy(near.matrix); far.layers.mask = near.layers.mask; far.receiveShadow = near.receiveShadow; far.castShadow = near.castShadow; far.userData = { coarse: true, noShadow: near.userData.noShadow }; far.visible = false;
+      const far = new THREE.Mesh(weld(g), near.material); far.matrixAutoUpdate = near.matrixAutoUpdate; far.matrix.copy(near.matrix); far.layers.mask = near.layers.mask; far.receiveShadow = near.receiveShadow; far.castShadow = DETAIL.lite && near.castShadow; /* on a computer it is only seen from far beyond any lamp */ far.userData = { coarse: true, noShadow: near.userData.noShadow }; far.visible = false;
       if (!near.geometry.boundingSphere) near.geometry.computeBoundingSphere();
       near.parent!.add(far); this.pairs.push({ near, far, ball: near.geometry.boundingSphere!, until: near.userData.until ?? Infinity });
     }
@@ -102,7 +104,7 @@ export class Blocks {
 
   update(eye: THREE.Vector3) {
     for (const { near, far, ball, until } of this.pairs) {
-      const away = this.ball.copy(ball).applyMatrix4(near.matrixWorld).distanceToPoint(eye), on = far.visible ? away > FAR - 2 : away > FAR; // Not back and forth on the line
+      const away = this.ball.copy(ball).applyMatrix4(near.matrixWorld).distanceToPoint(eye), on = far.visible ? away > this.from - 2 : away > this.from; // Not back and forth on the line
       far.visible = on && away < until; near.visible = !on;
     }
   }

@@ -74,6 +74,8 @@ export class Player {
   get alive() { return this.health > 0; }
   /** The glow of a hot barrel, which is not seen until somebody fires twice. */
   get glow() { return this.models.get('pistol')!.heat!; }
+  /** What the sight of the rifle shows: also something the picture has not drawn before. */
+  get reticle() { return this.models.get('rifle')!.reticle!; }
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
   get eyeHeight() { return lerp(STAND, DUCK, this.crouch); }
   eye(out = new THREE.Vector3()) { return out.set(this.pos.x, this.pos.y + this.eyeHeight, this.pos.z); }
@@ -117,7 +119,7 @@ export class Player {
 
   update(dt: number, input: Input, world: CollisionWorld, set: Settings, shake: ShakeFrame) {
     // Look
-    const sens = 0.0021 * (input.touch ? set.touchSpeed : set.sensitivity) * lerp(1, 0.62, this.aim);
+    const sens = 0.0021 * (input.touch ? set.touchSpeed : set.sensitivity) * lerp(1, this.weapon === 'rifle' ? 0.48 : 0.62, this.aim);
     this.yaw -= input.lookX * sens;
     this.pitch = clamp(this.pitch - input.lookY * sens * (set.invertY ? -1 : 1), -1.5, 1.5);
     this.swayX = damp(this.swayX, clamp(-input.lookX * 0.0011, -0.05, 0.05), 12, dt);
@@ -171,11 +173,11 @@ export class Player {
     WEAPON_ORDER.forEach((w, i) => { if (input.hit(`weapon${i + 1}` as 'weapon1')) this.select(w); });
     if (input.wheel) this.select(order[(order.indexOf(this.swapTo ?? this.weapon) + (input.wheel > 0 ? 1 : -1) + order.length) % order.length]);
     if (this.swapTo) { this.swap += dt * 7; if (this.swap >= 1) { this.weapon = this.swapTo; this.swapTo = null; this.swap = 1; } }
-    else { this.swap = Math.max(0, this.swap - dt * 5); this.sinceDraw = this.swap > 0 ? 0 : this.sinceDraw + dt; }
+    else { this.swap = Math.max(0, this.swap - dt * (this.weapon === 'rifle' ? 3.9 : 5)); this.sinceDraw = this.swap > 0 ? 0 : this.sinceDraw + dt; }
 
     const spec = this.spec, ammo = this.ammo[this.weapon]!;
     this.cooldown -= dt; this.sinceShot += dt;
-    this.aim = damp(this.aim, input.is('aim') && !this.swapTo && this.reloadLeft <= 0 && !run ? 1 : 0, 15, dt);
+    this.aim = damp(this.aim, input.is('aim') && !this.swapTo && this.reloadLeft <= 0 && !run ? 1 : 0, this.weapon === 'rifle' ? 11 : 15, dt); // A long gun comes up more slowly
     if (this.aim < 0.004) this.aim = 0;
 
     if (this.reloadLeft > 0) {
@@ -202,13 +204,13 @@ export class Player {
         const kick = spec.kick * lerp(1, 0.72, this.aim) * (1 - this.crouch * 0.2);
         // Nearly all of the kick springs back, so holding the trigger does not walk the aim off the target.
         this.recoil += kick; this.pitch = Math.min(1.5, this.pitch + kick * 0.06); this.yaw += (Math.random() - 0.5) * kick * 0.12;
-        this.kickBack = Math.min(1, this.kickBack + (spec.id === 'shotgun' ? 1 : 0.55));
+        this.kickBack = Math.min(1, this.kickBack + (spec.id === 'shotgun' ? 1 : spec.id === 'rifle' ? 0.72 : 0.55));
         this.bloom = Math.min(0.012, this.bloom + spec.kick * 0.1);
-        this.twist = (Math.random() - 0.5) * 2; this.heat = Math.min(1, this.heat + { pistol: 0.13, smg: 0.065, shotgun: 0.42 }[spec.id]);
+        this.twist = (Math.random() - 0.5) * 2; this.heat = Math.min(1, this.heat + { pistol: 0.13, smg: 0.065, shotgun: 0.42, rifle: 0.07 }[spec.id]);
       } else if (ammo.mag === 0 && input.hit('fire')) { this.events.sound('empty'); this.cooldown = 0.2; }
     }
     this.recoil = damp(this.recoil, 0, 15, dt);
-    this.kickBack = damp(this.kickBack, 0, 14, dt); this.heat = damp(this.heat, 0, 0.55, dt);
+    this.kickBack = damp(this.kickBack, 0, spec.id === 'rifle' ? 17 : 14, dt); this.heat = damp(this.heat, 0, 0.55, dt);
     this.lean = damp(this.lean, clamp((this.vel.x * Math.cos(this.yaw) - this.vel.z * Math.sin(this.yaw)) / 5, -1, 1), 7, dt);
   }
 
@@ -228,7 +230,7 @@ export class Player {
     // The train rolls about its own length (z), so split the roll by where you are looking.
     cam.position.set(this.pos.x + cos * bobX + shake.x, this.pos.y + this.eyeHeight + bobY - this.dip - thud * 0.022 + shake.y, this.pos.z - sin * bobX);
     cam.rotation.set(this.pitch + this.recoil + g.pitch - thud * 0.007 + shake.pitch + shake.roll * -sin, this.yaw + g.yaw + shake.yaw, shake.roll * cos + g.roll + thud * 0.006 * this.thudSide, 'YXZ');
-    const fov = lerp(set.fov + (this.rush * 13 + this.sprint * 4) * Math.min(1, set.shake), set.fov * (this.weapon === 'smg' ? 0.7 : 0.78), aim);
+    const fov = lerp(set.fov + (this.rush * 13 + this.sprint * 4) * Math.min(1, set.shake), set.fov * this.spec.zoom, aim);
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
 
     for (const [id, m] of this.models) m.root.visible = id === this.weapon && this.alive;
@@ -239,14 +241,14 @@ export class Player {
     // In a sprint the gun drops across the body and swings with the arms.
     const s = this.sprint * free * (1 - this.swap), beat = this.stride * Math.PI, swing = Math.cos(beat) * s, hop = Math.abs(Math.sin(beat)) * s, long = spec.id === 'pistol' ? 0.6 : 1;
     const stow = this.swap * this.swap, heal = Math.sin((this.stimAnim / 0.7) * Math.PI);
-    const short = spec.id === 'pistol', x = lerp(short ? 0.15 : 0.165, 0, aim), y = lerp(short ? -0.142 : -0.165, -m.sight, aim), z = lerp(spec.id === 'shotgun' ? -0.3 : short ? -0.41 : -0.36, short ? -0.42 : -0.37, aim);
+    const short = spec.id === 'pistol', x = lerp(short ? 0.15 : 0.165, 0, aim), y = lerp(short ? -0.142 : -0.165, -m.sight, aim), z = lerp(spec.id === 'shotgun' ? -0.3 : short ? -0.41 : -0.36, short ? -0.42 : spec.id === 'rifle' ? -0.335 : -0.37, aim);
     const work = spec.id === 'shotgun' && this.cooldown > 0 ? clamp(1 - Math.abs(spec.gap - this.cooldown - 0.5) * 5, 0, 1) : 0; // The pump, between two shots
     m.root.position.set(
       x + drift * 0.0018 - lean * 0.007 * loose + bobX * 0.7 + this.swayX * free + shake.x * 0.4 * free + gx - s * 0.05 * long + swing * 0.03,
       y - g.y * 0.5 + breathe + this.swayY * free + gy - stow * 0.32 - settle * 0.012 - heal * 0.25 - shake.y * 0.8 * free - s * 0.045 + hop * 0.03 - thud * 0.016,
-      z + stow * 0.05 + this.kickBack * (spec.id === 'shotgun' ? 0.1 : 0.045) + gz + s * 0.05);
+      z + stow * 0.05 + this.kickBack * (spec.id === 'shotgun' ? 0.1 : spec.id === 'rifle' ? 0.052 : 0.045) + gz + s * 0.05);
     m.root.rotation.set(
-      this.kickBack * (spec.id === 'shotgun' ? 0.2 : 0.09) * (1 - aim * 0.6) - stow * 0.75 - settle * 0.05 + sag * 0.0045 - work * 0.05 * loose + grx - heal * 0.5 - s * 0.16 * long + hop * 0.07 - thud * 0.05,
+      this.kickBack * (spec.id === 'shotgun' ? 0.2 : spec.id === 'rifle' ? 0.062 : 0.09) * (1 - aim * 0.6) - stow * 0.75 - settle * 0.05 + sag * 0.0045 - work * 0.05 * loose + grx - heal * 0.5 - s * 0.16 * long + hop * 0.07 - thud * 0.05,
       this.swayX * 1.4 * free + gry + stow * 0.45 + drift * 0.006 + this.kickBack * this.twist * 0.018 * loose + lerp(0.035, 0, aim) + s * 0.62 * long + swing * 0.07,
       -this.swayX * 1.6 * free + grz + stow * 0.4 - lean * 0.045 * loose + drift * 0.007 + this.kickBack * this.twist * 0.06 * loose + work * 0.1 * loose + shake.roll * 0.6 * free + s * 0.2 + swing * 0.09);
     // The left hand does the work of a reload; otherwise it rides on the gun, or on the pump of the shotgun.
@@ -266,8 +268,10 @@ export class Player {
     const open = spec.id === 'pistol' && ammo.mag === 0 && k < 0.8 ? 0.034 : 0;
     m.counter?.show(ammo.mag, spec.mag, this.reloadLeft > 0 ? k : null);
     // The slide flies back with every shot and springs home; on the SMG it is the bolt handle that dances
-    const [far, fast] = spec.id === 'pistol' ? [0.034, 0.03] : spec.id === 'smg' ? [0.024, 0.016] : [0, 1], t = this.sinceShot, cycle = far * (t < fast ? t / fast : Math.max(0, 1 - (t - fast) / (fast * 2.2)));
-    m.slide.position.z = Math.max(open, spec.id === 'shotgun' ? pump : cycle, load.slide);
+    const [far, fast] = spec.id === 'pistol' ? [0.034, 0.03] : spec.id === 'smg' ? [0.024, 0.016] : spec.id === 'rifle' ? [0.05, 0.024] : [0, 1], t = this.sinceShot, cycle = far * (t < fast ? t / fast : Math.max(0, 1 - (t - fast) / (fast * 2.2)));
+    m.slide.position.z = Math.max(open, spec.id === 'shotgun' ? pump : cycle, load.slide); if (m.handle) m.handle.position.z = load.slide;
+    // A fresh magazine is full, or holds whatever was left in the pockets
+    m.load?.(this.reloadLeft > 0 && k > RELOADS[spec.id].gone[0] ? Math.min(spec.mag, ammo.mag + ammo.reserve) : ammo.mag);
     if (m.heat) { const hot = Math.max(0, this.heat - 0.12); m.heat.visible = hot > 0.02; (m.heat.material as THREE.MeshBasicMaterial).color.set(spec.tracer).multiplyScalar(hot * 1.3); }
   }
 }
