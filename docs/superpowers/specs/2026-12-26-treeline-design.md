@@ -25,7 +25,7 @@ Fog and trunks hide everybody, so the ear decides. Noise carries, in metres: cre
 - **The runner** (kind `runner`): light armour, a knife with a hot edge, one narrow red slit for eyes. Health 60. 6.2 m/s: faster than a guard (3.7) and than walking (4.7), slower than a sprint (7.1). Comes from the side, dodging between trees, raises the knife 0.4 s before it strikes, so a step aside or a shot stops it. A cut costs 16 health and leaves scratches on the screen for a moment. Then it breaks away and comes again. At most two attack at once.
 
 ## The rifle
-`rifle`, "Meridian": full automatic, accurate far out, a real sight with more zoom, 24 rounds. Colour of its shots: `#d6ff45`. Found in the wrecked scout car a few steps from where the player wakes.
+`rifle`, "Meridian": full automatic, accurate far out, a real sight with more zoom, 24 rounds. Colour of its shots: `#d6ff45`. Found in the wrecked scout car a few steps from where the player wakes. It sounds like no other gun: a crack, struck steel on a level note, the bolt snapping home.
 
 ## The valley (map `valley`)
 North is -z. Everything walked on is at y 0. The cliff is behind the start.

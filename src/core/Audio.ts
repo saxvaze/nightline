@@ -149,7 +149,7 @@ export class Sound {
     for (let i = 0; i < count; i++) this.hiss(to, 0.012 + Math.random() * 0.018, gain * (0.4 + Math.random() * 0.6), 'bandpass', 2600 + Math.random() * 3600, 1800, 2.5, delay + Math.random() * over);
   }
 
-  /** Your guns fall from a high, clean note. Enemy guns are lower and rougher, so you can hear who is firing. */
+  /** Your guns fall from a high, clean note, and the rifle rings on a level one. Enemy guns are lower and rougher, so you can hear who is firing. */
   shot(kind: WeaponId | 'guard' | 'heavy' | 'drone', at?: At) {
     const o = this.out(at, at ? 0.8 : 0.62), v = 0.95 + Math.random() * 0.1; // No two shots quite alike
     if (o && !at) o.connect(this.space);
@@ -159,9 +159,13 @@ export class Sound {
     } else if (kind === 'smg') {
       this.zap(o, 2300 * v, 340, 0.07, 0.5, { ratio: 2.02, bend: 0.9, cut: 10000 }); this.tone(o, 'sine', 205, 58, 0.08, 0.8); this.hiss(o, 0.022, 0.5, 'highpass', 4200);
     } else if (kind === 'rifle') {
-      // A crack with a heavy blow under it. The rest is the valley: a low rush, then two far walls answering
-      this.zap(o, 1750 * v, 88, 0.15, 0.5, { ratio: 1.5, bend: 1.15, cut: 8200 }); this.hiss(o, 0.032, 0.62, 'highpass', 3000); this.tone(o, 'sine', 158, 36, 0.17, 0.95);
-      this.hiss(o, 0.34, 0.2, 'lowpass', 1700 * v, 150, 0.8, 0.02); this.hiss(o, 0.2, 0.05, 'bandpass', 760 * v, 340, 1.2, 0.19); this.hiss(o, 0.26, 0.034, 'bandpass', 520 * v, 240, 1.2, 0.36);
+      // A rail gun: a dry crack and a blow, then struck steel. Its notes stay level where every other gun's fall, and keep off the ping of a head hit (2349 and 3520 Hz)
+      this.hiss(o, 0.018, 0.75, 'highpass', 3400); this.hiss(o, 0.035, 0.55, 'bandpass', 2600 * v, 1600, 1); this.tone(o, 'sine', 240, 38, 0.14, 1.05);
+      for (const [f, g, d] of [[1240, 0.36, 0.18], [1790, 0.25, 0.14], [2860, 0.12, 0.07]]) this.tone(o, 'sine', f * v, f * v * 0.99, d, g, 0.002);
+      // The bolt: back, and home
+      this.hiss(o, 0.02, 0.85, 'bandpass', 3600, 2300, 2.4, 0.052); this.tone(o, 'square', 760 * v, 520, 0.02, 0.13, 0.052); this.hiss(o, 0.014, 0.45, 'bandpass', 5200, 4200, 3, 0.082);
+      // The valley: a low rush, then two far walls answering
+      this.hiss(o, 0.34, 0.16, 'lowpass', 1500 * v, 140, 0.8, 0.02); this.hiss(o, 0.2, 0.045, 'bandpass', 760 * v, 340, 1.2, 0.19); this.hiss(o, 0.26, 0.03, 'bandpass', 520 * v, 240, 1.2, 0.36);
     } else if (kind === 'shotgun') {
       this.zap(o, 900 * v, 55, 0.36, 0.65, { ratio: 1.41, bend: 1.4, cut: 6500 }); this.zap(o, 2100 * v, 90, 0.2, 0.4, { ratio: 2.76, bend: 1, cut: 11000 }); this.hiss(o, 0.05, 0.8, 'highpass', 2800); this.tone(o, 'sine', 150, 32, 0.3, 1.3); this.hiss(o, 0.26, 0.8, 'lowpass', 4200, 220);
       // Pump: latch, recharge, latch

@@ -49,7 +49,7 @@ This uploads the folder as it is and builds it there. `.vercelignore` lists what
 - **Running is felt.** A sprint lands on each foot, rolls from side to side and swings the gun (`src/entities/gait.ts`). It fades while aiming, and firing brings the gun back up at once: it is there for the feeling, never to spoil a shot.
 - **Hits read as electronics, not blood:** hexagons light up on armour, current runs over the body, and gear shorts out when somebody falls.
 - **An effect must not hide the target.** The flash shrinks when aiming, and the SMG's stays dim because it repeats 14 times a second.
-- **Shots sound like energy, with weight:** a falling `zap` over a low thump. Your guns are high and clean, enemy guns low and rough, so the ear can tell them apart as the colours do. Sounds that repeat a lot (shots, misses, hits) stay short and vary slightly.
+- **Shots sound like energy, with weight:** a falling `zap` over a low thump. Your guns are high and clean, enemy guns low and rough, so the ear can tell them apart as the colours do. The rifle alone does not fall: a dry crack, steel ringing on a level note, and its bolt. Keep that ring off 2349 and 3520 Hz, the ping of a head hit. Sounds that repeat a lot (shots, misses, hits) stay short and vary slightly.
 - **Big pads cross gaps.** Same pink, with arrowheads for the way they throw and a ring where they land. A big pad and its ring are always both visible from the run-up.
 - **Boost pads are pink** (`PAD_COLOR`), and nothing else the player can use is. Rings of light rise from them, so they are found at a glance in a fight.
 - **Cars, cover and people** are sculpted: rounded sections, bevelled edges, seams, bolts, cloth folds. A plain box is fine for a wall, never for something the player stands next to.
