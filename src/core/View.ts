@@ -5,11 +5,11 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Blocks, DETAIL } from '../world/detail';
 import { FIELD } from '../world/LampField';
 import { FLAT, SHADOWS, shadowed } from '../world/LightPool';
 import type { WetMirror } from '../world/WetGround';
+import { Glow } from './Glow';
 import { OcclusionPass } from './Occlusion';
 import { ourLight } from './lampReach';
 import { Pace } from './Pace';
@@ -83,7 +83,7 @@ export class View {
   unmirrored: THREE.Object3D[] = [];
   readonly grade: ShaderPass;
   private composer!: EffectComposer;
-  private bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.34, 0.6, 1.0);
+  private bloom = new Glow(0.34, DETAIL.lite ? 0.5 : 1);
   private world = new WorldPass(this.scene, this.camera);
   /** Also hands the picture of the world on to the effects, so it stays in the chain when it darkens nothing. */
   private occlusion = new OcclusionPass(this.camera, this.world.target);
@@ -108,8 +108,6 @@ export class View {
     host.append(this.renderer.domElement);
     this.grade = new ShaderPass(GRADE);
     this.camera.rotation.order = 'YXZ'; this.camera.layers.enable(FLAT);
-    // On a small screen nobody can tell a glow worked out at half the size
-    if (DETAIL.lite) { const whole = this.bloom.setSize.bind(this.bloom); this.bloom.setSize = (w, h) => whole(w >> 1, h >> 1); }
     this.setQuality('high');
     addEventListener('resize', () => this.resize());
   }

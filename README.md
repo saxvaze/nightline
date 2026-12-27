@@ -57,9 +57,19 @@ The controls appear by themselves. Hold the phone sideways.
 | Jump, Reload, Med stim | Tap |
 | Bottom row | Change weapon |
 
-On Android the game fills the screen from the first tap in the menu. An iPhone allows that only from the home screen: tap Share, then Add to Home Screen, and start it from its icon. **Full screen** in the title menu explains it.
-
 **Pink pads** on the ground throw you the way you are running. Use them to get out of trouble.
+
+#### Full screen
+
+**Android (Chrome):** the game fills the screen by itself from your first tap in a menu.
+
+**iPhone (Chrome or Safari):** as far as we know, no browser there lets a normal web page hide the address bar. Start the game from the home screen instead:
+
+1. Tap **Share**. In Chrome it is in the address bar.
+2. Choose **Add to Home Screen**.
+3. Start Nightline from its new icon. It opens without an address bar.
+
+**Full screen** in the title menu shows the same steps.
 
 ## Weapons
 | Weapon | Type | Colour of its shots | Good for |
