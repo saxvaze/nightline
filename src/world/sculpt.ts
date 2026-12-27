@@ -415,6 +415,13 @@ export class Sculpt {
     return this;
   }
 
+  /** Changes the colour of the part added last, point by point: worn edges, wet hems, dark folds. */
+  tint(f: (x: number, y: number, z: number, c: THREE.Color) => void): this {
+    const g = this.parts[this.parts.length - 1], p = g.attributes.position.array, q = g.attributes.color.array as Float32Array;
+    for (let i = 0; i < p.length; i += 3) { f(p[i], p[i + 1], p[i + 2], col.setRGB(q[i], q[i + 1], q[i + 2], THREE.LinearSRGBColorSpace)); q[i] = col.r; q[i + 1] = col.g; q[i + 2] = col.b; }
+    return this;
+  }
+
   box(surf: Surf, color: THREE.ColorRepresentation, x: number, y: number, z: number, w: number, h: number, d: number, o: Place & { r?: number } = {}) {
     const sharp = this.plain || (DETAIL.lite && Math.min(w, h, d) < 0.3);
     return this.add(sharp ? new THREE.BoxGeometry(w, h, d) : bevelBox(w, h, d, o.r ?? Math.min(0.02, Math.min(w, h, d) * 0.2)), surf, color, { ...o, x, y, z });

@@ -7,6 +7,7 @@ import { CAR_SIZE, addCar, carModel, motorbike, type CarKind, type CarOpts } fro
 import { CollisionWorld } from '../world/Collision';
 import { Flyers } from '../world/flyers';
 import { LightPool } from '../world/LightPool';
+import { LooseThings } from '../world/looseThings';
 import { hdr, makeMaterials, neonEnvironment } from '../world/materials';
 import { NavGrid } from '../world/Nav';
 import { PadField } from '../world/pads';
@@ -21,6 +22,7 @@ import { brickwork, grit } from '../world/textures';
 import { Weather } from '../world/Weather';
 import { WetMirror, type GroundKind } from '../world/WetGround';
 import { Barrier, type GameMap } from './GameMap';
+import { plazaKiosk } from '../world/plazaKiosk';
 
 const FRONT = 12.5;
 const FOG = 0x0b0e1d;
@@ -397,16 +399,15 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
 
   // ---- Data kiosk ---------------------------------------------------------
   const kiosk = new THREE.Vector3(0, 0, -87.4);
-  b.cyl(mats.matte, 0, 0, -92, 4.2, 0.4, { seg: 32, color: 0x565b68 }); b.cyl(mats.glow, 0, 0.4, -92, 4.0, 0.03, { seg: 32, color: hdr('#25d8ff', 0.5) }); b.cyl(mats.metal, 0, 0.42, -92, 3.7, 0.25, { seg: 32, color: 0x272a33 });
-  b.cyl(mats.metal, 0, 0.6, -92, 0.9, 2.2, { top: 0.5, seg: 8, color: 0x3a3f4c }); b.cyl(mats.glow, 0, 2.8, -92, 0.5, 0.06, { seg: 24, color: hdr('#7fe9ff', 5) });
+  plazaKiosk(props, b, -92, kiosk.z);
   world.add(0, 0, -92, 6, 0.66, 6); world.add(0, 0.66, -92, 1.5, 2.4, 1.5);
-  b.box(mats.metal, 0, 0, kiosk.z, 0.9, 1.15, 0.45, { color: 0x4a5060 }); b.box(mats.glow, 0, 1.2, kiosk.z + 0.12, 0.8, 0.5, 0.03, { rx: -0.45, color: hdr('#4fe8ff', 1.8) }); world.add(0, 0, kiosk.z, 0.9, 1.3, 0.45, { kind: 'metal' });
-  lights.add({ x: 0, y: 2.2, z: kiosk.z + 0.9, color: '#4fe8ff', power: 12, range: 8 });
+  world.add(0, 0, kiosk.z, 0.9, 1.3, 0.45, { kind: 'metal' });
+  lights.add({ x: 0, y: 1.75, z: kiosk.z + 0.75, color: '#7fdcf2', power: 7, range: 7 });
   const beaconLamp = lights.add({ x: 0, y: 8, z: -92, color: '#57d9ff', power: 120, range: 30 });
   const ringMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uV: { value: 0 }, uTime: { value: 0 } },
     vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform float uV, uTime; varying vec2 vP; void main() { float a = atan(vP.x, vP.y) / 6.2832 + 0.5; float on = step(a, uV); float seg = step(0.12, fract(a * 60.0)); vec3 c = mix(vec3(0.03, 0.12, 0.16), vec3(0.3, 2.4, 2.8), on) * seg; gl_FragColor = vec4(c * (0.85 + 0.15 * sin(uTime * 8.0)), 1.0); }',
+    fragmentShader: 'uniform float uV, uTime; varying vec2 vP; void main() { float a = atan(vP.x, vP.y) / 6.2832 + 0.5; float on = step(a, uV); float seg = step(0.12, fract(a * 60.0)); vec3 c = mix(vec3(0.03, 0.12, 0.16), vec3(0.1, 0.72, 0.86), on) * seg; gl_FragColor = vec4(c * (0.85 + 0.15 * sin(uTime * 8.0)), 1.0); }',
   });
   const ring = new THREE.Mesh(new THREE.RingGeometry(4.5, 5.0, 96), ringMat);
   ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.05, -92); scene.add(ring);
@@ -429,6 +430,16 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   scene.add(b.build(34), skyline, small, wall.build());
   const rain = new Weather({ count: 5200, box: [44, 26, 44], velocity: [2.4, -21, 1.2], width: 0.0065, length: 0.75, color: '#a9c4ff', alpha: 0.34, soft: 0 });
   scene.add(rain.mesh);
+
+  // ---- Small things in the way ----------------------------------------------
+  // Beside the way and never on it: roadworks, what fell out of the machines, what the market left. Behind the barriers they give cover away, so they stand next to them
+  const loose = new LooseThings(world);
+  for (const [x, z, ry, lie] of [[-0.85, 22.5, 0.2], [-4.4, 22.7, 0.7], [4.7, 12.5, 0.1], [0.75, 11.3, 2.2, 1], [-1.5, 3.5, 0.5], [5.8, -27.5, 0.9], [-3.6, -30.4, 0.3], [2.9, -56.5, 0.6], [-10.8, -72.4, 0.2], [10.8, -71.7, 1.1, 1]] as const) loose.put('cone', x, z, { ry, lie: !!lie });
+  for (const [x, z, ry, tint, lie] of [[-11.1, 32.95, 1, 0xd2303a], [-10.7, 31.3, 0.4, 0x2f8fd0, 1], [10.95, 7.9, 2, 0xe8e2d0], [10.4, 6.3, 1.9, 0x3fae6a, 1], [-10.9, -13.1, 2.8, 0xd2303a, 1], [11, -46.1, 0, 0xe0a030], [10.6, -49.2, 0.7, 0x2f8fd0, 1], [-24.5, 39.7, 0.5, 0x3fae6a, 1], [-14.4, -84.6, 1.4, 0xe8e2d0, 1]] as const) loose.put('can', x, z, { ry, tint, lie: !!lie });
+  for (const [x, z, ry, lie] of [[-27.2, 36.8, 0.3], [-27.45, 37.25, 2], [-23.2, 37.5, 0.9, 1], [9.6, 24.7, 0], [9.75, 24.85, 1], [24, -21.8, 2], [24.35, -22.2, 0], [-10.3, -55.6, 2.3, 1]] as const) loose.put('bottle', x, z, { ry, lie: !!lie, y: z > 36 && !lie ? 1.25 : x > 20 ? 1.3 : undefined });
+  for (const [x, z, ry, y] of [[-30.1, 40.1, 0.25, 1.1], [-16.6, 40.15, 0.1], [10.9, 25.1, 0.15], [-11.7, 21.4, 1.5], [11.75, -19.3, 1.7], [-11.75, -55.3, 1.4], [25.4, -48.6, 0.4], [24.3, -60.05, 0.9, 1.3]] as const) loose.put('carton', x, z, { ry, y, tint: x > 0 ? 0xfff4e4 : 0xe8dccb });
+  loose.put('bucket', 11.7, 25.35, { ry: 0.8 }); loose.put('bucket', -11.7, 8.3, { ry: 2 }); loose.put('bucket', -18, 36.9, { ry: 3.1, lie: true });
+  scene.add(loose.build(mats.model));
 
   const roadblock = new Barrier({ collision: world }, 0, -7, 25, 4.5);
   const gate = new Barrier({ collision: world }, 0, -122.6, 12.4, 6.1, false, '#ff3355');
@@ -455,7 +466,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   let alarm = false;
 
   return {
-    scene, collision: world, nav, lights, mats, pads, mirror, probe: { at: new THREE.Vector3(0, 1.5, 14), power: 1 }, breakables, unmirrored: [rain.mesh, small, steam.mesh, ...flyers.beams], tint: [0.94, 0.98, 1.1], footstep: 'wet',
+    scene, collision: world, nav, lights, mats, pads, mirror, probe: { at: new THREE.Vector3(0, 1.5, 14), power: 1 }, breakables, loose, unmirrored: [rain.mesh, small, steam.mesh, ...loose.small, ...flyers.beams], tint: [0.94, 0.98, 1.1], footstep: 'wet',
     roadblock, gate, kiosk, bar: new THREE.Vector3(9.4, 0.16, BZ - 1.6),
     setDownload(v) { ringMat.uniforms.uV.value = v; },
     setAlarm(on) { alarm = on; },
@@ -469,7 +480,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
       for (const { o: { position: p }, speed, range } of movers) { p.x += speed * dt; if (p.x > range) p.x -= range * 2; if (p.x < -range) p.x += range * 2; }
       flyers.update(dt, time, eye);
       for (const { o, ball } of thin) o.visible = ball.distanceToPoint(eye) < until;
-      lights.update(dt, eye);
+      lights.update(dt, eye); loose.see(eye);
     },
   };
 }

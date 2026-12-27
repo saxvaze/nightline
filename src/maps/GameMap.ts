@@ -3,6 +3,7 @@ import { CollisionWorld, type Box } from '../world/Collision';
 import type { Breakables } from '../world/breakables';
 import type { LightPool } from '../world/LightPool';
 import type { Materials } from '../world/materials';
+import type { LooseThings } from '../world/looseThings';
 import type { NavGrid } from '../world/Nav';
 import type { Pads } from '../world/pads';
 import { screenMaterial } from '../world/screens';
@@ -26,6 +27,8 @@ export interface GameMap {
   mirror: WetMirror | null;
   /** Things that can be shot to pieces. */
   breakables?: Breakables;
+  /** Small things lying about that can be shot, blown and kicked away. */
+  loose?: LooseThings;
   /** Pictures for `scene.environment` that take turns, so all of them are freed with the map. */
   surroundings?: THREE.Texture[];
   /** Where the picture for reflections is taken: metal and glass then mirror the real place. Without it they mirror a painted studio. `power` scales it. */

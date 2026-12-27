@@ -1,6 +1,6 @@
 # Nightline
 
-A first-person shooter that runs in the browser. You are a courier carrying stolen data out of a rain-soaked cyberpunk city, then north on the last night train through snowy mountains.
+A first-person shooter that runs in the browser. You are a courier carrying stolen data out of a rain-soaked cyberpunk city, then north on the last night train through snowy mountains, down into the forest, and out onto the enemy's own testing range.
 
 **Play:** https://nightline-ecru.vercel.app (computer with keyboard and mouse, or a phone or tablet held sideways)
 
@@ -8,6 +8,7 @@ A first-person shooter that runs in the browser. You are a courier carrying stol
 |---|---|
 | ![A wet city street at night, lit by neon signs](docs/screenshots/city.jpg) | ![A rooftop garden with violet trees under the moon](docs/screenshots/rooftops.jpg) |
 | ![Inside a warm passenger carriage, snow outside](docs/screenshots/train.jpg) | ![A frozen lake below black mountains](docs/screenshots/mountain.jpg) |
+| ![A concrete testing range under floodlights, seen over a machine gun](docs/screenshots/range.jpg) | |
 
 ## The story
 District 9 loses power at midnight. Paracetamol, a fixer, has data that proves the Orison Group is switching off a district that still has people in it. You take the data and leave on the Nightline, the last train north. Orison comes after you.
@@ -20,6 +21,7 @@ District 9 loses power at midnight. Paracetamol, a fixer, has data that proves t
 | 3 | Northbound | The train | Snow, bridges and tunnels each shake the train differently and disturb your aim |
 | 4 | Whiteout | The mountain | Gusts of snow blind everybody for a few seconds. Guards lose you, but you can still see their visors |
 | 5 | Treeline | The forest and the power station | Fog and trunks hide everybody, so enemies go by ear. Creep, or be heard. Some of them only carry a knife, and they are fast |
+| 6 | Proving Ground | The enemy's testing range | You hold a platform in the middle through ten rounds. A machine gun that never runs dry, a launcher that flattens a whole group, and up to twelve doors they come out of |
 
 Every mission can be started from the menu. Each objective is a checkpoint and saves by itself, in your browser.
 

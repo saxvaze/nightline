@@ -4,6 +4,7 @@ import { ENGINE_HEALTH, GunshipMind, PHASES } from '../src/entities/gunshipMind'
 import { BOOST, GRAVITY, boostGrip, padUnder, vaultVelocity, type Pad } from '../src/world/boost';
 import { CollisionWorld } from '../src/world/Collision';
 import { FALL_COST, FALL_DEPTH, SafeSpot, afterFall } from '../src/world/falling';
+import { glide, rise } from '../src/world/motion';
 import { NavGrid } from '../src/world/Nav';
 import { BILLBOARD_CREW, BLOCKS, LIFT_PLATE, LIFT_START, ROOF_HOUSE, ROOF_START, START, TANKS_CREW, TOWER_CREW } from '../src/maps/skylineStarts';
 
@@ -22,8 +23,9 @@ function fly(p: Pad, from: { x: number; y: number; z: number }, run: number, key
   const feet = { ...from }, v = vaultVelocity(p, feet, Math.sin(run) * 7, -Math.cos(run) * 7);
   for (let t = 0; t < 5; t += dt) {
     const k = p.sure ? 0 : boostGrip(false);
+    const x = glide(v.x, Math.sin(keyAngle) * key, k, dt), y = rise(v.y, GRAVITY, dt), z = glide(v.z, -Math.cos(keyAngle) * key, k, dt);
     v.x = damp(v.x, Math.sin(keyAngle) * key, k, dt); v.z = damp(v.z, -Math.cos(keyAngle) * key, k, dt); v.y -= GRAVITY * dt;
-    if (w.move(feet, v.x * dt, v.y * dt, v.z * dt, 0.36, 1.78).grounded) return { ...feet, landed: true };
+    if (w.move(feet, x, y, z, 0.36, 1.78).grounded) return { ...feet, landed: true };
     if (feet.y < -FALL_DEPTH) break;
   }
   return { ...feet, landed: false };

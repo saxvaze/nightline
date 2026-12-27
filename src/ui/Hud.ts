@@ -6,7 +6,10 @@ import type { TouchPad } from './TouchPad';
 
 export interface HudState {
   health: number; stims: number; mag: number; magSize: number; reserve: number | null; weapon: string;
-  owned: { on: boolean; now: boolean; name: string; mag: number; reserve: number | null }[];
+  /** `mag` is null for a gun that never runs dry. */
+  owned: { on: boolean; now: boolean; name: string; mag: number | null; reserve: number | null }[];
+  /** Where a heavy weapon points besides the middle, in radians, and whether this one is fed from a belt. */
+  drift: { x: number; y: number }; belt: boolean;
   spread: number; aim: number; fov: number; reloading: boolean; detail: string; braced: boolean;
   mark: { x: number; y: number; dist: number; behind: boolean } | null;
 }
@@ -120,11 +123,12 @@ export class Hud {
     this.hp.textContent = String(h); this.bar.style.transform = `scaleX(${s.health / 100})`;
     this.root.classList.toggle('low', h <= 35);
     if (this.stims.childElementCount !== s.stims + 1) this.stims.replaceChildren(el('small', '', 'Q'), ...Array.from({ length: s.stims }, () => el('i')));
-    this.mag.textContent = String(s.mag); this.reserve.textContent = s.reserve === null ? '∞' : String(s.reserve);
+    this.mag.textContent = s.belt ? '∞' : String(s.mag); this.reserve.textContent = s.belt ? '' : s.reserve === null ? '∞' : String(s.reserve);
     this.gun.textContent = s.reloading ? 'Reloading' : s.weapon;
     this.ammo.classList.toggle('dry', s.mag <= s.magSize * 0.25);
     this.slots.replaceChildren(...s.owned.map((o, i) => (o.on ? el('i', o.now ? 'now' : '', String(i + 1)) : null)).filter((x): x is HTMLElement => !!x));
     const gap = 3 + (Math.tan(s.spread) / Math.tan((s.fov * Math.PI) / 360)) * (pageSize().h / 2);
+    const per = pageSize().h / 2 / Math.tan((s.fov * Math.PI) / 360); this.cross.style.translate = s.drift.x || s.drift.y ? `${(Math.tan(s.drift.x) * per).toFixed(1)}px ${(-Math.tan(s.drift.y) * per).toFixed(1)}px` : '';
     this.cross.style.setProperty('--gap', `${gap.toFixed(1)}px`); this.cross.style.opacity = String(1 - s.aim * 0.9);
     if (this.objDetail.textContent !== s.detail) this.objDetail.textContent = s.detail;
     this.markEl.hidden = !s.mark;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rayBox, type P3 } from '../world/Collision';
 import type { Materials } from '../world/materials';
+import { DUE, FRAME, glide, nextBeat, rise } from '../world/motion';
 import type { Spot } from '../world/Nav';
 import { clamp, damp, lerp } from '../world/random';
 import type { Lamp } from '../world/LightPool';
@@ -17,12 +18,12 @@ export type EnemyKind = 'guard' | 'heavy' | 'drone' | 'runner';
 
 interface Spec {
   health: number; speed: number; damage: number; accuracy: number;
-  burst: [number, number]; gap: number; rest: [number, number]; range: [number, number]; scale: number; tracer: string;
+  burst: [number, number]; /** Seconds between two shots, in whole sixtieths like those of the player's guns. */ gap: number; rest: [number, number]; range: [number, number]; scale: number; tracer: string;
 }
 const SPECS: Record<EnemyKind, Spec> = {
-  guard: { health: 82, speed: 3.7, damage: 7, accuracy: 0.42, burst: [3, 5], gap: 0.12, rest: [0.9, 1.9], range: [7, 17], scale: 1, tracer: '#ff5a2a' },
-  heavy: { health: 290, speed: 1.9, damage: 8, accuracy: 0.4, burst: [9, 14], gap: 0.095, rest: [1.5, 2.4], range: [5, 13], scale: 1.17, tracer: '#ff9a1a' },
-  drone: { health: 46, speed: 4.8, damage: 5, accuracy: 0.38, burst: [2, 4], gap: 0.17, rest: [1.1, 2], range: [6, 12], scale: 1, tracer: '#ff2440' },
+  guard: { health: 82, speed: 3.7, damage: 7, accuracy: 0.42, burst: [3, 5], gap: 8 / 60, rest: [0.9, 1.9], range: [7, 17], scale: 1, tracer: '#ff5a2a' },
+  heavy: { health: 290, speed: 1.9, damage: 8, accuracy: 0.4, burst: [9, 14], gap: 6 / 60, rest: [1.5, 2.4], range: [5, 13], scale: 1.17, tracer: '#ff9a1a' },
+  drone: { health: 46, speed: 4.8, damage: 5, accuracy: 0.38, burst: [2, 4], gap: 11 / 60, rest: [1.1, 2], range: [6, 12], scale: 1, tracer: '#ff2440' },
   // Never fires: only health, speed and damage count
   runner: { health: 60, speed: CHASE.speed, damage: 16, accuracy: 0, burst: [0, 0], gap: 1, rest: [1, 1], range: [1, 3], scale: 1, tracer: '#ff5a14' },
 };
@@ -141,6 +142,8 @@ export class Enemy {
   }
 
   get object() { return (this.body?.root ?? this.machine)!; }
+  /** For what lies in the way: where it treads and how fast it goes. */
+  get feet() { return { x: this.pos.x, y: this.pos.y, z: this.pos.z, vx: this.vel.x, vz: this.vel.z }; }
   /** 0 suspects nothing, 1 has found the player. */
   get suspicion() { return this.alert ? 1 : this.ears.level; }
   /** The knife is up or on its way. */
@@ -199,9 +202,9 @@ export class Enemy {
     return true;
   }
 
-  /** The last shot was one to remember: it lifts the body and throws it back. */
-  fling(d: P3) {
-    const l = Math.hypot(d.x, d.z) || 1, k = this.kind === 'heavy' ? 0.7 : 1; this.thrown = new THREE.Vector3((d.x / l) * 3.8 * k, 2.7 * k, (d.z / l) * 3.8 * k);
+  /** The last shot was one to remember: it lifts the body and throws it back. `hard` is 1 for a bullet, up to 2 for a great blast. */
+  fling(d: P3, hard = 1) {
+    const l = Math.hypot(d.x, d.z) || 1, k = (this.kind === 'heavy' ? 0.7 : 1) * hard; this.thrown = new THREE.Vector3((d.x / l) * 3.8 * k, 2.7 * k, (d.z / l) * 3.8 * k);
     const c = Math.cos(this.yaw), s = Math.sin(this.yaw); this.push = { x: (d.x * c - d.z * s) / l, z: (d.x * s + d.z * c) / l }; this.wound = { x: Math.random() < 0.5 ? -0.05 : 0.05, y: 1.66 }; this.blow = 1.5;
   }
   /** The middle of the body, wherever it has fallen. */
@@ -319,8 +322,8 @@ export class Enemy {
     if (this.stagger > 0) { this.aiming = 0; this.shots = 0; return; }
     if (this.shots > 0) {
       this.gap -= dt;
-      if (this.gap <= 0) {
-        this.gap = this.spec.gap; this.shots--; this.recoil = 1;
+      if (this.gap <= DUE) {
+        this.gap = nextBeat(this.gap, this.spec.gap, dt); this.shots--; this.recoil = 1;
         const moving = clamp(a.target.speed / 7, 0, 1);
         const odds = (a.map.theirAim ?? 1) * this.spec.accuracy * clamp(1.12 - dist / 42, 0.15, 1) * lerp(1, 0.55, moving) * (a.target.boosted ? 0.25 : 1) * lerp(0.42, 1, a.sight) * (a.easy ? 0.55 : 1);
         a.shoot(this, this.muzzle(), Math.random() < odds);
@@ -330,7 +333,7 @@ export class Enemy {
     }
     if (this.aiming > 0) {
       this.aiming -= dt;
-      if (this.aiming <= 0) { const [lo, hi] = this.spec.burst; this.shots = lo + Math.floor(Math.random() * (hi - lo + 1)); this.gap = 0; }
+      if (this.aiming <= 0) { const [lo, hi] = this.spec.burst; this.shots = lo + Math.floor(Math.random() * (hi - lo + 1)); this.gap = FRAME + this.aiming; }
       return;
     }
     this.rest -= dt;
@@ -374,14 +377,15 @@ export class Enemy {
       const dx = this.pos.x - e.pos.x, dz = this.pos.z - e.pos.z, d = Math.hypot(dx, dz);
       if (d < 0.95 && d > 0.01) { wx += (dx / d) * 1.6; wz += (dz / d) * 1.6; }
     }
-    const grip = this.order?.grip ?? 9; this.vel.x = damp(this.vel.x, wx, grip, dt); this.vel.z = damp(this.vel.z, wz, grip, dt); this.vel.y -= 14 * dt;
-    const { x, z } = this.pos, r = a.map.collision.move(this.pos, this.vel.x * dt, this.vel.y * dt, this.vel.z * dt, 0.34, 1.75);
+    const grip = this.order?.grip ?? 9, wayX = glide(this.vel.x, wx, grip, dt), wayZ = glide(this.vel.z, wz, grip, dt), wayY = rise(this.vel.y, 14, dt); this.vel.x = damp(this.vel.x, wx, grip, dt); this.vel.z = damp(this.vel.z, wz, grip, dt); this.vel.y -= 14 * dt;
+    const { x, z } = this.pos, r = a.map.collision.move(this.pos, wayX, wayY, wayZ, 0.34, 1.75);
     if (r.grounded) this.vel.y = -0.5;
     if (this.chase && a.target.alive) this.keepOff(a);
     this.step.x = this.pos.x - x; this.step.z = this.pos.z - z;
     // Off the edge of a roof: gone, so that no fight waits for somebody lying in the street.
     if (this.pos.y < a.map.collision.level - 12) { this.dead = this.gone = true; }
-    if (r.hitWall && Math.hypot(this.vel.x, this.vel.z) < 0.25 && this.path.length && Math.random() < dt * 2) this.path = [];
+    // Pushed off the way and now running into a wall: plan again. What counts is how far they got, not how fast they want to go
+    if (r.hitWall && this.path.length && this.duck < 0.4 && Math.hypot(this.step.x, this.step.z) < 0.25 * dt && Math.random() < dt * 3) this.path = [];
     this.duck = damp(this.duck, this.wantDuck || this.stagger > 0.1 ? 1 : 0, this.stagger > 0.1 ? 5 : 9, dt);
     if (this.duck < 0.01) this.duck = 0;
   }
@@ -393,10 +397,15 @@ export class Enemy {
     const v = this.vel.x * nx + this.vel.z * nz; if (v < 0) { this.vel.x -= nx * v; this.vel.z -= nz * v; }
   }
 
+  /** A drone that comes through a door flies here first, low enough to pass under it. */
+  lead: { x: number; z: number } | null = null;
   private fly(dt: number, a: Arena, dist: number) {
     const t = a.target;
     let wx = 0, wz = 0, y = this.hover;
-    if (this.alert) {
+    if (this.lead) {
+      const gx = this.lead.x - this.pos.x, gz = this.lead.z - this.pos.z, d = Math.hypot(gx, gz) || 1; if (d < 1) this.lead = null;
+      wx = (gx / d) * this.spec.speed; wz = (gz / d) * this.spec.speed; y = 2.4;
+    } else if (this.alert) {
       this.orbit += dt * (t.alive ? 0.45 : 0.2);
       const [near, far] = this.spec.range, r = t.alive ? (near + far) / 2 : 4.2;
       const b = a.map.nav.bounds, train = b.maxX - b.minX < 10;

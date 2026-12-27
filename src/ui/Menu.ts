@@ -57,7 +57,7 @@ export class Menu {
   private missions() {
     const { completed } = this.save.data;
     this.show('title', el('header', '', el('h2', '', 'Missions'), el('p', '', 'Starting a mission replaces your current checkpoint.')), this.board([
-      ...MISSION_LIST.map((m, i) => ({ time: `${i + 1}`, name: m.title, note: m.brief, mark: completed.includes(m.id) ? 'Complete' : { city: 'City', skyline: 'Roofs', train: 'Train', mountain: 'Mountain', valley: 'Forest' }[m.map], go: () => this.act.start(m.id) })),
+      ...MISSION_LIST.map((m, i) => ({ time: `${i + 1}`, name: m.title, note: m.brief, mark: completed.includes(m.id) ? 'Complete' : { city: 'City', skyline: 'Roofs', train: 'Train', mountain: 'Mountain', valley: 'Forest', range: 'Range' }[m.map], go: () => this.act.start(m.id) })),
       { time: '', name: 'Back', go: () => this.title() }], ['No.', 'Mission', 'Status']));
   }
 
@@ -82,7 +82,10 @@ export class Menu {
       this.board([...(next ? [{ time: '23:40', name: next.title, note: 'Next mission', mark: 'Boarding', hot: true, go: () => this.act.continueSaved() }] : []), { time: '', name: 'Quit to title', hot: !next, go: () => this.act.quit() }]));
   }
 
-  loading(title: string, brief: string) { this.show('loading', el('header', '', el('h2', '', title), el('p', '', brief))); }
+  loading(title: string, brief: string) { this.bar = el('b'); this.show('loading', el('header', '', el('h2', '', title), el('p', '', brief), el('i', 'line', this.bar))); this.loaded(0); }
+  /** How much of the place is ready, 0 to 1. */
+  loaded(share: number) { this.bar?.style.setProperty('scale', `${share} 1`); }
+  private bar: HTMLElement | null = null;
 
   private controls(back: () => void) {
     const keys: [string, string][] = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Fire'], ['Right click', 'Aim'], ['Shift', 'Sprint'], ['C', 'Crouch, and brace on the train or in wind'], ['Space', 'Jump'], ['R', 'Reload'], ['E', 'Use'], ['Q', 'Med stim'], ['1 2 3 4, wheel', 'Change weapon'], ['Esc', 'Pause']];

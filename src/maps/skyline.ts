@@ -7,6 +7,7 @@ import { HAZE_FLOOR } from '../world/facadeMaterial';
 import { FALL_DEPTH } from '../world/falling';
 import { Flyers, ROOFTOPS, flyerModel } from '../world/flyers';
 import { LightPool } from '../world/LightPool';
+import { LooseThings, type Put, type ThingName } from '../world/looseThings';
 import { hdr, makeMaterials, neonEnvironment } from '../world/materials';
 import { NavGrid } from '../world/Nav';
 import type { PadField } from '../world/pads';
@@ -454,6 +455,18 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
   const beacons = new Beacons(masts); blocks.forEach((g, i) => g.add(i ? beacons.object.clone() : beacons.object));
 
   for (const s of stages) { s.build(mats); scene.add(s.group); }
+  // What builders, gardeners and the wind left. Each thing belongs to its roof, slides with it, and is gone once it is over the edge
+  const loose = new LooseThings(world), B = 0x3f7fb0, R = 0xb0402c, W = 0xe9e6dc; type Left = readonly [name: ThingName, x: number, z: number, ry?: number, o?: Omit<Put, 'on' | 'ry'>];
+  const left = (on: Stage, list: readonly Left[]) => { for (const [name, x, z, ry = 0, o] of list) loose.put(name, x, z, { ...o, ry, on }); }, lie = true;
+  left(tower, [['pail', 4.6, 36.6, 0.4, { tint: W }], ['pail', 4.86, 36.35, 2, { tint: B }], ['pail', -9.3, 23.8, 1, { tint: R, y: 1.25 }], ['pail', 6, 15.9, 2.2, { tint: W, lie }], ['hardhat', 9.3, 39.8, 0.6, { tint: 0xf0b020, y: 1.2 }], ['hardhat', 7.2, 24.4, 2, { tint: W, y: 1.15 }], ['hardhat', -5.6, 28.2, 1.2, { tint: 0xf0b020 }], ['cone', -2.3, 5.8, 0.2], ['cone', 2.3, 5.9, 0.6], ['cone', 5.1, 20.4, 0.9], ['cone', -5.2, 25.6, 1.2, { lie }],
+    ['bucket', -5.3, 19.6, 0.5], ['bucket', 8.9, 30.4, 2.5, { lie }], ['tin', -1.9, 36, 0.4, { y: 1.15, tint: 0xd9b45a }], ['tin', 9.6, 17.8, 2, { y: 1.15, tint: 0xb9543a }], ['can', 9.2, 18.3, 1, { y: 1.15, tint: 0x2f8fd0 }], ['can', -7.9, 30.6, 0.5, { y: 1.15, tint: 0xd2303a }], ['bottle', -9.5, 12.2, 0, { y: 1.1 }]]);
+  left(roofs, [['cone', 2.5, -6.4, 0.3], ['cone', -2.5, -6.2, 0.8], ['pail', -4.2, -14.7, 0.3, { tint: B }], ['pail', 4.5, -20.9, 1.4, { tint: W }], ['pail', -3.6, -31.7, 2, { tint: R, lie }], ['can', 2.2, -14.7, 0.7, { tint: 0x3fae6a, lie }], ['can', -7, -22.6, 1, { tint: 0xd2303a }], ['bucket', 5.3, -36.8, 2], ['bottle', 7.6, -12.4, 0.9, { lie }],
+    ['bottle', -7.4, -67.4, 0, { y: 1.2 }], ['tin', -7.95, -67.85, 1, { y: 1.2, tint: 0xd9b45a }], ['cone', 3, -95.7, 0.2], ['cone', -3, -95.6, 0.9, { lie }], ['pail', 8.5, -70.3, 0.6, { tint: W }], ['hardhat', 6.2, -90.4, 1, { tint: 0xf0b020 }], ['bucket', -1.7, -92.4, 1.1], ['can', -6.2, -80.2, 0.4, { tint: 0xe0a030, lie }],
+    ['bucket', -8.7, -125.2, 0.4], ['bucket', 4.8, -129.4, 2, { lie }], ['bucket', 4.4, -142.6, 0.8], ['can', -8.6, -139.2, 1.8, { tint: 0x2f8fd0, lie }], ['bottle', 8.5, -141, 0.3, { lie }]]);
+  left(barge, [['can', -1.3, -170.4, 0.4, { tint: 0xd2303a, lie }], ['can', 1.9, -176.7, 2, { tint: 0x3fae6a, lie }], ['can', -3.9, -182.2, 1.2, { tint: W, lie }], ['tin', 1.2, -174.4, 0.5, { tint: 0xb9543a, lie }], ['tin', -1.6, -185.4, 1.9, { tint: 0xd9b45a, lie }], ['bottle', 3.9, -171.4, 0.7, { lie }], ['bottle', -1.1, -181, 2.4, { lie }], ['carton', 3.7, -187.9, 0.3], ['carton', -2.6, -172.8, 0.2, { y: 1.2 }]]);
+  left(heli, [['cone', -12.4, -222, 0.2], ['cone', 12.4, -229.6, 0.7], ['cone', 3, -241.8, 0.4], ['cone', -3, -241.9, 1], ['jerrycan', -12.2, -216.2, 0.4, { tint: 0xa8332a }], ['jerrycan', -12, -216.8, 0.7, { tint: 0x6a7048 }], ['jerrycan', 12.3, -235.2, 1.2, { tint: 0xa8332a, lie }], ['bucket', 6.4, -210.6, 0.5], ['hardhat', 0.9, -226.2, 1, { tint: W, y: 1.15 }]]);
+  left(last, [['can', -4.4, -274.4, 0.6, { tint: 0xe0a030, lie }], ['bottle', 4.1, -276.4, 0], ['bottle', 4.25, -276.2, 1], ['pail', -2.3, -282, 0.4, { tint: B }], ['cone', 3, -305.4, 0.3], ['cone', -3, -305.2, 0.8], ['tin', 4.6, -297.6, 1, { tint: 0xb9543a, lie }]]);
+  scene.add(loose.build(mats.model));
   const rain = new Weather({ count: 4600, box: [44, 26, 44], velocity: [4.6, -20, 2.2], width: 0.0065, length: 0.75, color: '#a9d4ff', alpha: 0.3, soft: 0 }), flyers = new Flyers(mats, 733, ROOFTOPS);
   scene.add(rain.mesh, flyers.group);
 
@@ -497,7 +510,7 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
   const m4 = new THREE.Matrix4();
 
   return {
-    reach: 23, theirAim: 0.68, scene, collision: world, nav, lights, mats, pads, mirror, unmirrored: [rain.mesh, clouds.mesh, ...stages.flatMap((s) => s.small), ...flyers.beams], tint: [0.9, 1.0, 1.1], sway, slip, breakables,
+    reach: 23, theirAim: 0.68, scene, collision: world, nav, lights, mats, pads, mirror, unmirrored: [rain.mesh, clouds.mesh, ...stages.flatMap((s) => s.small), ...loose.small, ...flyers.beams], tint: [0.9, 1.0, 1.1], sway, slip, breakables, loose,
     get footstep() { return footstep; }, get climbed() { return climbed; }, get flight() { return flight; },
     ride, fly,
     dropOff(side, z) { const v = vans.find((q) => q.t > 7) ?? vans[0]; Object.assign(v, { t: 0, side, z }); },
@@ -525,7 +538,7 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
       }
       flyers.group.position.set(drift * 0.4, 0, eye.z); flyers.update(dt, time, eye);
       const roofed = rainRoof(climbed); rain.mesh.material.uniforms.uRoof.value.set(roofed ? 12 : 0, 3.9, -1e6, PLACE.tower[1]);
-      rain.update(dt, eye); pads.update(dt, time); lights.update(dt, eye);
+      rain.update(dt, eye); pads.update(dt, time); lights.update(dt, eye); loose.see(eye);
     },
   };
 }

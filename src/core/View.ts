@@ -2,13 +2,16 @@ import * as THREE from 'three';
 import { pageSize } from './device';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Blocks, DETAIL } from '../world/detail';
+import { FIELD } from '../world/LampField';
 import { FLAT, SHADOWS, shadowed } from '../world/LightPool';
 import type { WetMirror } from '../world/WetGround';
 import { OcclusionPass } from './Occlusion';
+import { ourLight } from './lampReach';
 import { Pace } from './Pace';
 import type { Quality } from './Save';
 
@@ -17,18 +20,22 @@ const SHARP = [1, 0.86, 0.74, 0.62];
 /** A phone goes further, and from `LEAN` on it also gives up shadows, dark corners and smooth edges. */
 const PHONE_SHARP = [1, 0.86, 0.74, 0.7, 0.58, 0.48], LEAN = 3;
 
-/** `pixels` is the most the picture may have, `shade` is the darkening of corners, `every` how many frames a shadow is kept. */
-interface Level { ratio: number; pixels: number; mirror: number; samples: number; shadows: boolean; shade: number; every: number }
+/**
+ * `ratio` is the least and the most sharpness, whatever the screen: on an ordinary screen `high` draws finer than it shows,
+ * which calms small shiny things far better than smoothing their edges. `pixels` is the most the picture may have,
+ * `smooth` rounds off the steps in slanted edges, `field` lets all lamps light their surroundings, `shade` is the darkening of corners, `every` how many frames a shadow is kept.
+ */
+interface Level { ratio: [number, number]; pixels: number; mirror: number; smooth: boolean; shadows: boolean; field: boolean; shade: number; every: number }
 const QUALITY: Record<Quality, Level> = {
-  low: { ratio: 1, pixels: 9e9, mirror: 0.25, samples: 0, shadows: false, shade: 0, every: 1 },
-  medium: { ratio: 1.25, pixels: 9e9, mirror: 0.4, samples: 2, shadows: true, shade: 0.9, every: 2 },
-  high: { ratio: 1.75, pixels: 9e9, mirror: 0.5, samples: 4, shadows: true, shade: 1, every: 1 },
+  low: { ratio: [1, 1], pixels: 9e9, mirror: 0.25, smooth: true, shadows: false, field: false, shade: 0, every: 1 },
+  medium: { ratio: [1, 1.25], pixels: 9e9, mirror: 0.4, smooth: true, shadows: true, field: true, shade: 0.9, every: 2 },
+  high: { ratio: [1.5, 1.75], pixels: 9e9, mirror: 0.5, smooth: true, shadows: true, field: true, shade: 1, every: 1 },
 };
 /** The same names on a phone or tablet. Their screens are small and very dense, so the number of pixels decides and not the ratio. */
 const PHONE: Record<Quality, Level> = {
-  low: { ratio: 1.5, pixels: 0.5e6, mirror: 0.25, samples: 0, shadows: false, shade: 0, every: 1 },
-  medium: { ratio: 2, pixels: 0.85e6, mirror: 0.3, samples: 2, shadows: false, shade: 0, every: 1 },
-  high: { ratio: 2, pixels: 1.3e6, mirror: 0.4, samples: 4, shadows: true, shade: 0.9, every: 2 },
+  low: { ratio: [1, 1.5], pixels: 0.6e6, mirror: 0.25, smooth: true, shadows: false, field: false, shade: 0, every: 1 },
+  medium: { ratio: [1, 2], pixels: 1.1e6, mirror: 0.3, smooth: true, shadows: false, field: false, shade: 0, every: 1 },
+  high: { ratio: [1, 2], pixels: 1.7e6, mirror: 0.4, smooth: true, shadows: true, field: false, shade: 0.9, every: 2 },
 };
 
 const GRADE = {
@@ -53,6 +60,19 @@ const GRADE = {
     }`,
 };
 
+/**
+ * Draws the world into a buffer of its own, the only one with a depth. The effects after it take turns in two plain ones.
+ * There is no multisampling: with triangles of two or three pixels nearly every pixel lies on an edge and was lit up to
+ * four times over, which took three quarters of the whole frame and smoothed little.
+ */
+class WorldPass extends Pass {
+  readonly target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
+  constructor(public scene: THREE.Scene, private camera: THREE.Camera) { super(); this.needsSwap = false; }
+  setSize(w: number, h: number) { this.target.setSize(w, h); }
+  render(renderer: THREE.WebGLRenderer) { renderer.setRenderTarget(this.target); renderer.clear(); renderer.render(this.scene, this.camera); }
+  dispose() { this.target.depthTexture?.dispose(); this.target.dispose(); }
+}
+
 /** Owns the canvas, the camera and the picture finish: glow, tone, grain, damage tint. */
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -64,8 +84,11 @@ export class View {
   readonly grade: ShaderPass;
   private composer!: EffectComposer;
   private bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.34, 0.6, 1.0);
-  private renderPass = new RenderPass(this.scene, this.camera);
-  private occlusion = new OcclusionPass(this.camera);
+  private world = new WorldPass(this.scene, this.camera);
+  /** Also hands the picture of the world on to the effects, so it stays in the chain when it darkens nothing. */
+  private occlusion = new OcclusionPass(this.camera, this.world.target);
+  /** Works on the finished picture. In the light of the world itself its measure of an edge misses everything in the dark. */
+  private smoothing = new SMAAPass();
   private frame = 0;
   private eye = new THREE.Vector3();
   private blocks: Blocks | null = null;
@@ -75,6 +98,7 @@ export class View {
   private time = 0;
 
   constructor(host: HTMLElement) {
+    ourLight();
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
@@ -93,31 +117,65 @@ export class View {
   /** The numbers in force: those of the chosen quality, less what a struggling phone has given up. */
   private get level(): Level {
     const q = (DETAIL.lite ? PHONE : QUALITY)[this.quality];
-    return this.lean ? { ...q, samples: 0, shadows: false, shade: 0 } : q;
+    return this.lean ? { ...q, smooth: false, shadows: false, shade: 0 } : q;
   }
   private get lean() { return DETAIL.lite && this.pace.level >= LEAN; }
 
   setQuality(q: Quality) { this.quality = q; this.pace.reset(); this.assemble(); }
 
   private assemble() {
-    this.composer?.dispose();
-    const { samples, shadows, shade } = this.level;
-    SHADOWS.on = shadows; this.renderer.shadowMap.needsUpdate = true;
-    const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples });
-    if (shade) target.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
-    this.composer = new EffectComposer(this.renderer, target);
-    this.occlusion.strength = shade;
-    for (const p of [this.renderPass, ...(shade ? [this.occlusion] : []), this.bloom, new OutputPass(), this.grade]) this.composer.addPass(p);
+    const { smooth, shadows, field, shade } = this.level;
+    SHADOWS.on = shadows; FIELD.on = field; this.renderer.shadowMap.needsUpdate = true;
+    this.occlusion.strength = shade; this.smoothing.enabled = smooth;
+    if (!this.composer) {
+      this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
+      for (const p of [this.world, this.occlusion, this.bloom, new OutputPass(), this.smoothing, this.grade]) this.composer.addPass(p);
+    }
     this.resize();
   }
 
   setScene(scene: THREE.Scene, mirror: WetMirror | null, unmirrored: THREE.Object3D[]) {
     this.scene = scene;
-    this.renderPass.scene = scene;
+    this.world.scene = scene;
     this.mirror = mirror;
     this.unmirrored = unmirrored;
     shadowed(scene); this.blocks = new Blocks(scene);
     this.resize();
+  }
+
+  /**
+   * Has the graphics card prepare every shader of the scene, side by side and without holding up the page.
+   * The lamps and what casts shadows must already be as they will be in play: they are part of every shader.
+   */
+  async prepare() {
+    const r = this.renderer; r.compile(this.scene, this.camera);
+    while (r.info.programs?.some((p) => !(p as unknown as { isReady(): boolean }).isReady())) await new Promise((next) => setTimeout(next, 12));
+  }
+
+  /**
+   * Draws everything there is once, very small: shapes and pictures reach the card now, and the last part of every shader is
+   * made on its first use, not at the moment somebody walks into view. One kind of thing at a time, so the page stays alive.
+   */
+  async warm(tell: (share: number) => void = () => {}, stop: () => boolean = () => false) {
+    const r = this.renderer, small = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType }), px = new Uint16Array(4);
+    const was: [THREE.Object3D, boolean, boolean, number][] = [], kinds = new Map<string, THREE.Object3D[]>();
+    this.scene.traverse((o) => {
+      if ((o as THREE.Light).isLight) return; was.push([o, o.visible, o.frustumCulled, o.layers.mask]); o.visible = true; o.frustumCulled = false;
+      const m = o as THREE.InstancedMesh; if (!m.geometry || !m.material) return;
+      const kind = [[m.material].flat().map((q) => q.uuid), o.type, m.isInstancedMesh && !!m.instanceColor, o.castShadow, o.receiveShadow, Object.keys(m.geometry.attributes)].join();
+      const like = kinds.get(kind); if (like) like.push(o); else kinds.set(kind, [o]);
+    });
+    const masks = new Map(was.map(([o, , , mask]) => [o, mask])); for (const list of kinds.values()) for (const o of list) o.layers.mask = 0;
+    let since = performance.now(), done = 0;
+    for (const list of kinds.values()) {
+      for (const o of list) o.layers.mask = masks.get(o)!;
+      r.shadowMap.needsUpdate = true; r.setRenderTarget(small); r.render(this.scene, this.camera);
+      r.readRenderTargetPixels(small, 0, 0, 1, 1, px); // Waits for the card, or all of it would pile up and hold up the page at the end
+      for (const o of list) o.layers.mask = 0;
+      tell(++done / kinds.size);
+      if (performance.now() - since > 30) { r.setRenderTarget(null); await new Promise((next) => setTimeout(next, 0)); if (stop()) break; since = performance.now(); }
+    }
+    r.setRenderTarget(null); small.dispose(); for (const [o, visible, culled, mask] of was) { o.visible = visible; o.frustumCulled = culled; o.layers.mask = mask; }
   }
 
   private wide = 0;
@@ -126,7 +184,7 @@ export class View {
   resize() {
     const page = pageSize(); this.wide = page.w; this.high = page.h;
     const w = Math.max(2, this.wide), h = Math.max(2, this.high), q = this.level;
-    const ratio = Math.min(devicePixelRatio, q.ratio, Math.sqrt(q.pixels / (w * h))) * this.sharp[this.pace.level];
+    const [least, most] = q.ratio, ratio = Math.min(Math.max(devicePixelRatio, least), most, Math.sqrt(q.pixels / (w * h))) * this.sharp[this.pace.level];
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
     this.composer.setPixelRatio(ratio);

@@ -20,8 +20,8 @@ const torso = skinOf(TRUNK, 2.35), leg = skinOf(LEAN_LEG, 2.2), arm = skinOf(LEA
 
 /** Bandage wound round a limb from `y0` to `y1`, each turn lying over the one before. */
 function bandage(skin: ReturnType<typeof skinOf>, y0: number, y1: number, turns: number, from = 0) {
-  const n = turns * 8, w = ((y1 - y0) / turns) * 1.5;
-  const rows = Array.from({ length: n + 1 }, (_, i) => { const a = from + (i / 8) * 360, y = y0 + ((y1 - y0) * i) / n, k = 0.0012 * Math.sin(i * 2.4); return ([[-0.5, 0.0015], [-0.42, 0.0062 + k], [0.36, 0.0036 + k], [0.5, 0.0005]] as const).map(([u, h]) => skin(a, y + u * w, h) as V3); });
+  const n = turns * 12, w = ((y1 - y0) / turns) * 1.5;
+  const rows = Array.from({ length: n + 1 }, (_, i) => { const a = from + (i / 12) * 360, y = y0 + ((y1 - y0) * i) / n, k = 0.0014 * Math.sin(i * 1.7); return ([[-0.5, 0.0015], [-0.42, 0.0062 + k], [0.36, 0.0036 + k], [0.5, 0.0005]] as const).map(([u, h]) => skin(a, y + u * w, h) as V3); });
   return outward(grid(rows), [0, (y0 + y1) / 2, 0]);
 }
 
@@ -43,8 +43,8 @@ export function runner(suit: Suit) {
   const l = suit.look, D = l.dark, PLATE = l.white, GREY = 0x565f6c, RIP = l.cloth;
   // Close-fitting suit
   for (const [n, e] of SIDES) {
-    suit.part('leg' + n, legAt(n), move(e * l.hip, 0, 0)).add(cloth(LEAN_LEG, { seg: 14, rows: 20, seed: e * 3 + 2, loose: 0.003, gathers: [{ y: 0.46, w: 0.05, amp: 0.013, step: 0.045, at: 90 }, { y: 0.62, w: 0.07, amp: 0.009, step: 0.06 }, { y: 0.87, w: 0.07, amp: 0.013, step: 0.06, at: -90 }] }), SURF.ripstop, RIP, {}, 70);
-    suit.part('arm' + n, sleeveAt(suit, n), suit.bind[`arm${n}`]).add(cloth(LEAN_ARM, { seg: 12, rows: 16, square: 2.1, seed: e * 5 + 1, loose: 0.0025, gathers: [{ y: -0.29, w: 0.06, amp: 0.013, step: 0.045, at: -90 }, { y: -0.12, w: 0.07, amp: 0.009, step: 0.06 }], caps: true }), SURF.ripstop, RIP, {}, 70);
+    suit.part('leg' + n, legAt(n), move(e * l.hip, 0, 0)).add(cloth(LEAN_LEG, { seg: 14, rows: 20, tight: [[0.172, 0.43], [0.552, 0.584]], seed: e * 3 + 2, loose: 0.003, gathers: [{ y: 0.46, w: 0.05, amp: 0.013, step: 0.045, at: 90 }, { y: 0.62, w: 0.07, amp: 0.009, step: 0.06 }, { y: 0.87, w: 0.07, amp: 0.013, step: 0.06, at: -90 }] }), SURF.ripstop, RIP, {}, 70);
+    suit.part('arm' + n, sleeveAt(suit, n), suit.bind[`arm${n}`]).add(cloth(LEAN_ARM, { seg: 12, rows: 16, tight: [[-0.52, -0.325]], square: 2.1, seed: e * 5 + 1, loose: 0.0025, gathers: [{ y: -0.29, w: 0.06, amp: 0.013, step: 0.045, at: -90 }, { y: -0.12, w: 0.07, amp: 0.009, step: 0.06 }], caps: true }), SURF.ripstop, RIP, {}, 70);
   }
   const w = suit.part('torso', spineAt), c = suit.part('torso', 'chest'), hp = suit.part('torso', 'hips');
   w.add(cloth(TRUNK, { seg: 22, rows: 15, square: 2.35, seed: 9, loose: 0.003, gathers: [{ y: 1.06, w: 0.06, amp: 0.012, step: 0.045 }], caps: true }), SURF.ripstop, RIP, {}, 70);
@@ -56,11 +56,11 @@ export function runner(suit: Suit) {
     const f = suit.arm(n, 'fore'); f.add(bandage(arm, -0.515, -0.335, 5, e * 40), SURF.cloth, WRAP, {}, 60);
     f.add(cloth([[-0.13, 0.013, 0.0022, e * 0.006, 0.02], [-0.07, 0.015, 0.0026, 0, 0.007], [0, 0.0135, 0.0022]], { seg: 6, rows: 5, square: 4, seed: e, loose: 0.003, caps: true }), SURF.cloth, WRAP, { x: e * 0.012, y: -0.345, z: 0.045, rx: -0.12 }, 60);
     f.add(shell(arm, { at: outer(e, 20), half: [22, 30, 26], y: [-0.5, -0.352], out: 0.007, thick: 0.007, bevel: 0.004, corner: 0.014, nx: 3, ny: 2, lift: (u) => 0.004 * (1 - Math.abs(u)) }), CERAMIC, PLATE, {}, HARD);
-    suit.leg(n, 'shin').add(bandage(leg, 0.165, 0.405, 6, e * 70), SURF.cloth, WRAP, {}, 60);
+    suit.leg(n, 'shin').add(bandage(leg, 0.165, 0.378, 6, e * 70), SURF.cloth, WRAP, {}, 60);
     suit.leg(n, 'shin').add(shell(leg, { at: -90, half: [18, 26, 30], y: [0.19, 0.4], out: 0.007, thick: 0.008, bevel: 0.005, corner: 0.02, nx: 4, ny: 2, lift: (u) => 0.007 * (1 - Math.abs(u)), top: (u) => -0.02 * u * u }), CERAMIC, PLATE, {}, HARD);
     // Knee: one pointed cap
     const k = suit.leg(n, 'knee'); k.add(shell(leg, { at: -90, half: [22, 44, 28], y: [0.425, 0.585], out: 0.005, thick: 0.011, bevel: 0.006, corner: 0.024, nx: 4, ny: 3, lift: (u, v) => 0.014 * (1 - Math.abs(u)) * (1 - v * v) }), CERAMIC, PLATE, {}, HARD);
-    for (const [m, y] of [[`thigh${n}`, 0.572], [`shin${n}`, 0.432]] as const) suit.part('leg' + n, m, move(e * l.hip, 0, 0)).add(strap(leg, [[-40, y], [30, y - 0.006], [90, y - 0.01], [150, y - 0.006], [220, y]], 0.016, { n: 1, out: 0.003 }), SURF.webbing, 0x090a0d);
+    for (const [m, y] of [[`thigh${n}`, 0.572], [`shin${n}`, 0.432]] as const) suit.part('leg' + n, m, move(e * l.hip, 0, 0)).add(strap(leg, [[-40, y], [30, y - 0.006], [90, y - 0.01], [150, y - 0.006], [220, y]], 0.016, { n: 3, out: 0.003 }), SURF.webbing, 0x090a0d);
     // Outside of the thigh: a thin plate
     suit.leg(n, 'thigh').add(shell(leg, { at: outer(e, -30), half: [22, 34, 30], y: [0.64, 0.86], out: 0.005, thick: 0.008, bevel: 0.005, corner: 0.02, nx: 4, ny: 3, top: (u) => 0.02 * e * u, lift: (u) => 0.004 * (1 - u * u) }), CERAMIC, PLATE, {}, HARD);
   });

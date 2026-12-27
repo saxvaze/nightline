@@ -3,6 +3,7 @@ import * as army from '../world/army';
 import { Batcher } from '../world/Batcher';
 import { CollisionWorld, type Box } from '../world/Collision';
 import { LightPool, type Lamp } from '../world/LightPool';
+import { LooseThings, type Put, type ThingName } from '../world/looseThings';
 import { Breakables } from '../world/breakables';
 import { boulder, drift, snowCap } from '../world/alpine';
 import { plantForest } from '../world/forest';
@@ -120,7 +121,7 @@ export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
   bulb(13.1, 4.1, -129.4, 'camp', { color: '#d9ecff', power: 46, reach: 17, size: 1.1 }); bulb(23, 5.9, -119.42, 'camp', { color: '#d9ecff', power: 34, reach: 16, size: 1 }); bulb(1.5, 0.5, -42.5, 'camp', { color: '#ff8a3c', power: 22, reach: 10, flicker: 0.4, size: 0.8 });
   bulb(-7.2, 2.05, -14.9, 'case', { color: '#ffe0b4', power: 9, reach: 5, size: 0.01, drop: 0 }); bulb(-6.1, 2.35, -131.6, 'cargo', { color: '#cfe4ff', power: 15, reach: 8, size: 0.3 });
   bulb(-12.3, 0.66, -94.4, 'wreck', { color: '#ff7a33', power: 13, reach: 7, size: 0.5, flicker: 0.5, glow: 0.8, drop: -0.6 }); bulb(9.6, 0.14, -89.6, 'wreck', { color: '#ffb03a', power: 11, reach: 8, size: 0.35, flicker: 0.45 }); // What still smoulders in the carrier, and a flare in the snow
-  bulb(-6.38, 0.78, -19.1, 'car', { color: '#ffe2b0', power: 30, reach: 12, size: 0.9, flicker: 0.12 });
+  bulb(-6.38, 0.78, -19.1, 'car', { color: '#ffe2b0', power: 11, reach: 14, size: 0.7, flicker: 0.12, drop: -0.75 }); // Its light comes from well above the bead: this close to the snow it would burn a white hole into it
 
   // ---- 4: the wall, the gate and the yard ----------------------------------------------------------------
   for (const e of [-1, 1]) { power.wallRun(s, e * 15.35, -152, 0, 22.9, { seed: 40 + e }); boxes(power.wallSolids(22.9).map(([x, y, z, w, h, d]): Solid => [x + e * 15.35, y, z - 152, w, h, d]), 'concrete'); unseen(e * 15.35, 3.6, -152, 22.9, 8, 0.4); power.gatePost(s, e * HINGE.post, -152, 0, e as 1 | -1); boxes(power.solidsOf('gatePost', e * HINGE.post, -152, 0), 'concrete'); }
@@ -202,13 +203,23 @@ export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
   const FAR = DETAIL.lite ? 70 : 100, blocks = b.build(34), thin: { o: THREE.Object3D; ball: THREE.Sphere }[] = []; for (const g of [blocks, woods, brush]) for (const o of g.children) { const m = o as THREE.Mesh, i = o as THREE.InstancedMesh; o.userData.until = FAR; if (i.isInstancedMesh) i.computeBoundingSphere(); else if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); thin.push({ o, ball: (i.isInstancedMesh ? i.boundingSphere : m.geometry.boundingSphere)! }); }
   scene.userData.coarse = 42; // Machines and wrecks further away than this are drawn from a coarse copy
   scene.add(blocks, padGlow, floorMesh(air, world.boxes, trees), streamMesh(air), brush, glows.build(air), new Mist(air, mistSpots(90, 34)).mesh, snow.mesh);
+  // What an army left where it stopped. Beside wrecks and sandbags, where somebody last put it down
+  const litter = new LooseThings(world), PETROL = 0xa8332a, FIELD = 0x7a8058, lie = true;
+  for (const [name, x, z, ry = 0, o] of [
+    ['helmet', -9.3, -19.8, 0.4], ['ammo', -5.1, -19.6, 0.3], ['jerrycan', -8.9, -14.3, 0.2, { tint: FIELD }], ['mess', -5.2, -20.4, 1], ['tin', 1, -54.3, 1, { tint: 0xb9543a, lie }], ['helmet', 3.6, -55.5, 2, { lie }],
+    ['helmet', 2, -108.6, 1], ['ammo', 8.7, -114.7, 0.2], ['ammo', 9.1, -114.4, 1.2, { lie }], ['jerrycan', 1.1, -114.8, 0.6, { tint: FIELD, lie }], ['jerrycan', -9.7, -99.6, 0.2, { tint: FIELD }], ['ammo', -9.8, -94.2, 1.4], ['helmet', -15.3, -92.2, 0], ['jerrycan', 9.2, -89.2, 1, { tint: PETROL, lie }], ['ammo', 14.6, -88.9, 0.5],
+    ['jerrycan', -6.3, -130.4, 0.3, { tint: FIELD }], ['jerrycan', -6.4, -129.8, 0.5, { tint: PETROL }], ['helmet', -3.9, -138.1, 0.5], ['ammo', -2.7, -138.2, 0.2], ['ammo', 9.2, -133.2, 0.1], ['helmet', 10.2, -133.1, 1.8, { lie }], ['mess', 15.4, -124.6, 0.6], ['mess', 17.7, -124.8, 2.4], ['tin', 17.4, -126.5, 0, { tint: 0xd9b45a }], ['tin', 15.5, -126.3, 1, { tint: 0xb9543a, lie }], ['ammo', 14.5, -138.6, 1.5], ['shovel', 11.2, -132.6, 0.4],
+    ['jerrycan', -4.2, -159.4, 0.2, { tint: PETROL }], ['ammo', 19.2, -162.6, 1.5], ['mess', 19.4, -160.2, 0.5], ['helmet', -18.6, -203, 1], ['jerrycan', 15.9, -204.6, 1, { tint: FIELD }], ['jerrycan', 4.6, -236.2, 0.1, { tint: PETROL }], ['tin', 4.9, -256.4, 0.4, { tint: 0xd9b45a, lie }], ['shovel', -9.8, -227.2, 1.5],
+    ['helmet', -7.2, -306.9, 0.7], ['ammo', -5.7, -334.6, 0.2], ['jerrycan', 4.2, -335.2, 0.4, { tint: FIELD }], ['mess', 7.6, -334.2, 0.3], ['shovel', -11.2, -334.6, 0.2],
+  ] as [ThingName, number, number, number?, Put?][]) litter.put(name, x, z, { ...o, ry });
+  scene.add(litter.build(mats.model));
   const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial(), Math.max(1, bulbs.length)); bulbs.forEach((l, i) => { beads.setMatrixAt(i, new THREE.Matrix4().makeScale(l.glow.size < 0.1 ? 0 : 1, 1, 1).setPosition(l.glow.x, l.glow.y, l.glow.z)); beads.setColorAt(i, l.color); }); beads.count = bulbs.length; beads.frustumCulled = false; scene.add(beads); const tone = new THREE.Color();
 
   const nav = new NavGrid(world, { minX: -27, maxX: 27, minZ: NORTH, maxZ: SOUTH }, 0.6);
   const lit = (group: string, atOnce: boolean) => { for (const l of bulbs) if (l.group === group) { l.power = 1; if (atOnce) { l.wait = 0; l.level = 1; } } };
   let casters: { m: THREE.Mesh; ball: THREE.Sphere }[] | null = null;
   const map: ValleyMap = {
-    scene, collision: world, nav, lights, mats, pads, mirror: null, breakables, unmirrored: [], tint: [0.95, 1.02, 1.04], footstep: 'snow', reach: 34,
+    scene, collision: world, nav, lights, mats, pads, mirror: null, breakables, loose: litter, unmirrored: [], tint: [0.95, 1.02, 1.04], footstep: 'snow', reach: 34,
     case: caseAt, charge: chargeAt, gateAt, desk, boarding, breakers, get onBurst() { return onBurst; }, set onBurst(f) { onBurst = f; },
     kit, fetch() { box.visible = false; }, alarms, hush(i) { beacons[i].dead = true; beacons[i].power = 0; },
     get train() { return here ? 'here' : coming >= 0 ? 'coming' : 'away'; },
@@ -239,7 +250,7 @@ export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
       // The moon's shadows are painted on the ground, so real ones are only needed nearby
       if (!casters) { casters = []; scene.updateMatrixWorld(); scene.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh || !m.castShadow || (m as unknown as THREE.InstancedMesh).isInstancedMesh || (m as unknown as THREE.SkinnedMesh).isSkinnedMesh) return; if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (m.geometry.boundingSphere!.radius > 1) casters!.push({ m, ball: m.geometry.boundingSphere!.clone().applyMatrix4(m.matrixWorld) }); }); }
       for (const { m, ball } of casters) m.castShadow = ball.distanceToPoint(eye) < 26;
-      glows.update(); lights.update(dt, eye);
+      glows.update(); lights.update(dt, eye); litter.see(eye);
     },
   };
   return map;

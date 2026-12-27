@@ -120,17 +120,27 @@ export class App {
     const captured = this.takeOver();
     await new Promise((r) => setTimeout(r, 60));
     this.game = new Game(this.view, this.input, this.sound, this.save, this.hud, def, from);
-    this.view.render(0.016);
-    await new Promise((r) => setTimeout(r, from ? 500 : 1500));
+    const since = performance.now();
+    await this.prepare(this.game);
+    // The title and the briefing stay long enough to be read, and the time spent on the shaders counts
+    await new Promise((r) => setTimeout(r, Math.max(120, (from ? 500 : 1500) - (performance.now() - since))));
     this.input.lockless = !(await captured);
     this.begin();
   }
 
+  /** Nothing is drawn meanwhile: it would have to wait for every shader in turn. */
+  private async prepare(g: Game) { if (this.instant) return; this.busy = true; try { await g.prepare((k) => this.menu.loaded(k)); } finally { this.busy = false; } if (this.game === g) this.view.render(0.016); }
+  private busy = false;
+  /** For the test bot, which plays without a picture and cannot wait: nothing is prepared for the graphics card. */
+  instant = false;
+
   /** The next step is somewhere else. It is black already, and stays black until the player opens their eyes there. */
-  private travel(g: Game) {
+  private async travel(g: Game) {
     const { stats, before, time, falls } = g, def = MISSIONS[this.mission](); g.dispose(); this.game = null; this.input.clear();
     this.view.grade.uniforms.uFade.value = 1; this.sound.muffle(true);
-    const n = (this.game = new Game(this.view, this.input, this.sound, this.save, this.hud, def, this.save.data.current)); n.stats = stats; n.falls = falls; n.before = before + time; n.awaken();
+    const n = (this.game = new Game(this.view, this.input, this.sound, this.save, this.hud, def, this.save.data.current)); n.stats = stats; n.falls = falls; n.before = before + time;
+    if (this.instant) { n.awaken(); return; }
+    this.paused = true; await this.prepare(n); if (this.game !== n) return; this.paused = false; n.awaken();
   }
 
   private begin() {
@@ -173,7 +183,7 @@ export class App {
     if (g && (!this.paused || g.over === 'dead')) {
       g.update(dt);
       this.input.endFrame();
-      if (g.over === 'away') this.travel(g); else if (g.over && !this.paused) this.finish(g);
+      if (g.over === 'away') void this.travel(g); else if (g.over && !this.paused) this.finish(g);
     } else if (!g && this.backdrop) {
       const cam = this.view.camera, t = this.time;
       cam.position.set(1.4 + Math.sin(t * 0.07) * 1.6, 1.75 + Math.sin(t * 0.11) * 0.25, 44 - ((t * 0.55) % 26));
@@ -181,13 +191,15 @@ export class App {
       if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); }
       this.backdrop.update(dt, t, cam.position);
     }
-    if (this.game || this.backdrop) this.view.render(dt);
+    if ((this.game || this.backdrop) && !this.busy) this.view.render(dt);
   }
 
   private loop = (now: number) => {
     requestAnimationFrame(this.loop);
     if (HANDHELD && now - this.last < 10) return; // A 120 Hz phone would only get hot
     if (this.game && !this.paused && this.game.time > 2) this.view.keepPace(now - this.last); // The first seconds are spent preparing shaders
+    // Behind the pause menu nothing moves: four pictures a second are enough to follow the settings, and the computer rests
+    if (this.game && this.paused && this.game.over !== 'dead' && now - this.last < 250) return;
     const dt = Math.min(MAX_STEP, (now - this.last) / 1000 || 0.016);
     this.last = now;
     this.step(dt);

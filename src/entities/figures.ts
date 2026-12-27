@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { hdr, type Materials } from '../world/materials';
 import { clamp, damp, lerp, smooth } from '../world/random';
 import { SURF, Sculpt, bevelBox, grid, outward, tube, type Ring, type Surf, type V3 } from '../world/sculpt';
-import { boot, buckle, cloth, complexion, cord, cuff, cut, faceShape, glove, magazine, move, noise, on, pouch, rodAt, shell, skinOf, stencil, strap, within, type RGB, type Shape, type Skin } from './foeParts';
+import { boot, buckle, cloth, complexion, cord, cuff, cut, faceShape, glove, magazine, move, noise, on, pipes, pouch, rodAt, shell, skinOf, stencil, strap, within, type RGB, type Shape, type Skin } from './foeParts';
 import { RUNNER, STAND, runner } from './runnerLook';
 
 /**
@@ -36,21 +36,22 @@ export const GUARDS: Look[] = [
 export const HEAVY: Look = { id: 'heavy', tall: 1, shoulder: 0.255, hip: 0.135, eye: '#ffb020', white: 0x565e6b, blue: 0x234f9c, cloth: 0x1f2329, dark: 0x14161b, hold: [-0.078, 0.02, -0.2], rod: 0.017, tip: [0, 0.035, -0.72], fist: 1.2 };
 
 /** The player, only ever seen from outside in the death scene. Clothes as on the arms in `hands.ts`; the face stays hidden, because it is yours. */
-export const COURIER: Look = { id: 'courier', tall: 1, shoulder: 0.182, hip: 0.094, eye: '#ffae42', white: 0x353c48, blue: 0x506585, cloth: 0x506585, dark: 0x20242c, hold: [-0.02, -0.01, -0.11], rod: 0.0155, tip: [0, 0.06, -0.3], fist: 1 };
+export const COURIER: Look = { id: 'courier', tall: 1, shoulder: 0.182, hip: 0.094, eye: '#ffae42', white: 0x353c48, blue: 0x535f70, cloth: 0x535f70, dark: 0x20242c, hold: [-0.02, -0.01, -0.11], rod: 0.0155, tip: [0, 0.06, -0.3], fist: 1 };
 
 /** A closed bare or gloved hand around something that runs along z. `side` is 1 for the right hand. Used for Paracetamol's cup hand. */
 export function fist(s: Sculpt, at: V3, side: number, skin: RGB, guard: RGB | null, o: { rx?: number; ry?: number; rz?: number; size?: number } = {}) {
   const old = s.base, k = o.size ?? 1, m = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0, 'YXZ')), new THREE.Vector3(k, k, k));
   s.base = old ? old.clone().multiply(m) : m;
-  s.box(SURF.leather, skin, side * 0.022, -0.012, 0.004, 0.034, 0.088, 0.082, { r: 0.014 }); // Palm
+  const surf = guard === null ? SURF.skin : SURF.leather;
+  s.add(tube([[-0.058, 0.012, 0.03, side * 0.021, 0.018], [-0.05, 0.0165, 0.037, side * 0.0215, 0.012], [-0.03, 0.0185, 0.0405, side * 0.022, 0.006], [0, 0.0185, 0.0415, side * 0.0225, 0.002], [0.022, 0.0165, 0.039, side * 0.023, 0], [0.032, 0.011, 0.031, side * 0.0235, 0]], { seg: 12, square: 2.7, smooth: 1 }), surf, skin, {}, 65); // Palm
   for (let i = 0; i < 4; i++) { // Fingers: over the knuckle, then back round the grip
     const y = 0.024 - i * 0.0215, z = -0.034 + Math.abs(i - 1.2) * 0.003;
-    s.limb(SURF.leather, skin, [side * 0.03, y, z + 0.012], [side * 0.006, y - 0.001, z - 0.022], [[-0.2, 0.0095, 0.0095], [0.5, 0.0112, 0.0112], [1.1, 0.0095, 0.0095]], { seg: 8, smooth: 1 });
-    s.limb(SURF.leather, skin, [side * 0.008, y - 0.001, z - 0.022], [side * -0.024, y - 0.002, z - 0.006], [[-0.15, 0.0098, 0.0098], [0.6, 0.0098, 0.0098], [1.1, 0.006, 0.006]], { seg: 8, smooth: 1 });
+    s.limb(surf, skin, [side * 0.03, y, z + 0.012], [side * 0.006, y - 0.001, z - 0.022], [[-0.2, 0.0095, 0.0095], [0.5, 0.0112, 0.0112], [1.1, 0.0095, 0.0095]], { seg: 8, smooth: 1 });
+    s.limb(surf, skin, [side * 0.008, y - 0.001, z - 0.022], [side * -0.024, y - 0.002, z - 0.006], [[-0.15, 0.0098, 0.0098], [0.6, 0.0098, 0.0098], [1.1, 0.006, 0.006]], { seg: 8, smooth: 1 });
     if (guard !== null) s.add(bevelBox(0.02, 0.017, 0.016, 0.005), SURF.satin, guard, { x: side * 0.036, y, z: z + 0.014 });
   }
-  s.limb(SURF.leather, skin, [side * 0.018, 0.03, 0.02], [side * -0.018, 0.034, -0.012], [[-0.2, 0.013, 0.013], [0.5, 0.0118, 0.0118], [1.1, 0.008, 0.008]], { seg: 8, smooth: 1 }); // Thumb
-  s.limb(SURF.leather, skin, [side * 0.02, -0.02, 0.03], [side * 0.022, -0.03, 0.075], [[0, 0.028, 0.034], [0.5, 0.03, 0.033], [1, 0.034, 0.036]], { seg: 10, smooth: 1 }); // Wrist
+  s.limb(surf, skin, [side * 0.018, 0.03, 0.02], [side * -0.018, 0.034, -0.012], [[-0.2, 0.013, 0.013], [0.5, 0.0118, 0.0118], [1.1, 0.008, 0.008]], { seg: 8, smooth: 1 }); // Thumb
+  s.limb(surf, skin, [side * 0.02, -0.02, 0.03], [side * 0.022, -0.03, 0.075], [[0, 0.028, 0.034], [0.5, 0.03, 0.033], [1, 0.034, 0.036]], { seg: 10, smooth: 1 }); // Wrist
   s.base = old;
 }
 
@@ -134,12 +135,14 @@ export const sleeveAt = (suit: Suit, n: Side): Pull => { const down = armY(suit,
 /** Which way is outwards on a side, in degrees, and a turn from there towards the back. */
 export const outer = (e: number, back = 0) => (e > 0 ? back : 180 - back);
 
-function fatigues(suit: Suit, trousers: RGB, jacket: RGB) {
+/** `legs` and `arms` are the heights of the straps over the cloth. */
+function fatigues(suit: Suit, trousers: RGB, jacket: RGB, legs: number[] = [], arms: number[] = []) {
+  const under = (list: number[]) => list.map((y) => [y - 0.02, y + 0.012] as [number, number]);
   for (const [n, e] of SIDES) {
-    suit.part('leg' + n, legAt(n), move(e * suit.look.hip, 0, 0)).add(cloth(LEG, { seg: 14, rows: 21, seed: e * 3 + 1, loose: 0.006, gathers: [{ y: 0.235, w: 0.06, amp: 0.019, step: 0.055 }, { y: 0.45, w: 0.06, amp: 0.018, step: 0.055, at: 90 }, { y: 0.6, w: 0.08, amp: 0.015, step: 0.075 }, { y: 0.86, w: 0.08, amp: 0.017, step: 0.075, at: -90 }] }), SURF.ripstop, trousers, {}, 70);
-    suit.part('arm' + n, sleeveAt(suit, n), suit.bind[`arm${n}`]).add(cloth(SLEEVE, { seg: 12, rows: 16, square: 2.1, seed: e * 5 + 2, loose: 0.005, gathers: [{ y: -0.3, w: 0.08, amp: 0.019, step: 0.055, at: -90 }, { y: -0.45, w: 0.05, amp: 0.011, step: 0.05 }, { y: -0.13, w: 0.08, amp: 0.015, step: 0.07 }], caps: true }), SURF.ripstop, jacket, {}, 70);
+    suit.part('leg' + n, legAt(n), move(e * suit.look.hip, 0, 0)).add(cloth(LEG, { seg: 14, rows: 21, tight: under(legs), seed: e * 3 + 1, loose: 0.006, gathers: [{ y: 0.235, w: 0.06, amp: 0.019, step: 0.055 }, { y: 0.45, w: 0.06, amp: 0.018, step: 0.055, at: 90 }, { y: 0.6, w: 0.08, amp: 0.015, step: 0.075 }, { y: 0.86, w: 0.08, amp: 0.017, step: 0.075, at: -90 }] }), SURF.ripstop, trousers, {}, 70);
+    suit.part('arm' + n, sleeveAt(suit, n), suit.bind[`arm${n}`]).add(cloth(SLEEVE, { seg: 12, rows: 16, tight: under(arms), square: 2.1, seed: e * 5 + 2, loose: 0.005, gathers: [{ y: -0.3, w: 0.08, amp: 0.019, step: 0.055, at: -90 }, { y: -0.45, w: 0.05, amp: 0.011, step: 0.05 }, { y: -0.13, w: 0.08, amp: 0.015, step: 0.07 }], caps: true }), SURF.ripstop, jacket, {}, 70);
   }
-  suit.part('torso', spineAt).add(cloth(JACKET, { seg: 22, rows: 15, square: 2.4, seed: 7, loose: 0.006, gathers: [{ y: 1.05, w: 0.06, amp: 0.016, step: 0.06 }], caps: true }), SURF.ripstop, jacket, {}, 70);
+  suit.part('torso', spineAt).add(cloth(JACKET, { seg: 22, rows: 15, square: 2.4, seed: 7, loose: 0.006, gathers: [{ y: 1.05, w: 0.06, amp: 0.011, step: 0.06 }], caps: true }), SURF.ripstop, jacket, {}, 70);
 }
 
 export function hands(suit: Suit, color: RGB, guard: RGB | null, surf: Surf = SURF.leather) {
@@ -170,7 +173,7 @@ function knees(suit: Suit, cap: RGB, pad: RGB, only?: number) {
     const s = suit.leg(n, 'knee');
     s.add(shell(leg, { at: -90, half: [50, 64, 54], y: [0.405, 0.595], out: 0.004, thick: 0.013, bevel: 0.006, corner: 0.03, nx: 4, ny: 2 }), SURF.polymer, pad, {}, HARD);
     s.add(shell(leg, { at: -90, half: [30, 46, 34], y: [0.43, 0.572], out: 0.016, thick: 0.011, bevel: 0.006, corner: 0.03, nx: 4, ny: 2, lift: (u, v) => 0.009 * (1 - u * u) * (1 - v * v) }), CERAMIC, cap, {}, HARD);
-    for (const [m, y] of [[`thigh${n}`, 0.575], [`shin${n}`, 0.425]] as const) suit.part('leg' + n, m, move(e * suit.look.hip, 0, 0)).add(strap(leg, [[-38, y], [30, y - 0.006], [90, y - 0.012], [150, y - 0.006], [218, y]], 0.02, { n: 1, out: 0.003 }), SURF.webbing, 0x101216);
+    for (const [m, y] of [[`thigh${n}`, 0.575], [`shin${n}`, 0.425]] as const) suit.part('leg' + n, m, move(e * suit.look.hip, 0, 0)).add(strap(leg, [[-38, y], [30, y - 0.006], [90, y - 0.012], [150, y - 0.006], [218, y]], 0.02, { n: 3, out: 0.003 }), SURF.webbing, 0x101216);
   });
 }
 /** Guards down the front of the shins. */
@@ -180,7 +183,7 @@ function greaves(suit: Suit, c: RGB, back: RGB, rib: RGB) {
     s.add(shell(leg, { at: -90, half: [52, 66, 72], y: [0.15, 0.415], out: 0.004, thick: 0.009, corner: 0.005, nx: 4, ny: 2 }), SURF.polymer, back, {}, HARD);
     s.add(shell(leg, { at: -90, half: [34, 50, 54], y: [0.165, 0.4], out: 0.012, thick: 0.011, bevel: 0.006, corner: 0.02, nx: 6, ny: 3, low: (u) => 0.03 * u * u, top: (u) => -0.018 * (1 - u * u), lift: (u) => 0.008 * Math.max(0, 1 - Math.abs(u) * 1.6) }), CERAMIC, c, {}, HARD);
     s.add(shell(leg, { at: -90, half: [5, 9], y: [0.2, 0.35], out: 0.026, thick: 0.007, bevel: 0.003, corner: 0.006, nx: 2, ny: 2 }), SURF.polymer, rib, {}, HARD);
-    for (const y of [0.235, 0.34]) { s.add(strap(leg, [[-22, y], [40, y], [90, y], [140, y], [202, y]], 0.022, { n: 1, out: 0.004 }), SURF.webbing, 0x101216); within(s, on(leg, 28, y, 0.006), () => buckle(s, 0.026, 0.02)); }
+    for (const y of [0.235, 0.34]) { s.add(strap(leg, [[-22, y], [40, y], [90, y], [140, y], [202, y]], 0.022, { n: 3, out: 0.003 }), SURF.webbing, 0x101216); within(s, on(leg, 28, y, 0.006), () => buckle(s, 0.026, 0.02)); }
   });
 }
 /** Belt over the hips with whatever hangs on it: [direction, width, height, depth]. */
@@ -218,7 +221,7 @@ function bracers(suit: Suit, c: RGB, under: RGB) {
     const s = suit.arm(n, 'fore'), at = outer(e, 30);
     s.add(shell(arm, { at, half: [62, 78], y: [-0.505, -0.36], out: 0.003, thick: 0.007, corner: 0.005, nx: 5, ny: 1 }), SURF.polymer, under, {}, HARD);
     s.add(shell(arm, { at, half: [40, 56], y: [-0.495, -0.368], out: 0.009, thick: 0.009, bevel: 0.005, corner: 0.014, nx: 4, ny: 1, top: (u) => 0.012 * (1 - u * u) }), CERAMIC, c, {}, HARD);
-    for (const y of [-0.39, -0.465]) s.add(strap(arm, [[at + 60, y], [at + 120, y], [at + 180, y], [at + 240, y], [at + 300, y]], 0.017, { n: 1, out: 0.004 }), SURF.webbing, 0x101216);
+    for (const y of [-0.39, -0.465]) s.add(strap(arm, [[at + 60, y], [at + 120, y], [at + 180, y], [at + 240, y], [at + 300, y]], 0.017, { n: 3, out: 0.003 }), SURF.webbing, 0x101216);
   });
 }
 /** Handset on the chest and a coiled lead up to the ear. */
@@ -258,7 +261,7 @@ export const inHead = (suit: Suit, paint?: Paint) => suit.part('head', 'head', m
 // ---- The breacher: closed helmet, high collar, armour everywhere -------------
 function breacher(suit: Suit) {
   const l = suit.look, W = l.white, D = l.dark, PAD = 0x1c2028, GREY = 0x59626f, glow = hdr(l.eye, 3.4);
-  fatigues(suit, l.cloth, l.cloth); hands(suit, 0x17191e, 0x2a2f39); boots(suit, 0x17181c, { cap: 0x101114 });
+  fatigues(suit, l.cloth, l.cloth, [0.239, 0.344, 0.42, 0.57, 0.696, 0.795], [-0.386, -0.461]); hands(suit, 0x17191e, 0x2a2f39); boots(suit, 0x17181c, { cap: 0x101114 });
   carbine(suit.part('gun', 'gun'), l); knees(suit, W, PAD); greaves(suit, W, PAD, GREY); elbows(suit, GREY, PAD); bracers(suit, W, PAD); holster(suit);
   belt(suit, 0x14161b, [[-152, 0.06, 0.12, 0.04], [172, 0.075, 0.13, 0.05], [118, 0.09, 0.11, 0.05], [62, 0.08, 0.1, 0.045]], D, 0x1f242d);
   both((n, e) => {
@@ -320,18 +323,23 @@ function pack(suit: Suit, c: RGB, grey: RGB, eye: string) {
 // ---- The marksman: hood, scarf, long coat, one big lens ----------------------
 function marksman(suit: Suit) {
   const l = suit.look, W = l.white, D = l.dark, COAT = l.cloth, PAD = 0x1c2028, SCARF = 0x7d8692;
-  fatigues(suit, 0x262b34, COAT); hands(suit, 0x1b1d22, null, SURF.leather); boots(suit, 0x1b1a1a, { cap: 0x131314 });
+  fatigues(suit, 0x262b34, COAT, [0.42, 0.57]); hands(suit, 0x1b1d22, null, SURF.leather); boots(suit, 0x1b1a1a, { cap: 0x131314 });
   carbine(suit.part('gun', 'gun'), l, { scope: true }); knees(suit, 0x4a525e, PAD); elbows(suit, 0x3c434e, PAD);
   belt(suit, 0x14161b, [[-140, 0.055, 0.1, 0.036], [-40, 0.055, 0.1, 0.036]], D, 0x232831);
-  // Coat: closed at the waist, open in front and split behind
+  // Coat: drawn in by the belt, open in front and split behind, falling in pleats that open towards the hem
   both((n, e) => {
-    const r: Ring[] = [[0.36, 0.262, 0.24, 0, 0.045], [0.55, 0.245, 0.215, 0, 0.032], [0.75, 0.224, 0.183, 0, 0.018], [0.92, 0.2, 0.15, 0, 0.01], [1.03, 0.166, 0.121, 0, 0.004]], sk = skinOf(r, 2.3), from = -90 + e * 32, to = -90 + e * 176, ys = [0.37, 0.376, 0.45, 0.54, 0.63, 0.72, 0.8, 0.88, 0.95, 1.02], cols = 11;
-    const wave = (u: number, y: number) => { const k = clamp((1.0 - y) / 0.62, 0, 1); return k * (0.016 * Math.sin(u * 15 + e * 2 + y * 4) + 0.02 * (noise(u * 6 + e * 9, y * 5, 3) - 0.5)); };
-    const rows = ys.map((y) => [...Array.from({ length: cols }, (_, i) => { const u = i / (cols - 1); return sk(from + (to - from) * u, y + 0.03 * Math.sin(u * 5 + e) * clamp((0.8 - y) / 0.4, 0, 1), 0.006 + wave(u, y)); }), ...Array.from({ length: cols }, (_, i) => { const u = 1 - i / (cols - 1); return sk(from + (to - from) * u, y + 0.03 * Math.sin(u * 5 + e) * clamp((0.8 - y) / 0.4, 0, 1), -0.004 + wave(u, y)); })]);
+    const r: Ring[] = [[0.36, 0.262, 0.24, 0, 0.045], [0.55, 0.246, 0.216, 0, 0.032], [0.75, 0.226, 0.186, 0, 0.018], [0.88, 0.206, 0.158, 0, 0.011], [0.95, 0.181, 0.135, 0, 0.007], [0.99, 0.169, 0.124, 0, 0.005], [1.035, 0.163, 0.119, 0, 0.004]], sk = skinOf(r, 2.3), from = -90 + e * 32, to = -90 + e * 176, ys = [0.37, 0.378, 0.42, 0.5, 0.58, 0.66, 0.74, 0.81, 0.87, 0.915, 0.945, 0.965, 0.99, 1.008], cols = 17;
+    const fold = (u: number, y: number) => pipes(lerp(from, to, u) * 0.01745, y, 13, e * 1.7), at = (u: number, y: number, h: number): V3 => {
+      const k = clamp((1.0 - y) / 0.62, 0, 1), f = fold(u, y), near = Math.min(1, u * 5, (1 - u) * 5); // Both edges hang straight
+      const free = sk(lerp(from, to, u), y + (0.02 * Math.sin(u * 5 + e) - 0.01 * f) * clamp((0.8 - y) / 0.4, 0, 1), h + (0.004 + 0.032 * k ** 1.1) * k ** 0.4 * f * near + 0.007 * (noise(u * 5 + e * 9, y * 6, 3) - 0.5) * k + 0.0028 * Math.sin(u * 61) * Math.exp(-Math.max(0, 0.965 - y) / 0.05)), held = torso(lerp(from, to, u), y, h * 0.4 + 0.001), tied = smooth(0.925, 0.962, y); // The belt holds it on the body
+      return free.map((c, i) => lerp(c, held[i], tied)) as V3;
+    };
+    const rows = ys.map((y) => [...Array.from({ length: cols }, (_, i) => at(i / (cols - 1), y, 0.006)), ...Array.from({ length: cols }, (_, i) => at(1 - i / (cols - 1), y, -0.004))]);
     const pull: Pull = (_x, y, z) => { const k = smooth(0.98, 0.6, y), front = smooth(0.06, -0.12, z); return [['hips', 1 - k], [`thigh${n}`, k * (0.14 + 0.8 * front)], [`tail${n}`, k * (0.86 - 0.8 * front)]]; };
-    const s = suit.part('coat' + n, pull); s.add(closed(rows, [e * 0.1, 0.7, 0.02]), SURF.ripstop, COAT, {}, 60);
-    const edge = (u: number) => ys.slice(1).map((y) => sk(from + (to - from) * u, y + 0.03 * Math.sin(u * 5 + e) * clamp((0.8 - y) / 0.4, 0, 1), 0.0085 + wave(u, y)) as V3);
-    s.add(cord(edge(0.02), 0.0045, { seg: 5, smooth: 1 }), SURF.webbing, 0xa9b1bd, {}, 80);
+    // Dark in the pleats, worn on the ridges, soaked at the hem
+    const dye: Paint = (x, y, z, c) => { const u = clamp(((((Math.atan2(z - 0.02, x) * 57.3 - from) * e) % 360 + 360) % 360) / 144, 0, 1); c.multiplyScalar((0.8 + 0.26 * fold(u, y) * smooth(0.98, 0.75, y)) * (0.55 + 0.45 * smooth(0.37, 0.5 + 0.04 * Math.sin(u * 23), y))); };
+    suit.part('coat' + n, pull, undefined, dye).add(closed(rows, [e * 0.1, 0.7, 0.02]), SURF.ripstop, COAT, {}, 65);
+    suit.part('coat' + n, pull).add(cord(ys.slice(1, -1).map((y) => at(0.02, y, 0.0085)), 0.0042, { seg: 5, smooth: 1 }), SURF.webbing, 0x8a93a0, {}, 80);
   });
   // Chest: light plate, bandolier, coat collar
   const c = suit.part('torso', 'chest'), w = suit.part('torso', spineAt), plate = (s: Sculpt, o: Shape, col: RGB, surf: Surf = CERAMIC) => s.add(shell(torso, o), surf, col, {}, HARD);
@@ -377,7 +385,7 @@ const closed = (rows: V3[][], from: V3) => outward(grid(rows, { ring: true, caps
 // ---- The officer: beret, headset, bare face, short jacket --------------------
 function officer(suit: Suit) {
   const l = suit.look, W = l.white, D = l.dark, PAD = 0x1c2028, SKIN = 0x9a6a4c;
-  fatigues(suit, 0x3a414c, l.cloth); hands(suit, 0x14151a, null, SURF.leather); boots(suit, 0x121316);
+  fatigues(suit, 0x3a414c, l.cloth, [0.42, 0.57, 0.717, 0.787], [-0.386, -0.461]); hands(suit, 0x14151a, null, SURF.leather); boots(suit, 0x121316);
   carbine(suit.part('gun', 'gun'), l, { short: true }); knees(suit, 0x59626f, PAD); bracers(suit, W, PAD); holster(suit);
   belt(suit, 0x101216, [[-150, 0.055, 0.09, 0.034], [-168, 0.05, 0.09, 0.034], [120, 0.1, 0.075, 0.03]], 0x15181f, 0x20252e);
   const c = suit.part('torso', 'chest'), w = suit.part('torso', spineAt), plate = (s: Sculpt, o: Shape, col: RGB, surf: Surf = CERAMIC) => s.add(shell(torso, o), surf, col, {}, HARD);

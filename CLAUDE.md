@@ -1,13 +1,13 @@
 # Nightline
 
-A first-person shooter that runs in the browser. You are a courier carrying stolen data out of a rain-soaked cyberpunk city, north on the last night train through snowy mountains, and down into the forest that feeds the city its power.
+A first-person shooter that runs in the browser. You are a courier carrying stolen data out of a rain-soaked cyberpunk city, north on the last night train through snowy mountains, down into the forest that feeds the city its power, and out onto the range where the enemy tests its guards.
 
-Design and story: `docs/superpowers/specs/2026-12-25-nightline-design.md`. Read it before adding a mission. Phones and tablets: `docs/superpowers/specs/2026-12-26-mobile-design.md`. The death scene: `docs/superpowers/specs/2026-12-26-death-scene-design.md`. The great shot: `docs/superpowers/specs/2026-12-26-great-shot-design.md`. The forest and the fall: `docs/superpowers/specs/2026-12-26-treeline-design.md`.
+Design and story: `docs/superpowers/specs/2026-12-25-nightline-design.md`. Read it before adding a mission. Phones and tablets: `docs/superpowers/specs/2026-12-26-mobile-design.md`. The death scene: `docs/superpowers/specs/2026-12-26-death-scene-design.md`. The great shot: `docs/superpowers/specs/2026-12-26-great-shot-design.md`. The forest and the fall: `docs/superpowers/specs/2026-12-26-treeline-design.md`. The arena with rounds: `docs/superpowers/specs/2026-12-27-proving-ground-design.md`.
 
 ## Commands
 ```bash
 npm run dev        # http://localhost:5190
-npm test           # rules: saving, collision, boost pads, big pads and falling, barge, gunship, pathfinding, train route, storm, searching guards, mountain edges, mission steps, gestures and lips, touch controls, device, death scene, great shot, the fall, the valley, what enemies hear
+npm test           # rules: saving, collision, boost pads, big pads and falling, barge, gunship, pathfinding, train route, storm, searching guards, mountain edges, mission steps, gestures and lips, touch controls, device, death scene, great shot, the fall, the valley, what enemies hear, what reaches the player's ear, the light of all lamps, the lamp shader, loose things, the same game at every frame rate, the range, its rounds, the heavy round, the heavy weapons
 npm run typecheck
 npm run build      # typecheck + production build in dist/
 ```
@@ -38,6 +38,7 @@ This uploads the folder as it is and builds it there. `.vercelignore` lists what
 | Train outside | cold blue snow, green aurora | Wind, no warm light except from the train. |
 | Mountain | cold blue snow, black rock, green aurora | Warm light only from the train, the hut, the station and the lamps on the path. In a gust everything goes pale. |
 | Forest | deep pine green, blue-grey fog, rust; sodium amber and blue-white arcs at the power station | Fog between the trunks and moonlight through the crowns. Army wrecks are dark olive under snow, so they read by outline. The hall is lit red until its breakers are closed. |
+| Range | pale concrete, hard white floodlight, blue lines on the ground that turn red while a round runs | Low cloud lit from below, no neon. The lamp over a door says what it will do: amber opens in 3 s, white is open, red is the last ones. The platform is the only warm light. |
 | Orison (the enemy) | clean white and blue; red when hostile | Their adverts look polite. |
 
 - **Cars:** mix futuristic wedges with 1990s Japanese-style coupes, sedans and hatches. Original shapes only: no real badges, brands or model names, in the world or in text.
@@ -45,11 +46,14 @@ This uploads the folder as it is and builds it there. `.vercelignore` lists what
 - **Interface:** a railway departure board. Amber on black, plain rows, yellow for whatever needs attention, red only for danger. In play, keep the middle of the screen empty.
 - **Glow:** use `hdr(color, k)` with `k` above 1. If words on a sign cannot be read, it is too bright.
 
-- **Shots are light.** Each gun has one energy colour (`WEAPONS.tracer`) for its flash, beam, hits and wall marks: cyan pistol, violet SMG, mint shotgun, yellow-green rifle. Enemy fire is always red or orange, so the player can tell at a glance who is shooting.
+- **Shots are light.** Each gun has one energy colour (`WEAPONS.tracer`) for its flash, beam, hits and wall marks: cyan pistol, violet SMG, mint shotgun, yellow-green rifle, electric blue Cicada, white Bonsho. Enemy fire is always red or orange, so the player can tell at a glance who is shooting.
 - **Running is felt.** A sprint lands on each foot, rolls from side to side and swings the gun (`src/entities/gait.ts`). It fades while aiming, and firing brings the gun back up at once: it is there for the feeling, never to spoil a shot.
 - **Hits read as electronics, not blood:** hexagons light up on armour, current runs over the body, and gear shorts out when somebody falls.
 - **An effect must not hide the target.** The flash shrinks when aiming, and the SMG's stays dim because it repeats 14 times a second.
 - **Shots sound like energy, with weight:** a falling `zap` over a low thump. Your guns are high and clean, enemy guns low and rough, so the ear can tell them apart as the colours do. The rifle alone does not fall: a dry crack, steel ringing on a level note, and its bolt. Keep that ring off 2349 and 3520 Hz, the ping of a head hit. Sounds that repeat a lot (shots, misses, hits) stay short and vary slightly.
+- **Every place has its own echo** (`SPACES` in `src/core/Space.ts`), chosen in `Game.ambience` and built while the map loads. A new map needs its entry in `SPACES_OF` and `spaceAt`. The rifle keeps its own echo in the open: it was approved together with it.
+- **Walls dull a sound, the head shades what is behind, far shots come late.** All of it is decided once, in `Sound.out`. What the player must react to (knife, charge, shell) passes `wall: 0` and never `big`, so nothing hides or delays it.
+- **Loose things knock with `sound.impact(kind, at, strength)`**: `tin`, `glass`, `card`, `steel`, `plastic`, strength 0 to 1. `metal`, `wood`, `plastic` and the other surfaces without a strength are a shot landing.
 - **Big pads cross gaps.** Same pink, with arrowheads for the way they throw and a ring where they land. A big pad and its ring are always both visible from the run-up.
 - **Boost pads are pink** (`PAD_COLOR`), and nothing else the player can use is. Rings of light rise from them, so they are found at a glance in a fight.
 - **Cars, cover and people** are sculpted: rounded sections, bevelled edges, seams, bolts, cloth folds. A plain box is fine for a wall, never for something the player stands next to.
@@ -65,11 +69,11 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 ## Code map
 | Folder | Holds |
 |---|---|
-| `src/core` | `App` (menus and flow), `Game` (one mission being played), `Save`, `Input`, `Audio`, `View` (renderer and effects), `Occlusion` (dark corners), `Pace` (less sharp when frames come late), `device.ts` (phone or computer), `touch.ts` (rules of the stick and the swipe) |
-| `src/world` | Reusable parts: collision, pathfinding, batching, textures, signs, screens, sculpting, building fronts (`buildings.ts`, `facadeMaterial.ts`), cars, air traffic (`flyers.ts`), cover (`props.ts`, `roofProps.ts`), falling (`falling.ts`), lights, wet ground, weather, things that stand in snow (`alpine.ts`), army wrecks (`army.ts`), the power station (`powerStation.ts`), tools for big steel things (`forge.ts`), the train from outside (`nightline.ts`), the lighter build for phones (`detail.ts`) |
-| `src/maps` | `city.ts`, `train.ts` and what moves outside the train; `skyline.ts` (roofs, lift, barge, train), `skylineStarts.ts` (its start and restarts, and what hides them from the guards), `stage.ts` (a place that slides as one), `highSky.ts`, `bargeRide.ts` (the flight as a table); `mountain.ts` (layout), `mountainScenery.ts` (sky, valley, ground, snow), `mountainShape.ts` (heights and edges), `storm.ts` (the gusts); `valley.ts` (layout), `valleyScenery.ts` (ground, cliff, trees, stream, fog), `valleyShape.ts` (heights, edges, paths, where trees stand) |
-| `src/missions` | One file per mission, plus `MissionRunner` |
-| `src/entities` | Player, enemies, how people look (`figures.ts`), Paracetamol, the contact (`mako.ts`, gestures and lips in `acting.ts`), drones, weapons, effects, how a guard searches (`hunt.ts`), the death scene (`lastLook.ts`), the long headshot seen from outside (`greatShot.ts`), the fall and waking up (`plunge.ts`), what enemies hear (`hearing.ts`), the knife runner (`chase.ts`, `runnerLook.ts`), torches (`torch.ts`), the Meridian rifle (`meridian.ts`), the gunship (`gunship.ts` flies and draws it, `gunshipMind.ts` decides), help with aiming by thumb (`aimHelp.ts`) |
+| `src/core` | `App` (menus and flow), `Game` (one mission being played), `Save`, `Input`, `Audio` (makes every sound), `Space.ts` (walls, distance and the echo of each place, as numbers), `View` (renderer and effects, and preparing everything before a mission starts), `Occlusion` (dark corners), `lampReach.ts` (our changes to the light shader of three.js), `Pace` (less sharp when frames come late), `device.ts` (phone or computer), `touch.ts` (rules of the stick and the swipe) |
+| `src/world` | Reusable parts: collision, pathfinding, batching, textures, signs, screens, sculpting, building fronts (`buildings.ts`, `facadeMaterial.ts`), cars, air traffic (`flyers.ts`), cover (`props.ts`, `roofProps.ts`), falling (`falling.ts`), lights (`LightPool.ts` for the nearest lamps, `LampField.ts` for the soft light of all of them), wet ground, weather, the kiosk on the plaza (`plazaKiosk.ts`), small things that react to shots and feet (`loose.ts` for how they move, `looseThings.ts` for the kinds and where they are drawn), movement that is the same at every frame rate (`motion.ts`), things that stand in snow (`alpine.ts`), army wrecks (`army.ts`), the power station (`powerStation.ts`), tools for big steel things (`forge.ts`), the train from outside (`nightline.ts`), the lighter build for phones (`detail.ts`) |
+| `src/maps` | `city.ts`, `train.ts` and what moves outside the train; `skyline.ts` (roofs, lift, barge, train), `skylineStarts.ts` (its start and restarts, and what hides them from the guards), `stage.ts` (a place that slides as one), `highSky.ts`, `bargeRide.ts` (the flight as a table); `mountain.ts` (layout), `mountainScenery.ts` (sky, valley, ground, snow), `mountainShape.ts` (heights and edges), `storm.ts` (the gusts); `valley.ts` (layout), `valleyScenery.ts` (ground, cliff, trees, stream, fog), `valleyShape.ts` (heights, edges, paths, where trees stand); `range.ts` (layout, doors), `rangeScenery.ts` (ground, sky, platform, mast), `rangeShape.ts` (walls, doors, platform and cover as numbers) |
+| `src/missions` | One file per mission, plus `MissionRunner` and `rounds.ts` (the ten rounds of the range as a table) |
+| `src/entities` | Player, enemies, how people look (`figures.ts`), Paracetamol, the contact (`mako.ts`, gestures and lips in `acting.ts`), drones, weapons, effects, how a guard searches (`hunt.ts`), the death scene (`lastLook.ts`), the long headshot seen from outside (`greatShot.ts`), the fall and waking up (`plunge.ts`), what enemies hear (`hearing.ts`), the knife runner (`chase.ts`, `runnerLook.ts`), torches (`torch.ts`), the Meridian rifle (`meridian.ts`), the two heavy weapons (`cicada.ts`, `bonsho.ts`; the round is in `rocket.ts`), the two heavy weapons of the range (`cicada.ts`, `bonsho.ts`) and the round one of them fires (`rocket.ts`), the gunship (`gunship.ts` flies and draws it, `gunshipMind.ts` decides), help with aiming by thumb (`aimHelp.ts`) |
 | `src/ui` | HUD, menus, touch controls (`TouchPad.ts`), CSS |
 | `src/dev` | Test bot and still camera (`look`). Never imported in a production build |
 
@@ -91,6 +95,8 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 - **Reloads are tables** in `src/entities/reload.ts`: poses of gun, left hand, magazine and slide by share of the reload, with the sounds in the same table. Change the time in `WEAPONS`, the movement in the table. Start and end at rest; `tests/handling.test.ts` checks both.
 - **The left hand is its own group** (`WeaponModel.hand`) and the screen on the gun (`counter`) shows the real rounds left. Keep both out of the sight line: check with `look.hands(id, { aim: 1 })`.
 - **Call `bake()` once per object** after adding its parts, so corners and seams are darkened. Things nobody gets close to use `s.plain = true` for sharp boxes with a quarter of the triangles.
+- **Cloth folds are tables of `Fold`** read by `drape` in `foeParts.ts` (the sleeve: `drag` in `hands.ts`; Mako's coat: `pull`), hanging pleats are `pipes`. What is strapped over cloth lists its heights in `tight`, or the folds come through the strap.
+- **Two `SURF` values must not meet inside one triangle.** The values between them belong to other surfaces and show as specks.
 - **Armour is made with `plate()`**, a piece of the body's own curve standing off it. Do not put boxes on limbs.
 - **`makeMaterials({ wet, rim })` sets the weather** for every model: raindrops and soaked cloth in the city, none on the train.
 - **Facade textures are 8 bays by 16 floors** (`BAY` 2.5 m, `FLOOR` 3.2 m). Shift them by whole bays and floors only, or windows will not match their frames. Shops are 4 m wide. Room shaders need walls square to the world.
@@ -106,6 +112,9 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 - **A pad needs a way past it** and stands near a fight, never on an objective's spawn. A leap must peak under 3.2 m, or the player can get onto ledges and carriage roofs. Close off any new open place next to a roof, as at both ends of the flatcar.
 - **A body must never be pushed through a wall.** `CollisionWorld.move` refuses corrections larger than the body, and treats a crate with too little room above it as a wall. Keep both: without them, jumping on a crate threw the player out of the train.
 - **Guns are accurate on purpose.** An aimed burst must stay on a guard at 20 m without the player correcting it. The gun may jump on screen, but the aim springs back. The train's shaking is what spoils aim, not the gun.
+- **Movement must not depend on the frame rate.** Move with `glide` and `rise` from `src/world/motion.ts`, never `speed * dt` after a `damp`. Times between shots are whole sixtieths of a second. `tests/frameRate.test.ts` compares 30 to 240 frames a second with 60.
+- **Loose things stop nobody.** They are never in the collision world, in paths or in the way of a shot or a look. Put them down with `loose.put` after everything solid is there, before any stage moves, and not on pads, in doors or where a mission starts. Give `rise` where the drawn floor lies above the solid one (snow, planks), or flat things sink.
+- **A new kind of loose thing** needs `mid`, `rings` or `points`, and `core` true to its model, with nothing below the floor it is made on; the test checks that. The map calls `loose.see(eye)`: only what is near is drawn, so do not switch these meshes yourself.
 - **New effects go through the pools in `Effects.ts`** (`beams`, `glyphs`, particles). Each pool is one draw call however many shapes are alive. Do not add a mesh per shot, or more flash lights than the three there are.
 - **Never keep geometry in `userData`.** `clone()` copies it through JSON and breaks it. Use a `WeakMap`.
 - **In the valley enemies go by ear** (`src/entities/hearing.ts`): a map with `muffle` has it, the others do not. A shot there wakes only who hears it. The board on the HUD must always say what the ears would.
@@ -113,6 +122,12 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 - **The ground of the valley is painted once** from the boxes and trees (`paintGround` in `valleyScenery.ts`): red is mud, green is trodden snow, blue is concrete. Paths are the lines in `valleyShape.ts`; change them there and mud, trees and undergrowth follow.
 - **The fall and the waking are plain functions of time** at the top of `src/entities/plunge.ts`. While `Game.scene` is set nobody can be hurt, and the mission and the player wait.
 - **Lamps go through `LightPool`.** Only the nearest few are real lights. Do not add `PointLight`s to a map.
+- **Every lamp also lights its surroundings softly** through `LampField`: a coarse grid of the light of all lamps, straight and thrown back once, which walls stop. It is filled while the map loads and follows lamps that are switched. On at Medium and High on computers only. A lamp that is a real light is left out of it, so nothing is lit twice.
+- **A lamp near snow or a pale wall burns a white hole into it.** Less than 1 m away keep `power` near 10, and lift the light off the bead with `drop`.
+- **Our changes to the shaders of three.js are in `lampReach.ts`.** After an update of three.js run `tests/lampReach.test.ts`: if they no longer fit, the game looks right but runs far slower.
+- **No hardware edge smoothing (MSAA).** It lit every pixel of every edge four times and cost more than everything else together. The picture is drawn into the target of `WorldPass`, edges are smoothed after the tone mapping (`SMAAPass`), and a sharper picture comes from `ratio` in the table of qualities at the top of `View.ts`.
+- **Effects read the depth of `WorldPass`.** Never draw the scene a second time to get it.
+- **A sheet of signs can be full.** The console says so. Give new pictures a sheet of their own: `new SignAtlas(width, height)`.
 - **After changing solid boxes during play, call `nav.rebuild()`**, or enemies walk into walls.
 - **Leave at least 1 m between solid objects** where people should pass. Pathfinding treats narrower gaps as closed.
 - **Invisible edge walls need `{ bulletproof: false }`**, or bullet marks hang in the air.
@@ -142,6 +157,7 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 - **Changing the shape of the save:** raise `version`, convert old saves, and add a test. A save that cannot be read is ignored, never a crash.
 
 - **The rifle's reticle is worked out from the view direction**, not painted on the glass, and stays in `Game.ready`. Yellow-green looks twice as bright as violet: keep its flash and screen dim.
+- **The launcher's reticle shows where the shot goes** (`uWay`, from `Player.wander`), not where the model points. While the Cicada is aimed, nothing but its thin mast may stand less than 4 degrees below the sight: the player shoots down from a platform.
 - **A runner never fires and never pushes.** It raises its knife 0.4 s before it strikes: that moment must always be visible and long enough to step aside. At most two strike at once.
 - **The runner's numbers are in `CHASE`** (`src/entities/chase.ts`). After changing them measure again: standing still it always cuts, walking nearly always, strafing about one time in three, stepping aside as the knife rises almost never. Its hit boxes follow the head bone.
 - **`runnerLook.ts` and `figures.ts` import each other.** Use the other's constants only inside functions.
@@ -150,8 +166,19 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 - **Trees carry their far version in the same shape** (`thinFar` in `forest.ts`): the far triangles follow the near ones, and shadows always use them.
 - **`scene.userData.coarse`** draws heavy blocks from a coarse copy beyond that many metres, on computers too. Only the valley asks for it. It also stops casting shadows from models beyond 26 m, because the moon's are painted.
 - **Nothing slow in the first seconds of play.** What needs preparing (masks of windows, first use of an effect) belongs in a constructor or in `Game.ready`.
+- **Everything is drawn once behind the loading screen.** `Game.prepare` fills the light grid, builds all shaders (`View.prepare`), draws one of each kind of object into a tiny picture (`View.warm`), then takes the picture for `probe`. A new kind of enemy or thing that only appears later goes into `cast()` in `Game.ts`, or the game stops for up to 2 s when it first appears. Check that `renderer.info.programs.length` does not grow in play.
+- **`app.instant` skips that preparation.** The bot sets it. Do not judge smoothness from a bot run that has just started.
 - **`SURF` roughness 0.64, 0.73 and 0.2 are taken** by `wreck`, `poured` and `porcelain`. The second number of `wreck` is its rust.
 - **A hole in a long plate made with `profile` can close.** Build two halves.
+- **Shadows of plain things must not look at pictures.** three.js shares one shadow material and leaves the picture of the last leaf or fence on it, so a new shader was built in mid-play. `solid` in `LightPool.ts` clears it; keep it when a mesh gets its own `onBeforeShadow`.
+- **The heavy weapons are in `HEAVY_ORDER`, not in `WEAPON_ORDER`**, and exist only on the range. `Player` takes the list of guns as its third argument; a save with other guns falls back to the kit of the mission (`Game`).
+- **`weight`, `spin`, `sway`, `shove`, `belt` and `rocket` in `WEAPONS`** make a gun heavy. Without them nothing changes. `tests/heavy.test.ts` holds what they should feel like.
+- **A map people climb on gives `NavGrid` its `floor(x, z)`.** Cells more than 0.5 m apart in height are not neighbours, and the side of whatever people stand on is a wall. Ask for the way to somebody by their place on that floor, never by the nearest free cell.
+- **An enemy counts as stuck by how far it got, not by how fast it wants to go** (`walkOn` in `Enemy.ts`). Others push it off its way, and it would run into a wall for ever.
+- **Whoever comes through a door on the range gets a `lead`**: drones fly there first, low. At their usual height they stay hanging behind the top of the door.
+- **The parapet of the platform is high and low by turns** (`plateHigh`): high enough to crouch behind, low enough to see the field from the middle. The low ones are 0.5 m, because 0.45 m is stepped over.
+- **The rounds are a table** (`ROUNDS` in `src/missions/rounds.ts`) and `reach` and `theirAim` in `range.ts` set how much it hurts. They are very sensitive: `theirAim` 0.58 gave the bot 0.1 deaths a run, 0.6 gives 1.5, 0.63 gave 2.8. Measure at least 16 runs after a change. A round always starts with enough stims, or whoever arrives with none fails every retry too.
+- **Ice under floodlights stays dull** (roughness from 0.5). Any smoother and every lamp burns a white hole into the ground.
 - **Vehicles are obstacles.** Nothing in this game is driven by the player.
 
 ### Phones and tablets
@@ -200,6 +227,7 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
   ```js
   await campaign.many('skyline', 10)     // deaths, falls and time of each run; also in window.runs
   await campaign.start('skyline')        // straight into a mission, without the title card
+  await campaign.start('proving-ground', { missionId: 'proving-ground', checkpoint: 8, health: 100, stims: 2, weapon: 'mg', ammo: { mg: { mag: 1, reserve: 0 }, launcher: { mag: 1, reserve: 0 } } })  // round 8
   ```
 - `look` in the same console is a still camera for checking the art:
   ```js
@@ -216,6 +244,7 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 - Test at `http://[::1]:5190`. It is the same game with its own save, so the owner's progress at `localhost` stays untouched.
 - Frame times depend on what else the computer is doing and on battery level. Compare with and without a change in the same run, never with an earlier number.
 - After changing movement, collision or pads, let the player run, jump, duck and dash at random through every map for some thousands of simulated minutes, calling `player.update` directly, and check that nobody leaves the map.
+- `player.update` called directly needs a real `ShakeFrame` (`STILL`) as its last argument. With a number the player stands still, and the test proves nothing.
 - In a gust the bot only shoots at what is within 11 m, because it does not look at the picture.
 - The bot has no eyes. Look at every changed place yourself, in the browser.
 - Sound can be measured without playing it: give `Sound` an `OfflineAudioContext` and compare loudness, brightness and clipping with the old version. Keep a new sound within a few dB of the one it replaces.

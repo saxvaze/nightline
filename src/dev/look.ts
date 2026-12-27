@@ -57,7 +57,7 @@ export function makeLook(app: App) {
       const key = new THREE.PointLight('#ffd9a8', 60, 30, 1.7), rim = new THREE.PointLight('#58c8ff', 50, 30, 1.7);
       key.position.set(-3, 4, 4); rim.position.set(4, 3, -3.5); scene.add(key, rim, new THREE.HemisphereLight(0x4a62a0, 0x1a0f1c, 1.1));
       // A floor to stand on and one hard light, so shape and shadow can be judged. Guns float.
-      const flat = what === 'guns' || what === 'drone' || what === 'pistol' || what === 'smg' || what === 'shotgun' || what === 'rifle' || what === 'flyers', sun = new THREE.SpotLight('#fff1de', 420, 40, 0.7, 0.5, 1.8);
+      const flat = what === 'guns' || what === 'drone' || what === 'pistol' || what === 'smg' || what === 'shotgun' || what === 'rifle' || what === 'mg' || what === 'launcher' || what === 'flyers', sun = new THREE.SpotLight('#fff1de', 420, 40, 0.7, 0.5, 1.8);
       sun.position.set(-5, 8, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.02; sun.shadow.bias = -0.0004; scene.add(sun, sun.target); if (flat) sun.intensity = 160;
       if (!flat) { const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshStandardMaterial({ color: 0x3c424d, roughness: 0.55, metalness: 0 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.002; scene.add(floor); }
       scene.background = new THREE.Color(0x2a303b);
@@ -71,7 +71,7 @@ export function makeLook(app: App) {
       else if (what === 'props') { row.push(prop((s) => roadBarrier(s, 0, 0, false, 3)), prop((s) => shieldBarrier(s, 0, 0, false)), prop((s) => crate(s, 'case', 0, 0, 0, 1.6, 1.1, 1.2, 0x2f5a4c)), prop((s) => crate(s, 'wood', 0, 0, 0, 1.4, 1.3, 1.4, 0x7a5230)), prop((s) => vendingMachine(s, 0, 0, 0, '#35e0ff', 2)), prop((s) => planter(s, 0, 0, 5)), prop((s) => motorbike(s, 0, 0, 0, 0.5, 0x8f1420, '#35e0ff'))); gap = 3; size = 2.4; }
       else if (what === 'flyers') { row.push(...(['courier', 'taxi', 'police', 'racer', 'sedan', 'bus', 'hauler'] as FlyerKind[]).map((k) => { const g = new THREE.Group(); g.add(new THREE.Mesh(flyerModel(k), mats.model)); return g; })); gap = 5; eye = 1; size = 4; }
       else if (what === 'drone') { row.push(droneModel(mats)); eye = 0; size = 0.5; }
-      else if (what === 'pistol' || what === 'smg' || what === 'shotgun' || what === 'rifle') { row.push(weaponModel(what as WeaponId, mats, true).root); eye = 0; size = 0.25; }
+      else if (what === 'pistol' || what === 'smg' || what === 'shotgun' || what === 'rifle' || what === 'mg' || what === 'launcher') { row.push(weaponModel(what as WeaponId, mats, true).root); eye = 0; size = what === 'mg' || what === 'launcher' ? 0.4 : 0.25; }
       else if (what === 'army' || what === 'power' || EXHIBITS[what]) { const names = EXHIBITS[what] ? [what] : Object.keys(EXHIBITS).filter((k) => EXHIBITS[k].group === what); gap = Math.max(...names.map((k) => EXHIBITS[k].wide)) * 0.8; row.push(...names.map((k) => prop((s) => EXHIBITS[k].draw(s)))); size = gap * 0.55; eye = 1.1; }
       else { row.push(car(what as CarKind)); size = 1.4; }
       row.forEach((o, i) => { o.position.x += (i - (row.length - 1) / 2) * gap; o.rotation.y = turn; scene.add(o); });

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import type { CollisionWorld } from './Collision';
 import { DETAIL, weld } from './detail';
+import { FIELD, LampField } from './LampField';
 import { damp } from './random';
 
 export interface Lamp {
@@ -68,6 +70,11 @@ export class LightPool {
     this.moon = { light, from: light.position.clone().normalize(), reach }; this.group.add(light.target);
   }
 
+  /** Lets all the lamps light their surroundings, not only the nearest. Call once, when every lamp is in its place. */
+  async fill(world: CollisionWorld, pause: () => Promise<boolean>) { if (!FIELD.on || !FIELD.fits || this.field) return; const f = new LampField(world, this.lamps); await f.build(pause); this.field = f; this.group.add(f); }
+  field: LampField | null = null;
+  private real = new Map<Lamp, number>();
+
   add(lamp: Lamp): Lamp { this.lamps.push(lamp); return lamp; }
 
   /** The view is suddenly somewhere else: the lamps there are on at once. */
@@ -104,6 +111,7 @@ export class LightPool {
       s.light.distance = l.range;
       s.light.intensity = l.power * s.level * this.waver(l) * this.master * (this.key.lamp === l ? 1 - KEY_SHARE * this.key.level : 1);
     }
+    if (this.field) { this.field.visible = FIELD.on; this.real.clear(); for (const s of this.slots) if (s.lamp) this.real.set(s.lamp, s.level); this.field.update(dt, this.real, this.master); }
   }
 
   private waver(l: Lamp) { return l.flicker ? 1 - l.flicker * (Math.sin(this.t * 37 + l.x) * Math.sin(this.t * 13.3 + l.z) > 0.25 ? 0.85 : 0) : 1; }
@@ -133,16 +141,24 @@ export class LightPool {
   }
 }
 
+/**
+ * three.js draws the shadows of all solid things with one shared material and leaves on it the picture of whoever came
+ * last. Which shader that asks for then depends on the order of drawing, and a new one could be needed in the middle of play.
+ */
+const solid: THREE.Object3D['onBeforeShadow'] = (_r, _o, _c, _s, _g, depth) => { const d = depth as THREE.MeshDepthMaterial; if (!d.alphaTest) d.map = d.alphaMap = null; };
+
 /** Lets a model cast and receive shadows. Glass, light and anything see-through casts none. */
 export function shadowed(o: THREE.Object3D, cast = true) {
   o.traverse((m) => {
     if (!(m instanceof THREE.Mesh)) return;
     const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+    if (mat?.transparent) mat.forceSinglePass = true; // Or everything see-through with two sides would be drawn twice, back and front
     if (DETAIL.lite) {
       if (mat?.userData.dull) m.layers.set(FLAT);
       const g = m.geometry; if (!g.index && g.attributes.color && !(g instanceof THREE.InstancedBufferGeometry) && !Object.keys(g.morphAttributes).length && (g.attributes.position as THREE.BufferAttribute).usage === THREE.StaticDrawUsage) weld(g);
     }
     if (!(mat instanceof THREE.MeshStandardMaterial) || m.userData.noShadow) return;
     m.receiveShadow = true; m.castShadow = cast && !mat.transparent;
+    if (!Object.hasOwn(m, 'onBeforeShadow')) m.onBeforeShadow = solid;
   });
 }

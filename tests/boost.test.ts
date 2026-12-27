@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOOST, GRAVITY, boostGrip, launchVelocity, padUnder, type BoostKind, type Pad } from '../src/world/boost';
 import { CollisionWorld } from '../src/world/Collision';
+import { glide, rise } from '../src/world/motion';
 
 const pad = (kind: BoostKind = 'leap'): Pad => ({ x: 0, y: 0, z: 0, kind });
 
@@ -9,9 +10,9 @@ function fly(w: CollisionWorld, kind: BoostKind, dt = 1 / 60) {
   const p = { x: 0, y: 0, z: 0 }, v = launchVelocity(kind, 0, -5);
   let top = 0, time = 0;
   for (; time < 4; time += dt) {
-    const k = Math.exp(-boostGrip(false) * dt);
+    const k = Math.exp(-boostGrip(false) * dt), x = glide(v.x, 0, boostGrip(false), dt), y = rise(v.y, GRAVITY, dt), z = glide(v.z, 0, boostGrip(false), dt);
     v.x *= k; v.z *= k; v.y -= GRAVITY * dt;
-    const r = w.move(p, v.x * dt, v.y * dt, v.z * dt, 0.36, 1.78);
+    const r = w.move(p, x, y, z, 0.36, 1.78);
     top = Math.max(top, p.y);
     if (r.grounded) break;
   }

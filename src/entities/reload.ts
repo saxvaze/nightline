@@ -29,7 +29,7 @@ interface Reload {
 }
 
 /** One line per moment, as shares of the reload time. Rest positions repeat at 0 and 1 so nothing jumps. */
-export const RELOADS: Record<WeaponId, Reload> = {
+const LIGHT: Record<'pistol' | 'smg' | 'rifle' | 'shotgun', Reload> = {
   pistol: {
     rest: [-0.022, -0.078, -0.002], grab: [-0.004, -0.128, 0.026], rack: [-0.03, 0.05, 0],
     fingers: [[0, 'hold'], [0.1, 'open'], [0.26, 'open'], [0.3, 'mag'], [0.55, 'mag'], [0.61, 'open'], [0.68, 'rack'], [0.8, 'rack'], [0.86, 'open'], [1, 'hold']],
@@ -64,6 +64,19 @@ export const RELOADS: Record<WeaponId, Reload> = {
     holds: [[0.18, 0.27], [0.34, 0.43], [0.5, 0.59]], gone: [0, 0], sounds: [[0.02, 'reload0'], [0.26, 'reload1'], [0.42, 'reload1'], [0.58, 'reload1'], [0.84, 'reload2']],
   },
 };
+/** Fed by a belt: nothing to reload, but the hand has a place on the handle. */
+const still: Six = [0, 0, 0, 0, 0, 0], carried: Three = [0, 0.146, -0.1655];
+const mg: Reload = { rest: carried, grab: carried, rack: carried, gun: [[0, ...still], [1, ...still]], hand: [[0, ...carried, 0, 0, 0], [1, ...carried, 0, 0, 0]], slide: [[0, 0], [1, 0]], fingers: [[0, 'hold'], [1, 'hold']], holds: [], gone: [2, 2], sounds: [] };
+/** The mouth swings to the left, where the other hand puts the round in. `slide` is the angle of the lid. */
+const launcher: Reload = {
+  rest: [0, -0.06, -0.204], grab: [0, 0.03, -0.56], rack: [-0.03, 0.15, -0.36],
+  fingers: [[0, 'hold'], [0.05, 'open'], [0.1, 'rack'], [0.15, 'rack'], [0.21, 'open'], [0.26, 'mag'], [0.6, 'mag'], [0.66, 'open'], [0.7, 'rack'], [0.79, 'rack'], [0.86, 'open'], [1, 'hold']],
+  gun: [[0, ...still], [0.13, 0.02, 0.0, 0.02, 0.08, 1.0, -0.1], [0.2, 0.02, 0.01, 0.02, 0.1, 1.1, -0.16], [0.46, 0.02, 0.02, 0.02, 0.1, 1.12, -0.2], [0.585, 0.05, 0.03, 0.03, 0.12, 1.1, -0.18], [0.66, 0.03, 0.02, 0.02, 0.1, 1.08, -0.14], [0.755, 0.03, -0.015, 0.02, 0.04, 1.05, -0.06], [0.82, 0.02, 0.01, 0.01, 0.08, 0.9, -0.04], [1, ...still]],
+  hand: [[0, 0, -0.06, -0.204, 0, 0, 0], [0.11, -0.03, 0.15, -0.36, 0, 0, 0], [0.15, -0.03, 0.16, -0.36, 0, 0, 0], [0.245, -0.26, -0.3, -0.52, 0.3, 0.2, 0.3], [0.27, -0.26, -0.31, -0.6, 0.4, 0.25, 0.35], [0.36, -0.06, -0.07, -0.86, 0.16, 0.06, 0.1], [0.445, 0, 0.03, -0.86, 0, 0, 0], [0.575, 0, 0.03, -0.56, 0, 0, 0], [0.61, 0, 0.03, -0.56, 0, 0, 0], [0.69, 0.01, 0.24, -0.38, 0, 0, 0], [0.755, -0.03, 0.15, -0.36, 0, 0, 0], [0.79, -0.03, 0.15, -0.36, 0, 0, 0], [1, 0, -0.06, -0.204, 0, 0, 0]],
+  slide: [[0, 0], [0.115, 0], [0.175, 1.95], [0.21, 1.8], [0.69, 1.8], [0.755, 0], [1, 0]],
+  holds: [[0.25, 0.605]], gone: [0.001, 0.255], sounds: [[0.115, 'reload0'], [0.565, 'reload1'], [0.745, 'reload2']],
+};
+export const RELOADS: Record<WeaponId, Reload> = { ...LIGHT, mg, launcher };
 
 /** Value between two moments, easing in and out of each. */
 function track(keys: [number, ...number[]][], k: number): number[] {

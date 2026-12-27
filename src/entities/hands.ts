@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { DETAIL, simplify, weld } from '../world/detail';
 import { hdr } from '../world/materials';
 import { clamp, lerp, smooth } from '../world/random';
+import { drape } from './foeParts';
 import { SURF, bevelBox, grid, place, type Place, type Surf, type V3 } from '../world/sculpt';
 
 /**
@@ -147,8 +148,8 @@ function carried(x: number, y: number, z: number): [number, number][] {
 }
 
 // ---- Glove and sleeve ------------------------------------------------------
-type Paint = [surf: Surf, color: THREE.ColorRepresentation];
-const SHELL = 0x6d7c93, HIDE = 0x94765a, PAD = 0x6f5640, WELT = 0x4c5462, KNIT = 0x454f5f, GUARD = 0x353c48, JACKET = 0x506585, BAND = 0xe8a92a, FLESH = 0xc08a66, THREAD = 0xd9c29a;
+type Paint = [surf: Surf, color: THREE.ColorRepresentation]; type P2 = [number, number];
+const SHELL = 0x6d7c93, HIDE = 0x94765a, PAD = 0x6f5640, WELT = 0x4c5462, KNIT = 0x454f5f, GUARD = 0x353c48, JACKET = 0x535f70, BAND = 0xd9992a, FLESH = 0xc08a66, THREAD = 0xd9c29a;
 const NAIL: Surf = [0.46, 0, 0, 1.1];
 
 /** Collects skinned parts. Everything knows its bones, so the finished arm is one draw call. */
@@ -215,12 +216,47 @@ function threads(list: number[][]): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
 }
 
-/** Radius and folds of the sleeve: tight at the cuff, bunched behind it, wider towards the elbow. */
+/**
+ * Folds of the sleeve behind the band, where the player always looks: the arm is bent, so the cloth is dragged to the
+ * elbow in two slanting families that meet.
+ */
+const drag = drape([
+  // Long ones, fanning out from the inside of the elbow
+  [-1.9, 0.166, -0.03, 0.95, 0.0046, 0.0036, 0.006], [-1.75, 0.188, -0.042, 1.05, 0.0052, 0.0050, 0.004], [-2.1, 0.214, -0.05, 1.0, 0.0056, 0.0054], [-1.7, 0.24, -0.06, 1.1, 0.0062, 0.0062, -0.004], [-2.05, 0.272, -0.068, 1.1, 0.0066, 0.0064], [-1.75, 0.303, -0.072, 1.15, 0.0072, 0.0068],
+  // Short ones that run into them
+  [-2.75, 0.196, 0.02, 0.5, 0.0044, 0.0036], [-1.15, 0.186, 0.022, 0.42, 0.0044, 0.0034], [-2.7, 0.238, 0.012, 0.55, 0.0050, 0.0044, 0.01], [-1.1, 0.222, 0.026, 0.45, 0.0048, 0.0040], [-2.55, 0.282, 0.02, 0.5, 0.0054, 0.0044], [-1.2, 0.262, 0.03, 0.5, 0.0052, 0.0044],
+  [0.2, 0.18, 0.02, 0.8, 0.007, 0.004], [0.6, 0.22, -0.03, 0.8, 0.008, 0.005], [0.3, 0.272, 0.03, 0.9, 0.009, 0.006], [1.7, 0.2, 0.03, 0.9, 0.008, 0.0045], [1.9, 0.25, -0.03, 0.9, 0.009, 0.005], [1.6, 0.3, 0.02, 1, 0.009, 0.005],
+]);
+const wrapped = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
+/** The zip of the forearm pocket: its angle at some height. The tape is stiff and keeps the cloth beside it flatter. */
+const ZIP: [number, number] = [0.166, 0.29], zipAt = (z: number) => -2.42 + (z - ZIP[0]) * 5.2;
+/** How far the cloth stands off its plain shape. */
+function crease(z: number, a: number): number {
+  const s = Math.sin(a), held = 1 - 0.85 * Math.exp(-(((z - 0.128) / 0.0155) ** 2)), cuff = 0.0058 * Math.exp(-(((z - 0.078) / 0.024) ** 2)) + 0.0026 * smooth(0.15, 0.12, z);
+  let h = cuff * smooth(0.046, 0.058, z) * (Math.abs(Math.sin(z * 118 + Math.sin(a + 0.7) * 1.1 + Math.sin(2 * a + 1.9) * 0.6)) ** 0.8 * 0.62 + Math.abs(Math.sin(z * 61 - a + 1 + Math.sin(3 * a) * 0.35)) * 0.6 - 0.45 + (s < 0 ? 0.35 * s * s : 0));
+  if (z > 0.1) {
+    h += drag(a, z);
+    if (z < ZIP[1] + 0.02) h *= 1 - 0.6 * Math.exp(-((wrapped(a - zipAt(z)) / 0.2) ** 2)) * smooth(ZIP[0] - 0.02, ZIP[0], z) * smooth(ZIP[1] + 0.02, ZIP[1], z);
+    // Pleats where the band draws it in
+    h += 0.0013 * Math.sin(a * 13 + Math.sin(a * 3) * 1.6) * (Math.exp(-Math.max(0, z - 0.143) / 0.011) * smooth(0.136, 0.144, z) + Math.exp(-Math.max(0, 0.113 - z) / 0.006) * smooth(0.12, 0.112, z));
+  }
+  return h * held;
+}
+/** A point of the sleeve: tight at the cuff, bunched behind it, wider towards the elbow. */
 function cloth(z: number, a: number, lift = 0): V3 {
-  const c = Math.cos(a), s = Math.sin(a), k = smooth(0.03, 0.3, z), held = 1 - 0.75 * Math.exp(-(((z - 0.128) / 0.017) ** 2));
-  const deep = (0.0052 * Math.exp(-(((z - 0.078) / 0.024) ** 2)) + 0.0026 + 0.0032 * smooth(0.16, 0.26, z)) * smooth(0.046, 0.058, z) * held;
-  const w = deep * (Math.abs(Math.sin(z * 118 + Math.sin(a + 0.7) * 1.1 + Math.sin(2 * a + 1.9) * 0.6)) ** 0.8 * 0.62 + Math.abs(Math.sin(z * 61 - a + 1 + Math.sin(3 * a) * 0.35)) * 0.6 - 0.45 + (s < 0 ? 0.35 * s * s : 0));
-  return [c * (0.0352 + 0.017 * k + w + lift), s * (0.0318 + 0.017 * k + w + lift) - 0.002 * k, z];
+  const k = smooth(0.03, 0.3, z), w = crease(z, a) + lift;
+  return [Math.cos(a) * (0.0352 + 0.017 * k + w), Math.sin(a) * (0.0318 + 0.017 * k + w) - 0.002 * k, z];
+}
+/** Stitches along a line on the sleeve, `every` metres apart: a small ridge each. `line` gives [z, angle] from 0 to 1. */
+function sewing(line: (t: number) => [number, number], every: number, lift: number): THREE.BufferGeometry {
+  const pos: number[] = [], nor: number[] = [], idx: number[] = [], at = (t: number) => V(cloth(...line(t), lift)); let long = 0; for (let i = 0; i < 24; i++) long += at(i / 24).distanceTo(at((i + 1) / 24));
+  const n = Math.max(2, Math.round(long / every));
+  for (let i = 0; i < n; i++) {
+    const a = at((i + 0.18) / n), b = at((i + 0.82) / n), up = new THREE.Vector3(a.x + b.x, a.y + b.y, 0).normalize(), side = b.clone().sub(a).cross(up).normalize(), k = pos.length / 3;
+    for (const p of [a, b]) for (const e of [-1, 0, 1]) { const q = p.clone().addScaledVector(side, e * 0.0006).addScaledVector(up, e ? -0.0002 : 0.0006), m = up.clone().addScaledVector(side, e * 0.8).normalize(); pos.push(q.x, q.y, q.z); nor.push(m.x, m.y, m.z); }
+    for (const j of [0, 1]) idx.push(k + j, k + j + 3, k + j + 1, k + j + 1, k + j + 3, k + j + 4);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
 }
 
 /** Which way the back of the hand looks near a point, turning smoothly from bone to bone, and what covers it there. */
@@ -293,11 +329,17 @@ function glove(device: boolean): THREE.BufferGeometry {
   d.put(patch(8, 3, (u, v) => [lerp(-0.004, 0.026, u), 0.026, 0.0075 + v * 0.0145], 0.0044, { rim: 0.08 }), [SURF.webbing, 0x566173], null, { out: up });
   d.box([SURF.alu, 0x9aa3b0], HAND, -0.0085, 0.0252, 0.0148, 0.0135, 0.0034, 0.0225, 0.0012); d.box([SURF.polymer, 0x1a1d23], HAND, -0.0085, 0.0258, 0.0148, 0.0062, 0.0034, 0.0165, 0.0008); d.box([SURF.alu, 0x9aa3b0], HAND, -0.0085, 0.0264, 0.0148, 0.0022, 0.003, 0.0185, 0.0008);
 
-  // Sleeve: turned-in hem, a stitched cuff, folds pushed up behind it
-  const zs = [0.056, 0.04, 0.0368, 0.0362, 0.0372, 0.0395, 0.044, 0.0485, 0.0498, 0.0508]; for (let z = 0.053; z < 0.33; z += z < 0.12 ? 0.0046 : z < 0.2 ? 0.0072 : 0.013) zs.push(z);
-  const inner = [-0.0045, -0.0042, -0.003, -0.0008, 0.0009, 0.0014, 0.0014, 0.0014, 0.0008, 0], n = 30, rows = zs.map((z, i) => Array.from({ length: n }, (_, j) => cloth(z, (j / n) * Math.PI * 2, inner[i] ?? 0)));
-  const out = (p: V3): V3 => [p[0], p[1], 0], plain = (z: number, a: number) => { const w = cloth(z, a), k = smooth(0.03, 0.3, z); return Math.hypot(w[0] / (0.0352 + 0.017 * k), (w[1] + 0.002 * k) / (0.0318 + 0.017 * k)); };
-  d.put(grid(rows, { ring: true }), [SURF.ripstop, JACKET], FORE, { out, dim: (i) => { const r = Math.floor(i / n), z = zs[r]; return r < 3 ? 0.25 : clamp(1 + (plain(z, ((i % n) / n) * Math.PI * 2) - 1) * 4.5, 0.55, 1.12); } });
+  // Sleeve: turned-in hem, a stitched cuff, folds pushed up behind it. Fine on the left, which is always in view
+  const fine = device && !DETAIL.lite, zs = [0.056, 0.04, 0.0368, 0.0362, 0.0372, 0.0395, 0.044, 0.0485, 0.0498, 0.0508]; for (let z = 0.053; z < 0.33; z += z < 0.145 ? 0.0046 : fine ? 0.0033 : 0.0068) zs.push(z);
+  const inner = [-0.0045, -0.0042, -0.003, -0.0008, 0.0009, 0.0014, 0.0014, 0.0014, 0.0008, 0], out = (p: V3): V3 => [p[0], p[1], 0];
+  // Two panels, the darker one on the inside of the arm. One surface for both: between two, the shader would draw a third along the seam
+  const SEAM = [-1.42, 1.5], turns = [...Array.from({ length: fine ? 32 : 18 }, (_, i, l = fine ? 32 : 18) => SEAM[1] - Math.PI * 2 + ((SEAM[0] - SEAM[1] + Math.PI * 2) * i) / l), ...Array.from({ length: 10 }, (_, i, l = 10) => SEAM[0] + ((SEAM[1] - SEAM[0]) * i) / l)], n = turns.length;
+  const rows = zs.map((z, i) => turns.map((a) => cloth(z, a, inner[i] ?? 0))), shell = new THREE.Color(JACKET), worn = new THREE.Color(0x7c8590), damp = new THREE.Color(0x2f3947), tough = new THREE.Color(0x2c323c);
+  const dye = (p: V3): Paint => { // Rubbed pale on the folds, dark in the creases, never one flat colour
+    const a = Math.atan2(p[1], p[0]), h = crease(p[2], a), under = a > SEAM[0] + 0.02 && a < SEAM[1] - 0.02 && p[2] > 0.05, blot = 0.5 + 0.25 * Math.sin(p[2] * 53 + a * 1.7) + 0.25 * Math.sin(p[2] * 21 - a * 3.1 + 2), c = (under ? tough : shell).clone();
+    return [SURF.ripstop, c.lerp(worn, clamp(h * 105 + 0.1 * blot - 0.06, 0, under ? 0.2 : 0.46)).lerp(damp, clamp(-h * 260, 0, 0.6) + 0.22 * blot * smooth(0.2, 0.33, p[2]))];
+  };
+  d.put(grid(rows, { ring: true }), dye, FORE, { out, dim: (i) => { const r = Math.floor(i / n); return r < 3 ? 0.25 : clamp(1 + crease(zs[r], turns[i % n]) * (crease(zs[r], turns[i % n]) < 0 ? 190 : 60), 0.42, 1.14); } });
   /** A strip of something sewn to the sleeve, from z to z and angle to angle. */
   const sewn = (z0: number, z1: number, a0: number, a1: number, h: number, paint: Paint, nu = 28, ring = true) => {
     const vs = [0, 0.06, 0.3, 0.7, 0.94, 1], us = ring ? Array.from({ length: nu }, (_, i) => i / nu) : [0, 0.03, ...Array.from({ length: nu }, (_, i) => 0.06 + (0.88 * i) / (nu - 1)), 0.97, 1];
@@ -306,10 +348,28 @@ function glove(device: boolean): THREE.BufferGeometry {
   const all = Math.PI * 2, stitch = (z: number, h: number, every: number, color: number) => { const thread: number[][] = []; for (let i = 0; i < every; i++) { const a = (i / every) * all; if (Math.sin(a) < -0.55) continue; const [x, y] = cloth(z, a, h); thread.push([x, y, z, Math.atan2(y, x)]); } d.put(threads(thread), [SURF.cloth, color], FORE); };
   stitch(0.0415, 0.0016, 44, THREAD); stitch(0.0465, 0.0016, 44, THREAD);
   // The courier's band
-  sewn(0.114, 0.142, 0, all, 0.0018, [SURF.webbing, BAND], 36); stitch(0.1165, 0.0019, 46, 0x4a3510); stitch(0.1395, 0.0019, 46, 0x4a3510);
-  sewn(0.158, 0.33, 2.62, 2.74, 0.0012, [SURF.ripstop, 0x3d4d66], 2, false); // Seam along the arm
-  if (device) wristScreen(d, sewn);
+  sewn(0.114, 0.142, 0, all, 0.0018, [SURF.webbing, BAND], 40); stitch(0.1165, 0.0019, 46, 0x4a3510); stitch(0.1395, 0.0019, 46, 0x4a3510);
+  /** A ribbon along the arm: `cut` is its section as [metres sideways, height]. */
+  const ribbon = (z0: number, z1: number, at: (z: number) => number, cut: P2[], paint: Paint, step = fine ? 0.0033 : 0.0068) => {
+    const m = Math.round((z1 - z0) / step), line = Array.from({ length: m + 1 }, (_, i) => z0 + ((z1 - z0) * i) / m);
+    d.put(grid(line.map((z) => { const a = at(z), r = Math.hypot(...(cloth(z, a).slice(0, 2) as P2)); return cut.map(([x, h]) => cloth(z, a + x / r, h)); })), paint, FORE, { out });
+  };
+  // The seam in view has a pale piping that catches the light, and a row of stitches beside it
+  const pipe: P2[] = [[-0.0056, -0.0006], [-0.005, 0.0011], [-0.0013, 0.0012], [-0.0008, 0.0026], [0.0008, 0.0026], [0.0014, 0.0008], [0.0022, -0.0008]];
+  { const a = SEAM[0]; ribbon(0.144, 0.33, () => a, pipe, [SURF.ripstop, 0x46515f]); ribbon(0.146, 0.33, () => a, [[-0.0009, 0.002], [-0.0005, 0.0031], [0.0005, 0.0031], [0.0009, 0.002]], [SURF.satin, 0x9aa2ac]); d.put(sewing((t) => [0.147 + t * 0.18, a - 0.075], 0.0052, 0.0014), [SURF.cloth, 0x8e97a4], FORE); }
+  if (device) { pocket(); wristScreen(d, sewn); }
   return d.finish();
+
+  /** Pocket on the left forearm: two lips, a zip between them, stitched all round, the slider pulled up to the band. */
+  function pocket() {
+    const [y0, y1] = ZIP, zip = (z: number, side: number, r = 0.046) => zipAt(z) + side / r;
+    ribbon(y0, y1, zipAt, [[-0.005, 0.0004], [-0.0045, 0.0012], [0.0045, 0.0012], [0.005, 0.0004]], [SURF.webbing, 0x14171c]);
+    for (const e of [-1, 1]) { ribbon(y0 - 0.004, y1, (z) => zip(z, e * 0.0056), [[-0.0032, -0.0008], [-0.0024, 0.0019], [0, 0.0029], [0.0024, 0.0019], [0.0032, -0.0008]], [SURF.ripstop, 0x465263]); d.put(sewing((t) => [y0 - 0.004 + t * (y1 - y0 + 0.004), zip(y0 + t * (y1 - y0), e * 0.0118)], 0.0046, 0.0005), [SURF.cloth, 0x98a1ad], FORE); }
+    d.put(threads(Array.from({ length: Math.round((y1 - y0) / 0.0026) }, (_, i) => { const z = y0 + 0.004 + i * 0.0026, a = zipAt(z), [x, y] = cloth(z, a, 0.0014); return [x, y, z, Math.atan2(y, x)]; })), [SURF.alu, 0x8d95a1], FORE);
+    { const z = y0 + 0.005, a = zipAt(z), [x, y] = cloth(z, a, 0.0036), rz = Math.atan2(y, x) - Math.PI / 2, [px, py] = cloth(z + 0.016, zip(z + 0.016, 0.001), 0.0042), pz = Math.atan2(py, px) - Math.PI / 2; // Slider, its loop and a cord to pull
+      d.box([SURF.satin, 0x59606b], FORE, x, y, z, 0.0082, 0.0034, 0.0105, 0.0012, { rz }); d.box([SURF.satin, 0x59606b], FORE, (x + px) / 2, (y + py) / 2, z + 0.007, 0.0044, 0.0016, 0.009, 0.0007, { rz }); d.box([SURF.webbing, BAND], FORE, px, py, z + 0.0205, 0.0054, 0.0028, 0.021, 0.0012, { rz: pz, ry: 0.12 }); }
+    sewn(y0 - 0.0075, y0 + 0.0005, zipAt(y0) - 0.26, zipAt(y0) + 0.26, 0.0026, [SURF.leather, 0x2a2f38], 6, false); // Tab over the end of the zip
+  }
 }
 
 /** Small terminal on the left wrist: a departure board, amber on black. */

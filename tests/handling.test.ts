@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { gait } from '../src/entities/gait';
 import { RELOADS, reloadPose } from '../src/entities/reload';
 import { followerAt, magazineRounds } from '../src/entities/meridian';
-import { WEAPONS, WEAPON_ORDER } from '../src/entities/weapons';
+import { HEAVY_ORDER, WEAPONS, WEAPON_ORDER } from '../src/entities/weapons';
 
 const size = (g: ReturnType<typeof gait>) => Math.max(...Object.values(g).map(Math.abs));
 const worst = (walk: number, run: number, shake: number, key?: 'x' | 'y' | 'roll' | 'pitch' | 'yaw') =>
@@ -40,17 +40,22 @@ describe('the rifle', () => {
 });
 
 describe('reloading', () => {
+  const loaded = [...WEAPON_ORDER, ...HEAVY_ORDER.filter((id) => !WEAPONS[id].belt)];
+  it('leaves a gun alone that is fed by a belt', () => {
+    const what = (k: number) => { const { gun, hand, slide, held, magShown } = reloadPose('mg', k); return { gun, hand, slide, held, magShown }; }, still = what(0); for (const k of [0.2, 0.5, 0.9, 1]) expect(what(k)).toEqual(still);
+    expect(still.gun.every((v) => v === 0) && still.slide === 0 && still.magShown).toBe(true); expect(RELOADS.mg.sounds).toEqual([]);
+  });
   it('takes 20% less time than it used to', () => {
     expect(WEAPONS.pistol.reload).toBeCloseTo(1.15 * 0.8); expect(WEAPONS.smg.reload).toBeCloseTo(1.6 * 0.8); expect(WEAPONS.shotgun.reload).toBeCloseTo(2.1 * 0.8);
   });
-  it.each(WEAPON_ORDER)('%s starts and ends exactly at rest', (id) => {
+  it.each(loaded)('%s starts and ends exactly at rest', (id) => {
     for (const k of [0, 1]) {
       const p = reloadPose(id, k), rest = RELOADS[id].rest;
       expect([...p.gun, p.slide, ...p.mag.slice(0, 6)].every((v) => Math.abs(v) < 1e-9)).toBe(true);
       p.hand.slice(0, 3).forEach((v, i) => expect(v).toBeCloseTo(rest[i], 9)); expect(p.magShown).toBe(id !== 'shotgun');
     }
   });
-  it.each(WEAPON_ORDER)('%s moves without jumps', (id) => {
+  it.each(loaded)('%s moves without jumps', (id) => {
     let before = reloadPose(id, 0);
     for (let k = 0.005; k <= 1; k += 0.005) {
       const p = reloadPose(id, k);
@@ -59,7 +64,7 @@ describe('reloading', () => {
       before = p;
     }
   });
-  it.each(WEAPON_ORDER)('%s plays its sounds in order, the last before the end', (id) => {
+  it.each(loaded)('%s plays its sounds in order, the last before the end', (id) => {
     const t = RELOADS[id].sounds.map((s) => s[0]);
     expect(t).toEqual([...t].sort((a, b) => a - b)); expect(t.at(-1)).toBeLessThan(1);
   });

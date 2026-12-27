@@ -130,11 +130,12 @@ export class TouchPad {
     this.keys.aim.classList.toggle('set', this.aiming); this.keys.crouch.classList.toggle('set', this.crouched);
     this.keys.reload.classList.toggle('off', s.mag >= s.magSize || s.reserve === 0); this.keys.reload.classList.toggle('want', s.mag <= s.magSize * 0.25 && !s.reloading && s.reserve !== 0);
     this.keys.stim.classList.toggle('off', !s.stims); this.keys.stim.classList.toggle('want', s.stims > 0 && s.health <= 35); text(this.stims, String(s.stims));
-    this.row.classList.toggle('four', s.owned.every((o) => o.on)); // Four have to fit between the thumbs
+    this.row.classList.toggle('four', s.owned.length > 3 && s.owned.every((o) => o.on)); // Four have to fit between the thumbs
+    this.cards.forEach((c, i) => { if (i >= s.owned.length) c.root.hidden = true; });
     s.owned.forEach((o, i) => {
       const c = this.cards[i]; c.root.hidden = !o.on; if (!o.on) return;
       c.root.classList.toggle('set', o.now); c.root.classList.toggle('dry', o.now && s.mag <= s.magSize * 0.25);
-      text(c.name, o.now && s.reloading ? 'Reloading' : o.name); text(c.count, `${o.mag} / ${o.reserve === null ? '∞' : o.reserve}`);
+      text(c.name, o.now && s.reloading ? 'Reloading' : o.name); text(c.count, o.mag === null ? '∞' : `${o.mag} / ${o.reserve === null ? '∞' : o.reserve}`);
     });
   }
 }

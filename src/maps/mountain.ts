@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Batcher } from '../world/Batcher';
 import { CollisionWorld, type Box } from '../world/Collision';
 import { LightPool, type Lamp } from '../world/LightPool';
+import { LooseThings, type Put, type ThingName } from '../world/looseThings';
 import { Breakables } from '../world/breakables';
 import { PRINTS, boat, boulder, cable, cableTray, cans, chair, coats, desk, dish, drift, drums, foldedBunk, fuseBox, generator, groomer, iceSlabs, icicles, lampPole, lockers, logWall, mast, paintFrost, paintPrints, planks, racks, radioSet, rug, shelves, skiRack, snowCap, snowFence, snowRoof, stake, stove, toolBoard, wallGear, wallParts, woodPile, yagi, SNOW, type Gap } from '../world/alpine';
 import { plantForest } from '../world/forest';
@@ -284,6 +285,18 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
   const ROAD: [number, number][] = [[12, 3.4], [11.2, -4], [10.7, -14], [10.5, -21], [9.4, -30], [6.8, -40], [4.4, -50], [3.5, -58], [3.5, -66]], SKIS: [number, number][] = [[-7.5, 1], [-8.2, -8], [-9.8, -18], [-8.6, -30], [-8.4, -42], [-9.6, -54], [-15.6, -66], [-13.4, -76], [-8.6, -84], [-8.4, -96], [-9.6, -106], [-3.6, -111.6]];
   const bed = new SnowBed(world.boxes, { path: PATH, road: ROAD, skis: SKIS, clear: [...pads.list.map((p): [number, number, number] => [p.x, p.z, 1.25]), ...PATH.map(([x, z]): [number, number, number] => [x, z, 0.5])], roofs: ROOFS.map((q) => [q.x0, q.x1, q.z0, q.z1]) });
   scene.add(b.build(34), padGlow, groundMesh(air, bed), glows.build(air));
+  // Fuel, tools and what the keepers put down on the way in. Next to walls and machines, never on the line somebody runs from cover to cover
+  const planked = (x: number, z: number) => { const q = ROOFS.find((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1); return q ? (q === GALLERY ? 0.03 : 0.045) : Math.max(0, bed.drawn(x, z) - 0.02); };
+  const loose = new LooseThings(world, planked), PETROL = 0xa8332a, FIELD = 0x6a7048, GAS = 0xd0641c, lie = true;
+  for (const [name, x, z, ry = 0, o] of [
+    ['suitcase', 1.6, -2.1, 0.2, { stand: true }], ['suitcase', 1.75, -2.55, 1.3], ['bucket', -5, -1.6, 0.4], ['jerrycan', 7.1, -3.3, 0.3, { tint: PETROL }], ['jerrycan', 6.9, -2.75, 0.5, { tint: FIELD }], ['shovel', -6.6, -2.8, 0.15], ['tin', -1.2, -1.5, 0, { tint: 0xd9b45a, lie }], ['bucket', -11.6, 1.9, 2, { lie }],
+    ['jerrycan', 5.4, -64.7, 0.3, { tint: FIELD }], ['jerrycan', 5.6, -65.6, 1.2, { tint: PETROL, lie }], ['shovel', 1.4, -64.2, 0.5], ['bucket', 5.3, -67.6, 0.3], ['gas', -10.5, -90.6, 1, { tint: GAS }], ['gas', -13.4, -90.7, 0.4, { tint: 0x5a7f9c, lie }], ['tin', -9.3, -91.4, 1, { tint: 0xb9543a, lie }], ['bucket', 13.7, -86, 1],
+    ['gas', 4.75, -118.3, 0.7, { tint: GAS }], ['gas', 4.7, -117.75, 2, { tint: 0x5a7f9c }], ['bucket', 0.75, -120.4, 1.2], ['tin', 5.6, -114.6, 0.5, { tint: 0xd9b45a }], ['tin', 5.75, -114.72, 2, { tint: 0xb9543a }], ['shovel', 4.4, -112.9, 1.5], ['jerrycan', -1.7, -113.4, 1.6, { tint: FIELD }],
+    ['shovel', -2.6, -143.6, 0.1], ['bucket', 2.7, -141.3, 0.5], ['gas', 2.65, -147.6, 0.3, { tint: GAS }],
+    ['bucket', -16.2, -180.6, 0.6, { lie }], ['tin', -16.1, -177.6, 1.1, { tint: 0xd9b45a, lie }], ['bucket', 15.6, -168.6, 1], ['jerrycan', 15.6, -166.4, 0.4, { tint: PETROL, lie }],
+    ['gas', -11.35, -234.75, 0, { tint: GAS }], ['tin', -1.05, -238.7, 0.4, { y: 0.8, tint: 0xb9543a }], ['tin', -8.4, -238.3, 0, { tint: 0xd9b45a, lie }], ['jerrycan', 8.2, -238.1, 0.2, { tint: FIELD }], ['bucket', 3.6, -234.9, 0.8], ['shovel', -1.6, -231.6, 1.4], ['jerrycan', -15.2, -250.4, 0.9, { tint: PETROL }],
+  ] as [ThingName, number, number, number?, Put?][]) loose.put(name, x, z, { ...o, ry });
+  scene.add(loose.build(mats.model));
   // Trees next to the path are whole; the rest of the wood is one flat picture each. In three stretches, so those behind the player are not drawn.
   const trees = treeSpots(430), whole = (x: number, z: number) => z < 9 && x < edgesAt(z).east + 10;
   [[60, -34, 0, 3, 6], [-34, -78, 1, 0, 3], [-78, -170, 1, 2, 7]].forEach(([from, to, ...kinds], i) => { const wood = plantForest(renderer, trees.filter((t) => t.z <= from && t.z > to), { near: whole, seed: 5 + i, kind: (_, t) => kinds[Math.min(2, Math.floor((t * 1.12) ** 1.3 * 3))] }); for (const m of new Set(wood.children.filter((m) => m instanceof THREE.InstancedMesh).map((m) => (m as THREE.Mesh).material))) swaying(m as THREE.MeshStandardMaterial, air); scene.add(wood); });
@@ -343,7 +356,7 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
   const night = new THREE.Color(NIGHT), white = new THREE.Color(GUST), lampLit = new THREE.Color('#8a6a45'), tone = new THREE.Color(), beadTone = new THREE.Color();
 
   const map: MountainMap = {
-    scene, collision: world, nav, lights, mats, pads, mirror: null, breakables, unmirrored: [], tint: [0.94, 1.0, 1.08], footstep: 'snow',
+    scene, collision: world, nav, lights, mats, pads, mirror: null, breakables, loose, unmirrored: [], tint: [0.94, 1.0, 1.08], footstep: 'snow',
     storm, generator: new THREE.Vector3(4.6, 0, -117.9), console: consoleAt, terrace,
     gate: { get open() { return gateOpen; }, set(open) { if (gateOpen === open) return; gateOpen = open; gateBox.enabled = !open; nav.rebuild(); } },
     setPower(on, atOnce = false) { if (!on || powered) return; powered = true; switchOn('hut', atOnce); switchOn('route', atOnce); },
@@ -374,7 +387,7 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
       beamOn.value = damp(beamOn.value, onAir === 'jammed' ? 0 : onAir === 'live' ? 1.5 : 0.7, 1.5, dt); beamGo.value = (beamGo.value + dt * (onAir === 'live' ? 1.5 : 0.8)) % 1000; beam.visible = beamOn.value > 0.01;
       wake = clamp(wake + (onAir === 'live' ? dt / 9 : 0), 0, 1); valley.awake.value = wake;
       if ((redraw -= dt) <= 0 && Math.hypot(eye.x - consoleAt.x, eye.z - consoleAt.z) < 40) { redraw = 0.12; drawScreens(time); }
-      lights.update(dt, eye);
+      lights.update(dt, eye); loose.see(eye);
     },
   };
   return map;

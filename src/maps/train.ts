@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Batcher } from '../world/Batcher';
 import { CollisionWorld, type Box } from '../world/Collision';
 import { LightPool } from '../world/LightPool';
+import { LooseThings } from '../world/looseThings';
 import { hdr, makeMaterials, neonEnvironment } from '../world/materials';
 import { Breakables } from '../world/breakables';
 import { NavGrid } from '../world/Nav';
@@ -328,6 +329,14 @@ export function buildTrain(renderer: THREE.WebGLRenderer): TrainMap {
   props.into(b, mats.model);
   scene.add(pads.build());
   scene.add(b.build(24));
+  // Luggage in the empty bays, and what rolls about on a train. A hard knock of the rails makes the nearest of it hop
+  const loose = new LooseThings(world), bay = (i: number, k: number) => carZ(i) + 8.2 - k * BAY_LEN, cargo = carZ(3);
+  for (const [x, z, ry, tint, how] of [[-1.9, bay(0, 3) + 0.25, 0.1, 0xffffff, 1], [-1.35, bay(0, 3) - 0.3, 1.4, 0xc98a90, 0], [1.85, bay(0, 1), 1.7, 0x9fc4b8, 1], [1.8, bay(0, 6) + 0.2, 0.3, 0xffffff, 0], [-1.85, bay(1, 1) - 0.1, 1.5, 0x9fc4b8, 1], [-1.75, bay(1, 6), 0.2, 0xc98a90, 0], [1.75, bay(1, 4) + 0.3, 0.15, 0xffffff, 1], [1.4, bay(1, 4) - 0.35, 1.2, 0xc98a90, 0], [-1.85, carZ(2) - 1.1, 1.6, 0xffffff, 1]] as const) loose.put('suitcase', x, z, { ry, tint, stand: !!how });
+  for (const [x, z, ry, lie, y] of [[1.5, bay(0, 0) - 0.12, 0, 0, 0.74], [-1.2, bay(0, 3) + 0.5, 1.3, 1], [1.5, bay(1, 2) - 0.05, 2, 0, 0.74], [-1.75, carZ(2) - 1.8, 0.8, 1], [-1.6, carZ(2) - 0.7, 0, 0], [1.3, FC + 3.4, 1, 0, 1.15]] as const) loose.put('bottle', x, z, { ry, lie: !!lie, y });
+  for (const [x, z, ry, tint, lie, y] of [[1.3, bay(0, 1) - 0.4, 0.4, 0xd2303a, 1], [-1.3, bay(1, 1) + 0.4, 2, 0x2f8fd0, 1], [1.5, carZ(5) + 2.1, 1, 0xe0a030, 0, 1.1], [-0.9, FC - 4.3, 0.6, 0x3fae6a, 1], [-0.75, cargo + 5.8, 1.5, 0xd2303a, 1]] as const) loose.put('can', x, z, { ry, tint, lie: !!lie, y });
+  for (const [x, z, ry, y] of [[1.55, cargo - 4.1, 0.2, 1.15], [-2.0, cargo - 4.1, 1.5], [-1.95, cargo - 9, 0.1], [2, cargo + 4.2, 1.6]] as const) loose.put('carton', x, z, { ry, y });
+  for (const [x, z, ry, tint] of [[-1.98, cargo + 1.2, 0.1, 0x6a7048], [-2.2, FC + 1, 0.05, 0xa8332a], [-2.15, FC - 1.7, 0.3, 0x6a7048], [2.0, carZ(5) + 9.6, 1.5, 0xa8332a], [2.05, carZ(5) + 0.4, 0.1, 0x6a7048]] as const) loose.put('jerrycan', x, z, { ry, tint });
+  scene.add(loose.build(mats.model));
 
   const snow = new Weather({ count: 5600, box: [40, 20, 60], velocity: [1.5, -3.2, 30], width: 0.016, length: 0.34, color: '#dbe8ff', alpha: 0.62, soft: 0.55 });
   snow.mesh.material.uniforms.uRoof.value.set(2.56, 3.4, FC - CAR_LENGTH / 2 - 0.4, FC + CAR_LENGTH / 2 + 0.4);
@@ -344,7 +353,7 @@ export function buildTrain(renderer: THREE.WebGLRenderer): TrainMap {
   };
 
   const map: TrainMap = {
-    scene, collision: world, nav: navGrid, lights, mats, pads, surroundings: [outdoors, cabin], breakables, mirror: null, unmirrored: [], tint: [0.95, 1.0, 1.08], footstep: 'metal',
+    scene, collision: world, nav: navGrid, lights, mats, pads, surroundings: [outdoors, cabin], breakables, mirror: null, unmirrored: [], tint: [0.95, 1.0, 1.08], footstep: 'metal', loose,
     doors, distance: 0, section: sectionAt(0), dark: 0, console: consolePos, people: [],
     get onDoor() { return onDoor; }, set onDoor(f) { onDoor = f; },
     indoors: (z) => z > FC + CAR_LENGTH / 2 || z < FC - CAR_LENGTH / 2,
@@ -374,7 +383,7 @@ export function buildTrain(renderer: THREE.WebGLRenderer): TrainMap {
       for (const d of doors) if (d.update(dt, [eye, ...map.people])) onDoor();
       boardTimer -= dt;
       if (boardTimer <= 0) { boardTimer = 0.25; drawBoard(map.section); }
-      lights.update(dt, eye);
+      lights.update(dt, eye); loose.see(eye);
     },
   };
   // Tidy numbers for the first frame.

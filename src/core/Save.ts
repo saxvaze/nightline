@@ -1,4 +1,4 @@
-export type WeaponId = 'pistol' | 'smg' | 'shotgun' | 'rifle';
+export type WeaponId = 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'mg' | 'launcher';
 export interface Ammo { mag: number; reserve: number }
 
 export interface Progress {
@@ -56,7 +56,7 @@ const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null
 const num = (v: unknown, min: number, max: number, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
-const WEAPONS: WeaponId[] = ['pistol', 'smg', 'shotgun', 'rifle'];
+const WEAPONS: WeaponId[] = ['pistol', 'smg', 'shotgun', 'rifle', 'mg', 'launcher'];
 
 function readSettings(v: unknown, d: Settings): Settings {
   const o = isObject(v) ? v : {};

@@ -42,7 +42,7 @@ export function treeline(): MissionDef<Game> {
   };
 
   return {
-    id: 'treeline', title: 'Treeline', map: 'valley',
+    id: 'treeline', title: 'Treeline', map: 'valley', next: 'proving-ground',
     brief: 'The broadcast is out. Orison goes for the power station in the valley. You are standing right above it.',
     kit: { weapon: 'smg', stims: 2, ammo: { pistol: { mag: 12, reserve: 0 }, smg: { mag: 32, reserve: 160 }, shotgun: { mag: 6, reserve: 18 } } },
     objectives: ([

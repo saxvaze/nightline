@@ -6,12 +6,14 @@ import { clamp, lerp, smooth } from '../world/random';
 import { SURF, Sculpt, place, plate, profile as sculpted, tube, type Place, type Ring, type Surf, type V3 } from '../world/sculpt';
 import { LATIN, canvas, texture } from '../world/textures';
 import { Arm, grasp, surface, type Hold, type Pose, type Solid } from './hands';
+import { SIGHT, bonsho, lid, raise, ring } from './bonsho';
+import { belt, cicada } from './cicada';
 import { follower, followerAt, magazineRounds, magazineShell, meridian, reticle } from './meridian';
 import { RELOADS, type Fingers } from './reload';
 
 export interface WeaponSpec {
   id: WeaponId; name: string; damage: number; head: number; pellets: number;
-  /** Seconds between shots. */
+  /** Seconds between two shots, in whole sixtieths: that is what they have always come to at 60 frames a second. */
   gap: number; auto: boolean; mag: number; maxReserve: number; reload: number;
   /** Widest angle a shot can stray, in radians, from the hip and when aiming. */
   spread: number; aimSpread: number; kick: number; endless: boolean;
@@ -19,17 +21,33 @@ export interface WeaponSpec {
   tracer: string;
   /** Share of the normal field of view that is left when aiming. */
   zoom: number;
+  /** Share of the normal walking speed that is left with it. Under 0.6 nobody can run. */
+  weight?: number;
+  /** Seconds the barrels take to come up to speed before the first shot. */
+  spin?: number;
+  /** It is fed from a belt: nothing to reload, nothing to count. */
+  belt?: boolean;
+  /** How far the aim wanders by itself, in radians. */
+  sway?: number;
+  /** Metres a second the player is pushed back by a shot. */
+  shove?: number;
+  /** It throws a round that flies and blows up, see `rocket.ts`. */
+  rocket?: boolean;
 }
 
 export const WEAPONS: Record<WeaponId, WeaponSpec> = {
-  pistol: { id: 'pistol', name: 'Kestrel 9', damage: 30, head: 2.4, pellets: 1, gap: 0.16, auto: false, mag: 12, maxReserve: 0, reload: 0.92, spread: 0.006, aimSpread: 0.0006, kick: 0.014, endless: true, tracer: '#3fd8ff', zoom: 0.78 },
-  smg: { id: 'smg', name: 'Wasp', damage: 17, head: 2, pellets: 1, gap: 0.072, auto: true, mag: 32, maxReserve: 224, reload: 1.28, spread: 0.0145, aimSpread: 0.0025, kick: 0.0065, endless: false, tracer: '#9a5cff', zoom: 0.7 },
-  shotgun: { id: 'shotgun', name: 'Bulwark 12', damage: 14, head: 1.5, pellets: 9, gap: 0.82, auto: false, mag: 6, maxReserve: 42, reload: 1.68, spread: 0.042, aimSpread: 0.026, kick: 0.046, endless: false, tracer: '#3dffb0', zoom: 0.78 },
-  rifle: { id: 'rifle', name: 'Meridian', damage: 34, head: 2.45, pellets: 1, gap: 0.112, auto: true, mag: 24, maxReserve: 168, reload: 1.5, spread: 0.0105, aimSpread: 0.0009, kick: 0.0098, endless: false, tracer: '#d6ff45', zoom: 0.55 },
+  pistol: { id: 'pistol', name: 'Kestrel 9', damage: 30, head: 2.4, pellets: 1, gap: 10 / 60, auto: false, mag: 12, maxReserve: 0, reload: 0.92, spread: 0.006, aimSpread: 0.0006, kick: 0.014, endless: true, tracer: '#3fd8ff', zoom: 0.78 },
+  smg: { id: 'smg', name: 'Wasp', damage: 17, head: 2, pellets: 1, gap: 5 / 60, auto: true, mag: 32, maxReserve: 224, reload: 1.28, spread: 0.0145, aimSpread: 0.0025, kick: 0.0065, endless: false, tracer: '#9a5cff', zoom: 0.7 },
+  shotgun: { id: 'shotgun', name: 'Bulwark 12', damage: 14, head: 1.5, pellets: 9, gap: 50 / 60, auto: false, mag: 6, maxReserve: 42, reload: 1.68, spread: 0.042, aimSpread: 0.026, kick: 0.046, endless: false, tracer: '#3dffb0', zoom: 0.78 },
+  rifle: { id: 'rifle', name: 'Meridian', damage: 34, head: 2.45, pellets: 1, gap: 7 / 60, auto: true, mag: 24, maxReserve: 168, reload: 1.5, spread: 0.0105, aimSpread: 0.0009, kick: 0.0098, endless: false, tracer: '#d6ff45', zoom: 0.55 },
+  mg: { id: 'mg', name: 'Cicada', damage: 26, head: 1.6, pellets: 1, gap: 3 / 60, auto: true, mag: 1, maxReserve: 0, reload: 1, spread: 0.012, aimSpread: 0.0042, kick: 0.0036, endless: true, tracer: '#5b8cff', zoom: 0.8, weight: 0.8, spin: 0.3, belt: true },
+  launcher: { id: 'launcher', name: 'Bonsho', damage: 340, head: 1, pellets: 1, gap: 14 / 60, auto: false, mag: 1, maxReserve: 0, reload: 2.4, spread: 0, aimSpread: 0, kick: 0.052, endless: true, tracer: '#f2f6ff', zoom: 0.72, weight: 0.5, sway: 0.02, shove: 3.4, rocket: true },
 };
 /** From this far an aimed shot of the pistol to the head puts a guard down, whatever is left of their health. */
 export const CLEAN_FROM = 16;
 export const WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'shotgun', 'rifle'];
+/** What stands ready on the proving ground, and nowhere else. */
+export const HEAVY_ORDER: WeaponId[] = ['mg', 'launcher'];
 
 export interface WeaponModel {
   root: THREE.Group; mag: THREE.Group; slide: THREE.Group;
@@ -42,10 +60,16 @@ export interface WeaponModel {
   muzzle: THREE.Vector3; sight: number;
   /** Small screen on the gun with the rounds left. */
   counter: Counter | null;
-  /** Rifle only: the handle of the bolt, which stays put while the bolt works, and what is drawn in the sight. */
+  /** Rifle: the handle of the bolt, which stays put while the bolt works. Rifle and launcher: what is drawn in the sight. */
   handle?: THREE.Group; reticle?: THREE.Mesh;
-  /** Rifle only: shows this many rounds in the clear magazine. */
+  /** Rifle: shows this many rounds in the clear magazine. Machine gun: runs the belt on to this shot. */
   load?(rounds: number): void;
+  /** Machine gun only: height of the axis its barrels (the `slide`) turn about. */
+  axis?: number;
+  /** Launcher only: opens the tube by an angle, and how far to the left of the middle its sight stands. */
+  open?(by: number): void; aside?: number;
+  /** Launcher only: folds its sight up, 0 to 1. */
+  fold?(up: number): void;
 }
 
 /** The screen on the back of a gun. Redrawn only when what it says changes. */
@@ -60,6 +84,12 @@ export class Counter {
     this.g = g; this.tex = texture(c, true, false);
     const mat = new THREE.MeshBasicMaterial({ map: this.tex }); mat.color.setScalar(bright);
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.5625), mat);
+  }
+
+  /** For a gun that never runs dry. */
+  endless() {
+    const { g } = this; this.show = () => {}; g.fillStyle = '#04060a'; g.fillRect(0, 0, 128, 72); g.strokeStyle = this.color; g.globalAlpha = 0.45; g.lineWidth = 2; g.strokeRect(3, 3, 122, 66); g.globalAlpha = 1;
+    g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); for (let i = 0; i <= 60; i++) { const a = (i / 60) * 6.2832, k = 34 / (1 + Math.sin(a) ** 2); g.lineTo(64 + Math.cos(a) * k, 36 + Math.sin(a) * Math.cos(a) * k * 1.25); } g.stroke(); this.tex.needsUpdate = true;
   }
 
   /** `charge` is null when ready, or how far a reload has come. */
@@ -109,15 +139,21 @@ export class Print {
     this.quad((h * w) / px, h, this.y, w, px, at, o.to ? this.loose : this.quads); this.y += px + 4; return this;
   }
   /** Coated glass: nearly clear, with the colour of its coating and one soft reflection. */
-  pane(w: number, h: number, at: Place, tint: string) {
+  pane(w: number, h: number, at: Place, tint: string, to?: 'mag') {
     const { g } = this, s = 96, a = g.createLinearGradient(0, this.y, s, this.y + s); a.addColorStop(0, tint); a.addColorStop(0.35, 'rgba(255,255,255,0)'); a.addColorStop(1, tint); g.globalAlpha = 0.17; g.fillStyle = a; g.fillRect(0, this.y, s, s);
     g.globalAlpha = 0.1; g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(s * 0.1, this.y); g.lineTo(s * 0.34, this.y); g.lineTo(s * 0.12, this.y + s); g.lineTo(0, this.y + s); g.lineTo(0, this.y + s * 0.4); g.fill(); g.globalAlpha = 1;
-    this.quad(w, h, this.y + 1, s - 2, s - 2, at); this.y += s + 4; return this;
+    this.quad(w, h, this.y + 1, s - 2, s - 2, at, to ? this.loose : this.quads); this.y += s + 4; return this;
   }
   /** Fine divisions like those of a ruler, every fifth one longer. */
   scale(w: number, h: number, at: Place, color: string) {
     const { g } = this; g.globalAlpha = 0.8; g.fillStyle = color; for (let i = 0; i <= 50; i++) g.fillRect(3 + i * 10, this.y, i % 5 ? 1.5 : 2.5, i % 5 ? 9 : i % 10 ? 14 : 20); g.globalAlpha = 1;
     this.quad(w, h, this.y, 508, 21, at); this.y += 25; return this;
+  }
+  /** A picture laid over a curved surface, `w` by `h` points large. `at` tells where each point of it lies, from its left upper corner. */
+  wrap(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, at: (u: number, v: number) => V3, nu = 24, nv = 8) {
+    const { g } = this, q = new THREE.PlaneGeometry(1, 1, nu, nv), p = q.attributes.position, uv = q.attributes.uv; g.save(); g.beginPath(); g.rect(1, this.y, w, h); g.clip(); g.translate(1, this.y); draw(g); g.restore();
+    for (let i = 0; i < p.count; i++) { const u = uv.getX(i), v = 1 - uv.getY(i); p.setXYZ(i, ...at(u, v)); uv.setXY(i, (1.5 + u * (w - 1)) / 512, 1 - (this.y + 0.5 + v * (h - 1)) / this.tall); }
+    q.computeVertexNormals(); this.quads.push(q); this.y += h + 4; return this;
   }
   /** What is printed on the magazine, and its smoked walls `shell`. They move with it, so they are a sheet of their own. Call after `build`. */
   onMag(shell: THREE.BufferGeometry): THREE.Mesh {
@@ -148,7 +184,7 @@ function grain(g: THREE.BufferGeometry) {
 
 /** The barrel points to -z and the origin is the top of the grip. The player mostly sees the left side, the top and the back. */
 export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponModel {
-  const body = new Sculpt(), mag = new Sculpt(), slide = new Sculpt(), beam = WEAPONS[id].tracer, near = hands, print = near ? new Print(id === 'rifle' ? 1024 : 512) : null;
+  const body = new Sculpt(), mag = new Sculpt(), slide = new Sculpt(), beam = WEAPONS[id].tracer, near = hands, print = near ? new Print(id === 'rifle' || id === 'launcher' ? 1024 : 512) : null;
   // A gun on the ground is seen from a distance: plain boxes, fewer sides, no small parts
   body.plain = mag.plain = slide.plain = !near;
   // Edges finer than half a millimetre cannot be seen even in the hand, so those boxes stay sharp too
@@ -185,8 +221,11 @@ export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponM
   /** Rail with proper recoil slots. */
   const rail = (y: number, z0: number, z1: number, w = 0.021) => { body.box(alu, DARK, 0, y - 0.0012, (z0 + z1) / 2, w * 0.76, 0.0056, z1 - z0, { r: 0.0008 }); const n = Math.floor((z1 - z0) / 0.01); for (let i = 0; i < n; i++) body.box(alu, DARK, 0, y + 0.0028, z0 + 0.005 + i * 0.01, w, 0.0048, 0.0054, { r: 0.0016 }); };
 
-  let hot: THREE.BufferGeometry | null = null, handle: Sculpt | null = null, right: [Hold, Solid[]] | null = null, left: Partial<Record<Fingers, [Hold, Solid[]]>> = {};
-  if (id === 'pistol') {
+  let axis: number | undefined, hot: THREE.BufferGeometry | null = null, handle: Sculpt | null = null, right: [Hold, Solid[]] | null = null, left: Partial<Record<Fingers, [Hold, Solid[]]>> = {};
+  if (id === 'mg' || id === 'launcher') {
+    const bench = { body, mag, slide, near, beam, print, profile, bar, lathe, pierced, slot, both, mirror, screw, trigger, grip, rail, screen: (at: typeof screen, from: V3) => { screen = at; if (near) counterBox(from); } };
+    if (id === 'mg') ({ muzzle, sight, axis, heat: hot, right, left } = cicada(bench)); else ({ muzzle, sight, heat: hot, handle, right, left } = bonsho(bench));
+  } else if (id === 'pistol') {
     // Slide: a solid rear block, an open port over the barrel, then thin walls with windows
     const half: P2[] = [[-0.0146, 0.0266], [-0.0152, 0.0475], [-0.0112, 0.0582], [-0.0078, 0.0614]];
     bar(slide, steel, STEEL, mirror(half), -0.046, 0.03, 0.0016); bar(slide, steel, STEEL, [[-0.0146, 0.0266], [-0.0152, 0.0475], [-0.0112, 0.0582], [-0.0082, 0.0606], [-0.0082, 0.0266]], -0.0985, -0.0455, 0.0006); bar(slide, steel, STEEL, [[0.0082, 0.0266], [0.0082, 0.0425], [0.0148, 0.0445], [0.0146, 0.0266]], -0.0985, -0.0455, 0.0006);
@@ -351,6 +390,15 @@ export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponM
     }
     body.add(profile([[0.2795, -0.015], [0.2795, -0.1125], [0.2835, -0.1135], [0.2835, -0.014]], 0.0425, { bevel: 0.001, round: 0.006 }), alu, DARK); body.add(profile([[0.2825, -0.0135], [0.2825, -0.114], [0.301, -0.1115], [0.3055, -0.062], [0.303, -0.0175]], 0.043, { bevel: 0.006, round: 0.008 }), rubber, SOFT);
     trigger(-0.0005, -0.0275, 0.07, 0.0385, DARK);
+    if (near) { // The slope behind the sight, always in view: a sliding safety with an amber dot, cut grooves, and a steel tang let into the wood
+      const lay = (surf: Surf, c: THREE.ColorRepresentation, z: number, y: number, rx: number, up: number, w: number, h: number, l: number, r: number, x = 0) => body.box(surf, c, x, y + up * Math.cos(rx), z + up * Math.sin(rx), w, h, l, { rx, r });
+      lay(rubber, BLACK, 0.0202, 0.0449, 0.303, 0.0002, 0.0128, 0.0016, 0.0168, 0.0006); lay(alu, 0x8d97a6, 0.0222, 0.0443, 0.303, 0.0016, 0.0098, 0.0028, 0.0104, 0.0009); for (let i = 0; i < 4; i++) lay(steel, 0x3c434e, 0.0189 + i * 0.0022, 0.0453 - i * 0.0007, 0.303, 0.0033, 0.0088, 0.0011, 0.001, 0.0003);
+      lay(glow, hdr('#ffb52e', 1.3), 0.0148, 0.0466, 0.303, 0.0012, 0.0032, 0.0006, 0.0022, 0.0002);
+      for (let i = 0; i < 8; i++) lay(rubber, BLACK, 0.0305 + i * 0.0023, 0.0404 - i * 0.00196, 0.707, 0.0001, 0.027 - Math.abs(i - 3.5) * 0.0004, 0.0012, 0.00095, 0.0003);
+      body.add(profile([[0.049, 0.0235], [0.053, 0.0232], [0.0775, 0.0216], [0.1075, 0.0032], [0.137, -0.0012], [0.139, -0.0045], [0.1065, -0.0002], [0.076, 0.0178], [0.049, 0.0185]], 0.0135, { bevel: 0.0007, round: 0.002 }), steel, DARK);
+      for (const [z, y, rx] of [[0.064, 0.0226, 0.065], [0.1225, 0.0011, 0.148]]) { body.add(new THREE.CylinderGeometry(0.0042, 0.0042, 0.0014, 14), steel, STEEL, { y, z, rx }); body.box(rubber, BLACK, 0, y + 0.0006, z, 0.0066, 0.0008, 0.0011, { rx, ry: 0.5, r: 0.0002 }); }
+      for (let i = 0; i < 5; i++) lay(rubber, BLACK, 0.0835 + i * 0.0044, 0.0181 - i * 0.0027, 0.55, 0.0001, 0.0092, 0.001, 0.0013, 0.0003);
+    }
     // Pump: walnut with cut grooves, on two action bars
     const rings: Ring[] = [[0.284, 0.0205, 0.0165, 0, 0], [0.2865, 0.0238, 0.0195, 0, 0], [0.292, 0.0252, 0.0208, 0, 0]]; for (let i = 0; i < 9; i++) { const z = 0.3015 + i * 0.0142, k = Math.sin(((i + 0.5) / 9) * Math.PI) * 0.0012; rings.push([z, 0.0254 + k, 0.021 + k], [z + 0.0086, 0.0254 + k, 0.021 + k], [z + 0.0102, 0.0234 + k, 0.019 + k], [z + 0.0126, 0.0234 + k, 0.019 + k]); } rings.push([0.4315, 0.0252, 0.0208], [0.4405, 0.0246, 0.0202], [0.4445, 0.0215, 0.0175]);
     slide.add(tube(near ? rings : [rings[0], rings[2], rings.at(-3)!, rings.at(-1)!], { seg: near ? 24 : 12, square: 2.6, smooth: 1 }), OILED, WALNUT, { y: -0.0085, rx: -Math.PI / 2 }, 38); both((e) => slide.box(steel, STEEL, e * 0.0162, 0.002, -0.245, 0.0026, 0.0078, 0.09, { r: 0.0009 }));
@@ -372,7 +420,7 @@ export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponM
       };
     }
   }
-  const root = new THREE.Group(), hand = new THREE.Group(), parts = id === 'shotgun' && !hands ? [body, slide] : [body, slide, mag, ...(handle ? [handle] : [])];
+  const root = new THREE.Group(), hand = new THREE.Group(), parts = id === 'mg' ? [body, slide] : id === 'shotgun' && !hands ? [body, slide] : [body, slide, mag, ...(handle ? [handle] : [])];
   const [bodyGroup, slideGroup, magGroup = new THREE.Group(), handleGroup] = Sculpt.together(parts).map((g) => { if (near) grain(g); const mesh = new THREE.Mesh(g, m.model), o = new THREE.Group(); mesh.matrixAutoUpdate = false; o.add(mesh); return o; });
   root.add(bodyGroup, magGroup, slideGroup); if (handleGroup) root.add(handleGroup);
   let counter: Counter | null = null, heat: THREE.Mesh | null = null, arms: WeaponModel['arms'] = null;
@@ -380,12 +428,14 @@ export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponM
     const { rest } = RELOADS[id], poses = Object.fromEntries(Object.entries(left).map(([k, [h, s]]) => [k, grasp(-1, h, s)])) as Record<Fingers, Pose>;
     const trigger = grasp(1, ...right); arms = { right: new Arm(m.model, 1, trigger), left: new Arm(m.model, -1, poses.hold), trigger, poses };
     hand.add(arms.left.root); hand.position.set(...rest); root.add(hand, arms.right.root);
-    counter = new Counter(beam, screen[5], id === 'rifle' ? 0.8 : 1.35); /* Yellow-green looks twice as bright as violet */ counter.mesh.position.set(screen[0], screen[1], screen[2]); counter.mesh.rotation.set(screen[3], screen[4], 0, 'YXZ'); root.add(counter.mesh);
-    (id === 'pistol' ? slideGroup : root).add(print!.build());
+    counter = new Counter(beam, screen[5], id === 'rifle' || id === 'mg' || id === 'launcher' ? 0.8 : 1.35); /* Yellow-green looks twice as bright as violet, white more still */ counter.mesh.position.set(screen[0], screen[1], screen[2]); counter.mesh.rotation.set(screen[3], screen[4], 0, 'YXZ'); root.add(counter.mesh);
+    if (WEAPONS[id].belt) counter.endless(); (id === 'pistol' ? slideGroup : root).add(print!.build());
     // Hot metal round the muzzle after a burst, in the colour of the gun's own energy
-    heat = new THREE.Mesh(hot ?? new THREE.CylinderGeometry(vent[1], vent[1] * 0.92, 0.02, 20, 1, true).rotateX(Math.PI / 2).translate(0, muzzle.y, vent[0]), new THREE.MeshBasicMaterial({ color: beam, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); heat.visible = false; root.add(heat);
+    heat = new THREE.Mesh(hot ?? new THREE.CylinderGeometry(vent[1], vent[1] * 0.92, 0.02, 20, 1, true).rotateX(Math.PI / 2).translate(0, muzzle.y, vent[0]), new THREE.MeshBasicMaterial({ color: beam, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); heat.visible = false; (id === 'mg' ? slideGroup : root).add(heat);
   }
   const extra: Partial<WeaponModel> = {};
+  if (id === 'mg') { extra.axis = axis; if (hands) { const { mesh, move } = belt(m.model); root.add(mesh); extra.load = move; } }
+  if (id === 'launcher') { extra.aside = -SIGHT.x; extra.open = (by) => lid(slideGroup, by); extra.fold = (up) => raise(handleGroup, up); extra.fold(hands ? 0 : 1); if (hands) handleGroup.add((extra.reticle = ring(beam)), print!.onMag(new THREE.PlaneGeometry(1e-5, 1e-5))); }
   if (id === 'rifle') {
     extra.handle = handleGroup;
     if (hands) {

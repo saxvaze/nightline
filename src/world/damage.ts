@@ -209,6 +209,7 @@ export class Damage {
    * Returns where it is seen to end: on the drawn surface instead of the invisible box.
    */
   shot(o: P3, d: P3, dist: number, wall: RayHit | null, by: Shot): THREE.Vector3 {
+    const near = this.map.loose?.shot(o, d, dist, by.power); if (near) this.thrown(near, d, by);
     const at = (t: number) => new THREE.Vector3(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t);
     let reach = dist;
     if (wall) { // As far as the far side of the box, but no more than a stride into a building
@@ -491,9 +492,17 @@ export class Damage {
     } else if (was === 0 || Math.random() < 0.5) { INK.setRGB(0.4, 0.38, 0.35).multiply(this.light(p, LIT)); for (let i = 0; i < 3; i++) fx.puff(p, n.x + rnd(0.5), 0.5, n.z + rnd(0.5), INK, 0.4, 0.1, 0.8, 1.4, 0.1); }
   }
 
-  /** An explosion: glass near it gives way. */
+  /** Something loose was in the way. The shot goes on; the thing flies, or bursts. */
+  private thrown(h: NonNullable<ReturnType<NonNullable<GameMap['loose']>['shot']>>, d: P3, by: Shot) {
+    const p = new THREE.Vector3(h.at.x, h.at.y, h.at.z), n = { x: -d.x, y: -d.y, z: -d.z };
+    if (h.glass) { this.map.loose!.gone(h.body); this.strike({ kind: 'bottle', at: h.at, size: { x: 0.07, y: 0.24, z: 0.07 }, hits: 1, color: h.glass }, p, n, d, by); return; }
+    this.fx.glint(p, n, by.tint, 0.22); if (h.knock === 'tin' || h.knock === 'steel') this.fx.sparks(p, n, 'metal', by.quiet ? 2 : 4, by.tint); if (!by.quiet) this.sound.impact(h.knock, p, 0.75);
+  }
+
+  /** An explosion: glass near it gives way, and what is loose flies. */
   blast(p: THREE.Vector3, r: number) {
     let left = 5; const by: Shot = { tint: '#ffb45a', power: 9, mine: false, quiet: true };
+    for (const q of this.map.loose?.blast(p, r) ?? []) { const d = new THREE.Vector3(q.at.x - p.x, q.at.y - p.y, q.at.z - p.z).normalize(); this.map.loose!.gone(q.body); this.strike({ kind: 'bottle', at: q.at, size: { x: 0.07, y: 0.24, z: 0.07 }, hits: 1, color: q.glass }, new THREE.Vector3(q.at.x, q.at.y, q.at.z), d.clone().negate(), d, by); }
     for (const b of this.list) if (!b.broken && b.kind !== 'wood' && Math.hypot(b.at.x - p.x, b.at.y - p.y, b.at.z - p.z) < r) { const d = V.set(b.at.x - p.x, b.at.y - p.y, b.at.z - p.z).normalize().clone(); this.strike(b, new THREE.Vector3(b.at.x, b.at.y, b.at.z), d.clone().negate(), d, by); if (--left < 0) return; }
     for (let i = 0; i < 16 && left > 0; i++) { const a = i * 2.4, y = 1 - (i + 0.5) / 8, k = Math.sqrt(1 - y * y), d = { x: Math.cos(a) * k, y, z: Math.sin(a) * k }, t = this.surface.cast(p, d, 0, r); if (!t || !this.rooms.has(t.mat)) continue; const q = this.windowAt(t); if (q) { this.crack(q, t, d, by); left--; } }
   }

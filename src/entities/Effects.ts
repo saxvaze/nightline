@@ -530,10 +530,10 @@ export class Effects {
   shock(p: P3, dir: P3, tint: string) { this.glyph(1, p, SHADE2.set(tint).lerp(WHITE, 0.4).multiplyScalar(0.5), 0.34, 0.06, dir); }
 
   /** Takes over the dimmest light, so a small hit never cuts off a gun flash. */
-  flash(p: P3, color: string, power: number) {
+  flash(p: P3, color: string, power: number, reach = 15) {
     const f = this.flashes.reduce((a, b) => (b.power * b.life < a.power * a.life ? b : a));
     if (f.power * f.life > power) return;
-    f.light.position.set(p.x, p.y, p.z); f.light.color.set(color); f.power = power; f.life = 1;
+    f.light.position.set(p.x, p.y, p.z); f.light.color.set(color); f.light.distance = reach; f.power = power; f.life = 1;
   }
 
   /** `size` is the width of the flash in metres. */
@@ -555,6 +555,35 @@ export class Effects {
     for (let i = 0; i < 8; i++) this.arc(p, { x: p.x + rnd(1.3), y: p.y + rnd(1), z: p.z + rnd(1.3) }, blue, 0.15 + Math.random() * 0.3, 0.16);
     for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, e = Math.random() * 2 - 0.7, s = 2 + Math.random() * 8, cold = i % 2 === 0; this.particle(p, Math.cos(a) * s, e * s * 0.7, Math.sin(a) * s, new THREE.Color(cold ? '#58d8ff' : i % 3 ? '#ff8a3a' : '#ffe0a0').multiplyScalar(3), 0.02 + Math.random() * 0.03, 0.35 + Math.random() * 0.6, 9, cold); }
     for (let i = 0; i < 9; i++) this.particle(p, rnd(1), Math.random() * 1.4, rnd(1), new THREE.Color('#5d6478').multiplyScalar(0.22), 0.8, 1.1, -0.4);
+  }
+
+  /** Fire and dust thrown out behind whoever fires the launcher. */
+  backblast(p: P3, d: P3) {
+    const hot = new THREE.Color('#ffd9a0'), grey = new THREE.Color('#8d94a3');
+    this.flash({ x: p.x + d.x * 0.8, y: p.y + 0.2, z: p.z + d.z * 0.8 }, '#ffcf95', 70);
+    for (let i = 0; i < 16; i++) { const s = 5 + Math.random() * 9; this.particle(p, d.x * s + rnd(1.6), d.y * s + rnd(1.2), d.z * s + rnd(1.6), hot.clone().multiplyScalar(3), 0.02 + Math.random() * 0.03, 0.16 + Math.random() * 0.2, 0, true); }
+    for (let i = 0; i < 12; i++) { const s = 1 + Math.random() * 6; this.particle({ x: p.x + d.x * 0.3, y: p.y, z: p.z + d.z * 0.3 }, d.x * s + rnd(0.9), 0.1 + Math.random() * 0.5, d.z * s + rnd(0.9), grey.clone().multiplyScalar(0.3), 0.5 + Math.random() * 0.4, 0.9 + Math.random() * 0.8, -0.3); }
+  }
+  /** One breath of the motor of a round in flight. */
+  wash(p: P3, d: P3) {
+    const back = { x: p.x - d.x * 0.6, y: p.y - d.y * 0.6, z: p.z - d.z * 0.6 };
+    this.particle(back, -d.x * 3 + rnd(0.5), rnd(0.5), -d.z * 3 + rnd(0.5), new THREE.Color('#ffb060').multiplyScalar(4), 0.05 + Math.random() * 0.05, 0.12, 0);
+    this.particle(back, -d.x * 1.2 + rnd(0.3), 0.1, -d.z * 1.2 + rnd(0.3), new THREE.Color('#aeb6c6').multiplyScalar(0.34), 0.22 + Math.random() * 0.14, 0.8 + Math.random() * 0.6, -0.2);
+  }
+  /** The heavy round landing: a white crack, a ball of fire, a wall of dust along the ground and a column of smoke above it. */
+  fireball(p: P3, ground: number) {
+    if (p.y - ground < 1.6) for (const w of [2.6, 1.5]) this.mark({ kind: MARK.scorch, at: { x: p.x, y: ground + 0.01, z: p.z }, n: UP, w, base: new THREE.Color(0x3a3b40), tint: new THREE.Color('#ff8a3a') });
+    const low = { x: p.x, y: ground + 0.5, z: p.z }, mid = { x: p.x, y: Math.max(p.y, ground + 1), z: p.z }, white = new THREE.Color('#fff1d8'), some = (a: number, b: number) => a + Math.random() * (b - a), c = new THREE.Color();
+    this.flash({ x: p.x, y: mid.y + 1.8, z: p.z }, '#ffb873', 1500, 34);
+    this.particle(mid, 0, 0, 0, white.clone().multiplyScalar(8), 4.4, 0.09, 0); this.particle(mid, 0, 1, 0, c.set('#ff9a45').multiplyScalar(4), 3, 0.22, 0); this.glyph(1, { ...low, y: ground + 0.12 }, white, 20, 0.34, UP);
+    const tone = this.lit(low, TONE).clone(), dust = tone.clone().multiply(c.set(0.86, 0.84, 0.82)), soot = tone.clone().multiplyScalar(0.3).addScalar(0.012);
+    // Smoke first, so that the fire is drawn over it. A puff brakes hard: it ends up at about a fifth of its speed, in metres
+    for (let k = 0; k < 18; k++) { const a = some(0, 6.283), r = some(0, 1.6); this.puff({ x: p.x + Math.cos(a) * r, y: mid.y + k * 0.42, z: p.z + Math.sin(a) * r }, Math.cos(a) * 3, some(3, 11), Math.sin(a) * 3, soot, 1, 1.8, some(5, 8), some(3.6, 7), some(0.8, 1.7)); }
+    for (let k = 0; k < 24; k++) { const a = (k / 24) * 6.283 + rnd(0.3), v = some(16, 42); this.puff(low, Math.cos(a) * v, some(0.5, 4), Math.sin(a) * v, dust, some(0.7, 1), 1.4, some(3.8, 6.2), some(2, 3.8), 0.25); }
+    for (let k = 0; k < 9; k++) { const a = some(0, 6.283), v = some(4, 16); this.puff(mid, Math.cos(a) * v, some(4, 20), Math.sin(a) * v, c.set('#ff7a26').multiplyScalar(some(0.6, 1.1)), 1, 1.5, some(3.8, 5.6), some(0.65, 1.15), some(1, 2.6)); }
+    for (let k = 0; k < 13; k++) { const a = some(0, 6.283), v = some(2, 18); this.puff(mid, Math.cos(a) * v, some(1, 15), Math.sin(a) * v, c.set(k % 3 ? '#ff8a2c' : '#ffd488').multiplyScalar(some(2.2, 4)), 1, 1.2, some(2.8, 4.8), some(0.35, 0.7), some(0.6, 2.2)); }
+    for (let k = 0; k < 70; k++) { const a = some(0, 6.283), v = some(5, 19); this.streak(mid, Math.cos(a) * v, some(2, 14), Math.sin(a) * v, c.set(k % 3 ? '#ffb35c' : '#fff0cf').multiplyScalar(3.4), some(0.012, 0.03), some(0.7, 1.9), ground, true); }
+    for (let k = 0; k < 44; k++) { const a = some(0, 6.283), v = some(3, 13), q = some(0.02, 0.09); this.chip(SHARD.grit, low, Math.cos(a) * v, some(4, 12), Math.sin(a) * v, c.setScalar(some(0.2, 0.42)), q, q * 0.6, q * some(0.6, 1.3), some(2.5, 5), ground); }
   }
 
   /** A boost pad throwing somebody upwards. It happens under the player, so most of it goes outwards. */

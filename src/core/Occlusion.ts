@@ -22,7 +22,8 @@ export class OcclusionPass extends Pass {
   private smoothing: THREE.ShaderMaterial;
   private apply: THREE.ShaderMaterial;
 
-  constructor(private camera: THREE.PerspectiveCamera) {
+  /** `world` is the picture to darken, with its depth. */
+  constructor(private camera: THREE.PerspectiveCamera, private world: THREE.WebGLRenderTarget) {
     super();
     const make = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string) => new THREE.ShaderMaterial({ uniforms: { ...this.shared, ...uniforms }, vertexShader: VERTEX, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false });
     this.measure = make({ uTan: { value: new THREE.Vector2(1, 1) }, uTexel: { value: new THREE.Vector2() } }, `
@@ -62,13 +63,14 @@ export class OcclusionPass extends Pass {
 
   setSize(w: number, h: number) { for (const t of this.half) t.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)); }
 
-  render(renderer: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget) {
+  render(renderer: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget) {
     const [a, b] = this.half, cam = this.camera, tan = Math.tan((cam.fov * Math.PI) / 360), draw = (m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) => { this.quad.material = m; renderer.setRenderTarget(to); this.quad.render(renderer); };
-    this.shared.tDepth.value = read.depthTexture; this.shared.uNearFar.value.set(cam.near, cam.far);
+    this.apply.uniforms.tDiffuse.value = this.world.texture; this.apply.uniforms.uAmount.value = this.strength;
+    if (!this.strength) { this.apply.uniforms.tMap.value = a.texture; draw(this.apply, write); return; }
+    this.shared.tDepth.value = this.world.depthTexture; this.shared.uNearFar.value.set(cam.near, cam.far);
     this.measure.uniforms.uTan.value.set(tan * cam.aspect, tan); this.measure.uniforms.uTexel.value.set(1 / a.width, 1 / a.height); draw(this.measure, a);
     for (const [from, to, x, y] of [[a, b, 1 / a.width, 0], [b, a, 0, 1 / a.height]] as const) { this.smoothing.uniforms.tMap.value = from.texture; this.smoothing.uniforms.uStep.value.set(x, y); draw(this.smoothing, to); }
-    this.apply.uniforms.tMap.value = a.texture; this.apply.uniforms.tDiffuse.value = read.texture; this.apply.uniforms.uAmount.value = this.strength;
-    draw(this.apply, this.renderToScreen ? null : write);
+    this.apply.uniforms.tMap.value = a.texture; draw(this.apply, this.renderToScreen ? null : write);
   }
 
   dispose() { this.half.forEach((t) => t.dispose()); this.measure.dispose(); this.smoothing.dispose(); this.apply.dispose(); this.quad.dispose(); }

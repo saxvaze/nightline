@@ -46,11 +46,12 @@ export const move = (x: number, y: number, z: number) => new THREE.Matrix4().mak
 /** Cloth bunched up round a limb: at a height, over a width, by so many metres. `at` is the side it is deepest on. */
 export interface Gather { y: number; w: number; amp: number; step?: number; at?: number }
 /** Trousers, sleeves, jackets: a body with folds where cloth is squeezed, and soft unevenness everywhere else. */
-export function cloth(r: Ring[], o: { seg?: number; rows?: number; square?: number; seed?: number; loose?: number; gathers?: Gather[]; caps?: boolean } = {}): THREE.BufferGeometry {
+export function cloth(r: Ring[], o: { seg?: number; rows?: number; square?: number; seed?: number; loose?: number; gathers?: Gather[]; caps?: boolean; /** From, to: heights where a strap or a wrap holds it down, so that no fold comes through. */ tight?: [number, number][] } = {}): THREE.BufferGeometry {
   const seg = o.seg ?? 18, n = o.rows ?? 16, skin = skinOf(r, o.square ?? 2.2), g = o.gathers ?? [], s = o.seed ?? 0, y0 = r[0][0], y1 = r[r.length - 1][0], loose = o.loose ?? 0.004;
   // More rows where the folds are
   const busy: number[] = [0]; for (let i = 1; i <= 120; i++) { const y = y0 + ((y1 - y0) * i) / 120; busy.push(busy[i - 1] + 1 + g.reduce((a, k) => a + 2.2 * Math.exp(-(((y - k.y) / k.w) ** 2)), 0)); }
   const ys = Array.from({ length: n + 1 }, (_, i) => { const want = (busy[120] * i) / n; let k = 0; while (k < 119 && busy[k + 1] < want) k++; return y0 + ((y1 - y0) * (k + clamp((want - busy[k]) / (busy[k + 1] - busy[k]), 0, 1))) / 120; });
+  const tight = o.tight ?? []; if (tight.length) { ys.push(...tight.flatMap(([a, b]) => [a - 0.004, a, ...(b - a > 0.06 ? [(a * 2 + b) / 3, (a + b * 2) / 3] : []), b, b + 0.004]).filter((y) => y > y0 && y < y1)); ys.sort((a, b) => a - b); for (let i = ys.length - 2; i > 0; i--) if (ys[i + 1] - ys[i] < 0.0025) ys.splice(i, 1); }
   const rows = ys.map((y) => Array.from({ length: seg }, (_, j) => {
     const a = (j / seg) * TAU, cx = Math.cos(a), cz = Math.sin(a);
     let d = (noise(cx * 1.7 + s * 3.1 + 40, y * 9 + s, cz * 1.7 + 40) - 0.5) * 2 * loose + (noise(cx * 3.4 + s + 80, y * 21, cz * 3.4 + 80) - 0.5) * loose;
@@ -59,9 +60,30 @@ export function cloth(r: Ring[], o: { seg?: number; rows?: number; square?: numb
       const ph = (y / step) * Math.PI + 1.1 * Math.sin(a + s * 1.7 + k.y * 30) + 0.8 * Math.sin(a * 2 - s * 2.3) + 2.2 * noise(cx * 1.4 + s * 5 + 9, y * 12, cz * 1.4 + 9);
       d += k.amp * near * side * (0.75 - Math.abs(Math.sin(ph)) ** 0.75 * 1.25) * (0.5 + noise(cx * 2 + s + 5, y * 16 + s, cz * 2 + 5));
     }
+    if (tight.some(([a, b]) => y > a - 0.001 && y < b + 0.001)) d = Math.min(d * 0.2, 0) - 0.0015;
     return skin((j / seg) * 360, y, d);
   }));
   return outward(grid(rows, { ring: true, caps: o.caps }), [rows[n >> 1].reduce((q, p) => q + p[0], 0) / seg, (y0 + y1) / 2, rows[n >> 1].reduce((q, p) => q + p[2], 0) / seg]);
+}
+
+/** One fold: angle and height of its middle, slant along the angle, half length in radians, half width and height in metres, and how it bends. */
+export type Fold = readonly [at: number, y: number, slant: number, long: number, wide: number, high: number, bend?: number];
+/** Cloth that something drags at, as a height over a plain body. A fold is steep below, with a crease at its foot, and falls away slowly above. */
+export const drape = (folds: readonly Fold[]) => (a: number, y: number): number => {
+  let h = 0;
+  for (const [at, mid, slant, long, wide, high, bend = 0] of folds) {
+    const d = a - at - TAU * Math.round((a - at) / TAU), e = d / (long * 1.75); if (e * e >= 1) continue;
+    const t = (y - mid - slant * d - bend * d * d) / wide; if (t < -4 || t > 6) continue;
+    h += high * (1 - e * e) ** 1.5 * (Math.exp(-(Math.abs(t) ** 1.35) * (t < 0 ? 1.5 : 0.62)) - 0.62 * Math.exp(-((t + 1.75) ** 2) * 1.3));
+  }
+  return h;
+};
+/** The hanging part of a coat: round pipes with sharp creases between them, `n` of them round the body, none two alike. From -1 in a crease to 1. */
+export const pipes = (a: number, y: number, n: number, seed = 0) => 1.9 * Math.abs(Math.sin(a * n * 0.5 + 0.55 * Math.sin(a * 2 + seed) + 0.35 * Math.sin(a * 5 + seed * 2) + 0.5 * Math.sin(y * 4 + a * 2 + seed))) ** 0.7 - 1;
+/** A piece of cloth laid on a body: a grid of points `at` takes to their place, the rim turned in. `lift` is its height, `rim` how much of it the turn takes. */
+export function piece(nu: number, nv: number, at: (u: number, v: number, h: number) => V3, lift: number | ((u: number, v: number) => number), rim: [number, number] = [0.06, 0.06], sink = -0.002): THREE.BufferGeometry {
+  const line = (n: number, e: number) => [0, e * 0.4, ...Array.from({ length: n - 1 }, (_, i) => e + ((1 - 2 * e) * i) / Math.max(1, n - 2)), 1 - e * 0.4, 1], us = line(nu, rim[0]), vs = line(nv, rim[1]);
+  return grid(vs.map((v, i) => us.map((u, j) => at(u, v, i === 0 || i === vs.length - 1 || j === 0 || j === us.length - 1 ? sink : typeof lift === 'number' ? lift : lift(u, v)))));
 }
 
 export interface Shape {
@@ -229,7 +251,7 @@ export function boot(s: Sculpt, side: number, c: RGB, o: { cap?: RGB; wide?: num
   if (o.laces !== false) for (let i = 0; i < 5; i++) { const t = i / 4, z = -0.072 + t * 0.05, y = G + 0.093 + t * 0.052 + (i === 4 ? 0.012 : 0); s.add(cord([[-0.026 * w, y - 0.008, z - 0.002], [0, y + 0.0035, z - 0.008], [0.026 * w, y - 0.008, z - 0.002]], 0.0028, { seg: 4, smooth: 1 }), SURF.webbing, 0x0b0c0e); }
 }
 
-type Bump = [x: number, y: number, sx: number, sy: number, out: number];
+export type Bump = [x: number, y: number, sx: number, sy: number, out: number];
 /** What makes a front of a skull a face. Everything off the middle is on both sides. */
 const FEATURES: Bump[] = [
   [0, 0.176, 0.0065, 0.014, 0.0075], [0, 0.156, 0.0068, 0.013, 0.0105], [0, 0.136, 0.0078, 0.0105, 0.0155], [0, 0.1245, 0.0088, 0.0062, 0.0135], [0.0095, 0.1195, 0.0052, 0.0048, 0.0085], // Nose
@@ -238,14 +260,14 @@ const FEATURES: Bump[] = [
   [0, 0.0915, 0.0165, 0.0033, 0.0052], [0, 0.0795, 0.0145, 0.0042, 0.0062], [0, 0.0855, 0.0205, 0.0017, -0.004], [0.022, 0.0855, 0.004, 0.005, -0.003], [0, 0.0705, 0.013, 0.004, -0.0035], [0, 0.1015, 0.003, 0.006, -0.0016], // Lips
   [0, 0.0545, 0.0165, 0.0105, 0.0075], [0.05, 0.062, 0.014, 0.012, 0.004], [0, 0.225, 0.04, 0.02, 0.002], // Chin, jaw, forehead
 ];
-const SKULL: Ring[] = [[0.026, 0.018, 0.018, 0, -0.056], [0.034, 0.034, 0.036, 0, -0.05], [0.045, 0.0475, 0.05, 0, -0.041], [0.07, 0.0585, 0.07, 0, -0.022], [0.105, 0.0655, 0.084, 0, -0.008], [0.145, 0.0715, 0.092], [0.185, 0.0735, 0.097, 0, 0.004], [0.225, 0.0735, 0.099, 0, 0.007], [0.26, 0.064, 0.086, 0, 0.012], [0.285, 0.04, 0.056, 0, 0.014], [0.294, 0.008, 0.012, 0, 0.014]];
+export const SKULL: Ring[] = [[0.026, 0.018, 0.018, 0, -0.056], [0.034, 0.034, 0.036, 0, -0.05], [0.045, 0.0475, 0.05, 0, -0.041], [0.07, 0.0585, 0.07, 0, -0.022], [0.105, 0.0655, 0.084, 0, -0.008], [0.145, 0.0715, 0.092], [0.185, 0.0735, 0.097, 0, 0.004], [0.225, 0.0735, 0.099, 0, 0.007], [0.26, 0.064, 0.086, 0, 0.012], [0.285, 0.04, 0.056, 0, 0.014], [0.294, 0.008, 0.012, 0, 0.014]];
 const FACE_ROWS = [0.026, 0.032, 0.039, 0.047, 0.055, 0.063, 0.0695, 0.0745, 0.0785, 0.082, 0.0852, 0.0885, 0.0925, 0.098, 0.105, 0.112, 0.1175, 0.1225, 0.1285, 0.136, 0.144, 0.152, 0.159, 0.165, 0.171, 0.177, 0.184, 0.191, 0.198, 0.208, 0.222, 0.238, 0.256, 0.272, 0.285, 0.294];
 /** A bare head from the chin up, face towards -z, neck at the origin. `top` leaves out what a hat covers. */
-export function faceShape(o: { seg?: number; top?: number } = {}): THREE.BufferGeometry {
+export function faceShape(o: { seg?: number; top?: number; features?: Bump[] } = {}): THREE.BufferGeometry {
   const seg = o.seg ?? 36, skin = skinOf(SKULL, 2.2), top = o.top ?? 1;
   const rows = FACE_ROWS.filter((y) => y <= top).map((y) => Array.from({ length: seg }, (_, j) => {
     const t = (j / seg) * 2 - 1, turn = 180 * Math.sign(t) * (0.42 * Math.abs(t) + 0.58 * Math.abs(t) ** 2.4), p = skin(-90 + turn, y, 0), front = clamp(-p[2] / 0.05, 0, 1);
-    let d = 0; if (front > 0) for (const [x, fy, sx, sy, out] of FEATURES) d += out * Math.exp(-(((Math.abs(p[0]) - x) / sx) ** 2) - ((y - fy) / sy) ** 2);
+    let d = 0; if (front > 0) for (const [x, fy, sx, sy, out] of o.features ?? FEATURES) d += out * Math.exp(-(((Math.abs(p[0]) - x) / sx) ** 2) - ((y - fy) / sy) ** 2);
     return [p[0] * (1 + d * 1.2), y, p[2] - d * front] as V3;
   }));
   return outward(grid(rows, { ring: true, caps: true }), [0, 0.15, 0]);

@@ -14,20 +14,21 @@ class Atlas {
   private y = 8;
   private rowH = 0;
 
-  constructor() {
-    const [c, g] = canvas(SIZE, SIZE);
+  constructor(private wide = SIZE, private high = SIZE) {
+    const [c, g] = canvas(wide, high);
     this.g = g;
-    g.fillStyle = '#000'; g.fillRect(0, 0, SIZE, SIZE);
+    g.fillStyle = '#000'; g.fillRect(0, 0, wide, high);
     this.tex = texture(c, true, false);
   }
 
   /** Room for a picture of w by h pixels, painted by `f` with 0,0 at its top left. */
   draw(w: number, h: number, color: string, f: (g: CanvasRenderingContext2D) => void): Sign {
-    if (this.x + w + 8 > SIZE) { this.x = 8; this.y += this.rowH + 8; this.rowH = 0; }
-    const { g, x, y } = this; this.x += w + 8; this.rowH = Math.max(this.rowH, h);
+    if (this.x + w + 8 > this.wide) { this.x = 8; this.y += this.rowH + 8; this.rowH = 0; }
+    const { g, x, y, wide: W, high: H } = this; this.x += w + 8; this.rowH = Math.max(this.rowH, h);
+    if (y + h > H) console.warn('A sheet of signs is full: this picture will be smeared'); // Give the new ones a sheet of their own
     g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); f(g); g.restore();
     this.tex.needsUpdate = true;
-    return { region: [x / SIZE, 1 - (y + h) / SIZE, (x + w) / SIZE, 1 - y / SIZE], aspect: w / h, color };
+    return { region: [x / W, 1 - (y + h) / H, (x + w) / W, 1 - y / H], aspect: w / h, color };
   }
 
 }
@@ -42,7 +43,7 @@ export class PrintAtlas extends Atlas {
 export class SignAtlas extends Atlas {
   readonly material = new THREE.MeshBasicMaterial({ map: this.tex, vertexColors: true, side: THREE.DoubleSide });
   // Bright enough to glow, dark enough to read
-  constructor() { super(); this.material.color.setScalar(1.55); }
+  constructor(wide?: number, high?: number) { super(wide, high); this.material.color.setScalar(1.55); }
 
   add(text: string, color: string, o: { vertical?: boolean; size?: number; frame?: boolean; plate?: string } = {}): Sign {
     const { g } = this, size = o.size ?? 88, pad = Math.round(size * 0.32), chars = [...text];

@@ -83,6 +83,11 @@ describe('SaveStore', () => {
     mem.data.set(SAVE_KEY, JSON.stringify({ version: 2, current: { ...progress, weapon: 'rifle' } })); expect(new SaveStore(mem).data.current!.weapon).toBe('pistol'); // In hand, but never found
   });
 
+  it('keeps the heavy weapons of the proving ground, so a round can be tried again', () => {
+    const mem = new MemoryStorage(), s = new SaveStore(mem), at: Progress = { missionId: 'proving-ground', checkpoint: 4, health: 71, stims: 2, weapon: 'launcher', ammo: { mg: { mag: 1, reserve: 0 }, launcher: { mag: 0, reserve: 0 } } }; s.saveProgress(at);
+    const got = new SaveStore(mem).data.current!; expect(got).toMatchObject({ missionId: 'proving-ground', checkpoint: 4, health: 71, weapon: 'launcher' }); expect(got.ammo).toMatchObject(at.ammo);
+  });
+
   it('gives a phone its own picture unless somebody chose one', () => {
     const old = (settings: object) => { const mem = new MemoryStorage(); mem.data.set(SAVE_KEY, JSON.stringify({ version: 1, settings })); return new SaveStore(mem, PHONE_SETTINGS).data.settings; };
     expect(new SaveStore(new MemoryStorage(), PHONE_SETTINGS).data.settings).toEqual(PHONE_SETTINGS);

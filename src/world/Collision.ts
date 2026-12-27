@@ -15,6 +15,8 @@ export interface RayHit { dist: number; normal: P3; box: Box }
 export interface MoveResult { grounded: boolean; hitWall: boolean }
 
 const STEP = 0.45;
+/** The boxes round the body that is moving right now: one list for all of them. */
+const NEAR: Box[] = [];
 
 /** Static world made of axis-aligned boxes. Bodies are upright cylinders whose origin is at the feet. */
 export class CollisionWorld {
@@ -47,8 +49,8 @@ export class CollisionWorld {
     const n = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / (r * 0.5)));
     const out: MoveResult = { grounded: false, hitWall: false };
     const reach = Math.hypot(dx, dz) + r + 0.01;
-    const near = this.boxes.filter((b) => b.enabled
-      && b.maxX > p.x - reach && b.minX < p.x + reach && b.maxZ > p.z - reach && b.minZ < p.z + reach);
+    const near = NEAR; near.length = 0;
+    for (const b of this.boxes) if (b.enabled && b.maxX > p.x - reach && b.minX < p.x + reach && b.maxZ > p.z - reach && b.minZ < p.z + reach) near.push(b);
     // A top with too little room above it is a wall, or the roof would push the body out sideways through the side of a train.
     const cramped = (b: Box) => near.some((c) => c.minY >= p.y + h - 0.01 && c.minY < b.maxY + h - 0.001 && c.maxX > b.minX && c.minX < b.maxX && c.maxZ > b.minZ && c.minZ < b.maxZ && overlaps(p, c, r));
     for (let i = 0; i < n; i++) {
@@ -95,20 +97,17 @@ export class CollisionWorld {
   }
 
   raycast(o: P3, d: P3, max: number): RayHit | null {
-    let best: RayHit | null = null;
-    let limit = max;
+    let box: Box | null = null, limit = max, axis = 0, sign = 0;
     for (const b of this.boxes) {
       if (!b.enabled || !b.bulletproof) continue;
-      const hit = rayBox(o, d, b, limit);
-      if (hit && hit.dist < limit) { limit = hit.dist; best = { ...hit, box: b }; }
+      const t = enter(o, d, b, limit);
+      if (t >= 0 && t < limit) { limit = t; box = b; axis = side.axis; sign = side.sign; }
     }
     if (d.y < -1e-6) {
       const t = (this.floorY - o.y) / d.y;
-      if (t >= 0 && t < limit) {
-        best = { dist: t, normal: { x: 0, y: 1, z: 0 }, box: FLOOR };
-      }
+      if (t >= 0 && t < limit) { limit = t; box = FLOOR; axis = 1; sign = 1; }
     }
-    return best;
+    return box && { dist: limit, normal: facing(axis, sign), box };
   }
 
   /** True when nothing solid sits between the two points. */
@@ -116,7 +115,9 @@ export class CollisionWorld {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     const len = Math.hypot(dx, dy, dz);
     if (len < 0.01) return true;
-    return !this.raycast(a, { x: dx / len, y: dy / len, z: dz / len }, len - 0.05);
+    const d = { x: dx / len, y: dy / len, z: dz / len }, max = len - 0.05; // Anything at all is enough, so this may stop at the first
+    for (const b of this.boxes) if (b.enabled && b.bulletproof) { const t = enter(a, d, b, max); if (t >= 0 && t < max) return false; }
+    return d.y > -1e-6 || (this.floorY - a.y) / d.y < 0 || (this.floorY - a.y) / d.y >= max;
   }
 }
 
@@ -130,21 +131,23 @@ function overlaps(p: P3, b: Box, r: number): boolean {
   return nx * nx + nz * nz < r * r;
 }
 
-export function rayBox(o: P3, d: P3, b: Omit<Box, 'enabled' | 'bulletproof' | 'kind'>, max: number): { dist: number; normal: P3 } | null {
+type Block = Omit<Box, 'enabled' | 'bulletproof' | 'kind'>;
+/** Which face the last line went in through. Kept here, so that asking hundreds of boxes leaves nothing behind to clear away. */
+const side = { axis: 0, sign: 0 };
+const facing = (axis: number, sign: number): P3 => ({ x: axis === 0 ? sign : 0, y: axis === 1 ? sign : 0, z: axis === 2 ? sign : 0 });
+
+/** How far along the line it goes into the box, or -1 when it does not, or began inside. */
+function enter(o: P3, d: P3, b: Block, max: number): number {
   let t0 = 0, t1 = max, axis = -1, sign = 0;
-  const lo = [b.minX, b.minY, b.minZ], hi = [b.maxX, b.maxY, b.maxZ];
-  const oo = [o.x, o.y, o.z], dd = [d.x, d.y, d.z];
-  for (let i = 0; i < 3; i++) {
-    if (Math.abs(dd[i]) < 1e-9) {
-      if (oo[i] < lo[i] || oo[i] > hi[i]) return null;
-      continue;
-    }
-    let a = (lo[i] - oo[i]) / dd[i], c = (hi[i] - oo[i]) / dd[i], s = -1;
-    if (a > c) { [a, c] = [c, a]; s = 1; }
-    if (a > t0) { t0 = a; axis = i; sign = s; }
-    if (c < t1) t1 = c;
-    if (t0 > t1) return null;
-  }
-  if (axis < 0) return null;
-  return { dist: t0, normal: { x: axis === 0 ? sign : 0, y: axis === 1 ? sign : 0, z: axis === 2 ? sign : 0 } };
+  if (Math.abs(d.x) < 1e-9) { if (o.x < b.minX || o.x > b.maxX) return -1; }
+  else { const k = 1 / d.x, a = ((k > 0 ? b.minX : b.maxX) - o.x) * k, c = ((k > 0 ? b.maxX : b.minX) - o.x) * k; if (a > t0) { t0 = a; axis = 0; sign = k > 0 ? -1 : 1; } if (c < t1) t1 = c; if (t0 > t1) return -1; }
+  if (Math.abs(d.y) < 1e-9) { if (o.y < b.minY || o.y > b.maxY) return -1; }
+  else { const k = 1 / d.y, a = ((k > 0 ? b.minY : b.maxY) - o.y) * k, c = ((k > 0 ? b.maxY : b.minY) - o.y) * k; if (a > t0) { t0 = a; axis = 1; sign = k > 0 ? -1 : 1; } if (c < t1) t1 = c; if (t0 > t1) return -1; }
+  if (Math.abs(d.z) < 1e-9) { if (o.z < b.minZ || o.z > b.maxZ) return -1; }
+  else { const k = 1 / d.z, a = ((k > 0 ? b.minZ : b.maxZ) - o.z) * k, c = ((k > 0 ? b.maxZ : b.minZ) - o.z) * k; if (a > t0) { t0 = a; axis = 2; sign = k > 0 ? -1 : 1; } if (c < t1) t1 = c; if (t0 > t1) return -1; }
+  side.axis = axis; side.sign = sign; return axis < 0 ? -1 : t0;
+}
+
+export function rayBox(o: P3, d: P3, b: Block, max: number): { dist: number; normal: P3 } | null {
+  const t = enter(o, d, b, max); return t < 0 ? null : { dist: t, normal: facing(side.axis, side.sign) };
 }
