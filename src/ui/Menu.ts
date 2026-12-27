@@ -44,9 +44,15 @@ export class Menu {
     if (m && step) rows.push({ time: 'Now', name: 'Continue', note: `${m.title}: ${step.text}`, mark: 'Boarding', hot: true, go: () => this.act.continueSaved() });
     rows.push({ time: '23:40', name: 'New game', note: m ? 'Starts the story again from the beginning' : undefined, mark: m ? '' : 'Boarding', hot: !m, go: () => (m ? this.confirmNew(m.title) : this.act.start(MISSION_LIST[0].id)) });
     rows.push({ time: '', name: 'Missions', go: () => this.missions() }, { time: '', name: 'Settings', go: () => this.settings(() => this.title()) }, { time: '', name: 'Controls', go: () => this.controls(() => this.title()) });
+    if (this.act.fromHome) rows.push({ time: '', name: 'Full screen', go: () => this.fullScreen() });
     this.show('title', el('header', '', el('h1', '', 'Nightline'), el('p', '', '夜行  Last train north')), this.board(rows),
-      this.act.fromHome ? el('p', 'tip', 'For the full screen: tap Share, then Add to Home Screen, and start it from there.') : null,
       this.save.persistent ? null : el('p', 'warn', 'This browser is blocking storage, so progress will be lost when you close the tab.'));
+  }
+
+  /** An iPhone shows a page without its address bar only when it was started from the home screen. */
+  private fullScreen() {
+    const steps: [string, string][] = [['1', 'Tap Share. In Chrome it is in the address bar, in Safari in the toolbar or behind the three dots'], ['2', 'Choose Add to Home Screen. It may be further down, or under More'], ['3', 'Start Nightline from its new icon'], ['Note', 'Your place does not move there. Every mission can be started from the list']];
+    this.show('title', el('header', '', el('h2', '', 'Full screen'), el('p', '', 'iPhones allow it from the home screen only.')), el('dl', 'keys steps', ...steps.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v)))), this.board([{ time: '', name: 'Back', hot: true, go: () => this.title() }], ['', '', '']));
   }
 
   private confirmNew(title: string) {

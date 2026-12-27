@@ -40,7 +40,7 @@ A phone gets a lighter build of the same places. The rules are in `src/world/det
 - Solid boxes, enemies and rules are the same as on a computer.
 
 ## What phones do that computers do not
-- **An iPhone has no full screen in Safari.** The title screen says how to add the game to the home screen, which has one.
+- **An iPhone has no full screen in any browser.** The title menu has a row that says how to add the game to the home screen, which has one. Everywhere else the first tap in a menu asks for it.
 - **From the home screen, an iPhone reports the page too low** after it is turned. `pageSize()` and the class `alone` correct that.
 - **A phone may take the graphics memory from a page in the background.** The game then loads again, once, and goes on from the checkpoint.
 - **Safari never sped up one very long loop** in `Sculpt.bake`. Split into two small functions it is 20 times faster there.

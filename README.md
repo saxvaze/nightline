@@ -57,7 +57,7 @@ The controls appear by themselves. Hold the phone sideways.
 | Jump, Reload, Med stim | Tap |
 | Bottom row | Change weapon |
 
-On an iPhone, tap Share and then Add to Home Screen to play in full screen.
+On Android the game fills the screen from the first tap in the menu. An iPhone allows that only from the home screen: tap Share, then Add to Home Screen, and start it from its icon. **Full screen** in the title menu explains it.
 
 **Pink pads** on the ground throw you the way you are running. Use them to get out of trouble.
 

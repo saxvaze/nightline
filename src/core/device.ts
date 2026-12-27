@@ -22,8 +22,8 @@ export async function fillScreen() {
   try { if (!document.fullscreenElement) await (root.requestFullscreen?.({ navigationUI: 'hide' }) ?? root.webkitRequestFullscreen?.()); } catch { /* Refused: play in the window */ }
   try { await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'); } catch { /* The note on turning the phone does it instead */ }
 }
-/** An iPhone in Safari: the only way to a full screen is the home screen. */
-export const FROM_HOME = typeof navigator === 'object' && HANDHELD && !document.documentElement.requestFullscreen && !(navigator as Navigator & { standalone?: boolean }).standalone;
+/** An iPhone, in Safari and in Chrome alike: the only way to a full screen is the home screen. */
+export const FROM_HOME = typeof navigator === 'object' && HANDHELD && !document.documentElement.requestFullscreen && !('webkitRequestFullscreen' in document.documentElement) && !(navigator as Navigator & { standalone?: boolean }).standalone;
 
 /** Started from the home screen of an iPhone or iPad. */
 const ON_ITS_OWN = typeof navigator === 'object' && (navigator as Navigator & { standalone?: boolean }).standalone === true;

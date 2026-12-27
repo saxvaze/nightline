@@ -46,7 +46,7 @@ export class App {
       resume: () => void this.resume(), start: (id) => void this.play(id, null), quit: () => this.toTitle(),
       continueSaved: () => { const p = this.save.data.current; if (p) void this.play(p.missionId, p); },
       retry: () => void this.play(this.mission, this.save.data.current),
-      settings: (s) => this.applySettings(s), click: () => { this.sound.unlock(); this.sound.ui(); },
+      settings: (s) => this.applySettings(s), click: () => { this.sound.unlock(); this.sound.ui(); if (HANDHELD && this.pointer !== 'mouse') void fillScreen(); }, // From the first tap in a menu, not only once a mission starts
     });
     this.input.onLockLost = () => this.pause();
     addEventListener('pointerdown', (e) => { this.pointer = e.pointerType; }, true);

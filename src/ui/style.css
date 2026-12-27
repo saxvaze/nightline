@@ -130,14 +130,12 @@ html { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-text-size
 .turn span { font-size: 16px; font-weight: 500; color: var(--dim); } .turn i { width: 44px; height: 76px; border: 3px solid var(--amber); border-radius: 8px; animation: turn 2.4s infinite ease-in-out; }
 @keyframes turn { 0%, 25% { rotate: 0deg; } 60%, 100% { rotate: -90deg; } }
 @media (orientation: portrait) { .handheld .turn { display: grid; align-content: center; justify-items: center; gap: 22px; } }
-.tip { font-size: 15px; color: #b3a78f; }
 /* Menus on a low, wide screen: what it says on the left, the board on the right */
 .handheld .menu { touch-action: pan-y; padding-left: max(var(--l), 20px); padding-right: max(var(--r), 20px); }
 .handheld .menu input[type='range'] { height: 32px; touch-action: pan-x; } .handheld .settings input[type='checkbox'] { width: 28px; height: 28px; } .handheld .settings select { min-height: 40px; } .handheld .settings label { min-height: 52px; }
 @media (max-height: 520px) and (orientation: landscape) {
   .menu { display: grid; grid-template-columns: minmax(0, .62fr) minmax(0, 1fr); align-content: safe center; align-items: center; gap: 12px 28px; padding-block: max(var(--b), 14px); background: linear-gradient(90deg, rgba(4, 5, 10, .86), rgba(4, 5, 10, .6)); }
-  .menu.loading { display: flex; } .menu > :not(header, .tip, .warn) { grid-column: 2; } .menu > :is(header, .tip, .warn) { grid-column: 1; } .menu > header { grid-row: 1 / span 2; }
-  .menu:has(.tip) > header { grid-row: 1; align-self: end; } .menu:has(.tip) > .tip { grid-row: 2; align-self: start; font-size: 14px; } .menu:has(.tip) > .board { grid-row: 1 / span 2; }
+  .menu.loading { display: flex; } .menu > :not(header, .warn) { grid-column: 2; } .menu > :is(header, .warn) { grid-column: 1; } .menu > header { grid-row: 1 / span 2; }
   .menu:has(.settings) { grid-template-columns: minmax(0, .3fr) minmax(0, 1fr); }
   .menu:has(.settings, .keys) > header { align-self: start; position: sticky; top: 0; }
   /* The body lies on the right, so here everything stays on the left */
@@ -145,6 +143,7 @@ html { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-text-size
   .menu h1 { font-size: clamp(44px, 8.2vw, 72px); } .menu h2 { font-size: clamp(26px, 4vw, 38px); } .menu header p { font-size: 16px; margin-top: 8px; }
   .board button { font-size: 19px; padding-block: 9px; min-height: 46px; grid-template-columns: 52px 1fr auto; padding-inline: 14px; } .board .head { grid-template-columns: 52px 1fr auto; padding: 5px 14px; font-size: 12px; } .board button small { font-size: 13px; } .board button .m { font-size: 14px; }
   .keys { grid-template-columns: 1fr; gap: 5px; padding: 10px 14px; font-size: 15px; } .keys dt { width: 110px; } .settings label { grid-template-columns: 1fr minmax(100px, 160px) 48px; padding: 6px 14px; } .stats dd { font-size: 26px; }
+  .keys.steps dt { width: 40px; }
 }
 
 /* A great shot, seen from outside. The rest of the screen steps aside but stays where the fingers are. */
