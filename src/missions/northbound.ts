@@ -65,7 +65,7 @@ export function northbound(): MissionDef<Game> {
       },
       {
         id: 'override', text: 'Override the controls', spawn: { x: 0, y: 0, z: carZ(5) - 4, yaw: 0 }, marker: cab,
-        enter: (g) => { g.interact({ at: g.train.console.clone().add(new THREE.Vector3(0, 0, 0.3)), radius: 1.9, text: 'Override', hold: 2, done: () => { started = true; } }); },
+        enter: (g) => { g.interact({ at: g.train.console.clone().add(new THREE.Vector3(0, 0, 0.3)), spot: g.train.console.clone().add(new THREE.Vector3(0, 1.2, -0.76)), radius: 1.9, text: 'Override', hold: 2, done: () => { started = true; } }); },
         done: () => started,
       },
       {

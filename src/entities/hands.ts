@@ -434,6 +434,12 @@ export function grasp(side: 1 | -1, o: Hold, solids: Solid[]): Pose {
   return { at: wrist.sub(flip(from)), turn, digits, elbow: V(o.elbow ?? (side > 0 ? [0.27, -0.44, 0.04] : [-0.2, -0.46, 0.02])) };
 }
 
+/** The left hand with the first finger out, for pressing something. Its wrist is the origin, it points along -z. */
+export function pointPose(): Pose {
+  const o: Hold = { wrist: [0, 0, 0], fore: [0, 0, -1], back: [-0.35, 0.94, 0], most: [0.08, 0.14, 0.1], thumb: [0.35, -0.6, 0.6] }, out = grasp(-1, o, []), shut = grasp(-1, { ...o, most: [1.0, 1.35, 0.8] }, []);
+  return { ...out, digits: out.digits.map((d, i) => (i > 1 ? shut.digits[i] : d)), elbow: new THREE.Vector3(-0.24, -0.4, 0.02) };
+}
+
 const Q = new THREE.Quaternion(), W = new THREE.Vector3(), BACK = new THREE.Vector3(0, 0, 1);
 
 /** One arm from the elbow to the fingertips. `side` is 1 for the right and -1 for the left. */

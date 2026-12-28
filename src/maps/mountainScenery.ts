@@ -467,11 +467,23 @@ export function rockMaterial(air: Air): THREE.MeshStandardMaterial {
       .replace('#include <color_fragment>', `
         float far = length(vViewPosition), near = 1.0 - smoothstep(8.0, 20.0, far), high, crust, rh, rt; vec2 slope; vec3 rg, gn = normalize(vGN), eye = normalize(cameraPosition - vG);
         snowAt(vG.xz, near, slope, high, crust); rockAt(vG + vec3(vColor.b * 7.0), gn, rg, rh, rt);
+        // Within a few steps: the grain of the stone, thin beds that stand out and lie back, lichen
+        float beside = 1.0 - smoothstep(2.5, 9.0, far), grit = 0.5, lichen = 0.0, bed = 0.5; vec3 px = dFdx(vG) * 2.3, py = dFdy(vG) * 2.3;
+        if (beside > 0.0) {
+          vec3 w = pow(abs(gn), vec3(5.0)), q = vG * 2.3 + vColor.b * 5.0; w /= w.x + w.y + w.z; const float K = 1.0 / ${ROCK_TILE.toFixed(1)};
+          vec4 x = textureGrad(uRock, q.zy * K, px.zy * K, py.zy * K), y = textureGrad(uRock, q.xz * K, px.xz * K, py.xz * K), z = textureGrad(uRock, q.xy * K, px.xy * K, py.xy * K);
+          vec2 ax = slopeOf(x), ay = slopeOf(y), az = slopeOf(z); rg += (w.x * vec3(0.0, ax.y, ax.x) + w.y * vec3(ay.x, 0.0, ay.y) + w.z * vec3(az.x, az.y, 0.0)) * 1.3 * beside; grit = dot(w, vec3(x.b, y.b, z.b));
+          float wave = textureLod(uNoise, vec2(vG.x + vG.z, vG.y * 0.4) * 0.17 + vColor.b, 0.0).r, line = vG.y * 7.0 + wave * 5.0 + vG.x * 0.5; bed = fract(line); rg.y += (smoothstep(0.0, 0.12, bed) * (1.0 - smoothstep(0.12, 0.3, bed)) - 0.2) * 0.35 * beside * (1.0 - abs(gn.y));
+          lichen = smoothstep(0.52, 0.74, textureLod(uNoise, (vG.xy + vG.zx * 0.7) * 0.55 + vColor.b * 3.0, 0.0).g * 0.75 + grit * 0.3) * smoothstep(-0.3, 0.3, gn.y) * beside;
+        }
         vec3 rn = normalize(gn - (rg - gn * dot(rg, gn)) * 1.15), sn = normalize(gn - vec3(slope.x, 0.0, slope.y) * 0.6 * max(gn.y, 0.0));
         float lies = smoothstep(0.62, 0.80, rn.y * 0.7 + gn.y * 0.3 + (0.5 - rh) * 0.5), frost = smoothstep(0.55, 0.85, rh + rn.y * 0.35) * smoothstep(-0.3, 0.5, gn.y) * 0.22;
+        // Blown snow sticks in the pits and lies against the foot
+        lies = max(lies, smoothstep(0.22, 0.0, vG.y - 0.24 - (rh - 0.5) * 1.1) * 0.95); lies = max(lies, beside * smoothstep(0.62, 0.42, grit + rh * 0.35) * smoothstep(-0.05, 0.45, rn.y) * 0.8);
         gSnow = max(lies, vColor.g); gN = normalize(mix(rn, sn, gSnow));
         vec3 snow = mix(vec3(0.70, 0.79, 0.93), vec3(0.90, 0.93, 0.98), high) * mix(0.82, 1.0, smoothstep(-0.2, 0.6, gn.y));
-        diffuseColor.rgb = mix(mix(stone(rh, rt + (vColor.b - 0.5) * 0.5, vG), vec3(0.62, 0.70, 0.82), frost), snow, gSnow) * vColor.r;`)
+        diffuseColor.rgb = mix(mix(stone(rh, rt + (vColor.b - 0.5) * 0.5, vG), vec3(0.62, 0.70, 0.82), frost), snow, gSnow) * vColor.r;
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.20, 0.215, 0.15), vec3(0.42, 0.44, 0.36), grit), lichen * 0.5 * (1.0 - gSnow)); diffuseColor.rgb *= 1.0 + beside * (1.0 - gSnow) * ((grit - 0.5) * 2.4 + 0.12 - 0.5 * (1.0 - smoothstep(0.0, 0.1, bed)) * (1.0 - abs(gn.y)));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.93 - 0.2 * smoothstep(0.6, 0.9, rh), 0.8, gSnow);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);')
       .replace('#include <opaque_fragment>', `outgoingLight += vec3(0.85, 0.93, 1.0) * glitter(vG.xz, eye, far) * gSnow * (0.15 + 5.0 * dot(outgoingLight, vec3(0.33))) * step(0.7, far);\n#include <opaque_fragment>`);

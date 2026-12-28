@@ -91,6 +91,8 @@ export function boulder(s: Sculpt, out: (g: THREE.BufferGeometry) => void, x: nu
   let rest = block;
   for (let i = 0; i < beds; i++) {
     const y = h * ((i + 1) / beds + (r() - 0.5) * 0.16), last = i === beds - 1; let bed = last ? rest : cleave(rest, dip, y * dip[1]); if (!last) rest = cleave(rest, [-dip[0], -dip[1], -dip[2]], -y * dip[1] - 0.012);
+    // Each bed lies a little further back than the one under it: ledges for the snow, and an outline that is not a box
+    if (i) for (const [n, m] of hull) if (Math.abs(n[1]) < 0.6) bed = cleave(bed, n, m - i * (big ? 0.17 : 0.1) * (0.6 + 0.8 * Math.abs(Math.sin(i * 7 + n[0] * 5 + n[2] * 3))));
     if (bed.length < 4) continue;
     // Cracks across the bed, more of them in a long stone
     const cuts = Math.round(Math.max(w, d) / (big ? 2.8 : 3.4) + (r() - 0.7)); let parts = [bed];
@@ -101,7 +103,7 @@ export function boulder(s: Sculpt, out: (g: THREE.BufferGeometry) => void, x: nu
     }
   }
   for (const p of pieces) out(stoneMesh(p, hull, big ? 0.62 : 0.5, k, [x, 0, z], tone));
-  let core = block; for (const [n, m] of hull) core = cleave(core, n, m - 0.13); if (core.length > 3) out(stoneMesh(core, hull, 9, k, [x, 0, z], tone, 0)); // Nobody sees through the cracks
+  let core = block; for (const [n, m] of hull) core = cleave(core, n, m - 0.13 - (beds - 1) * (big ? 0.24 : 0.14)); if (core.length > 3) out(stoneMesh(core, hull, 9, k, [x, 0, z], tone, 0)); // Nobody sees through the cracks
   out(snowOn(pieces, a, c, h, big ? 0.24 : 0.15, seed, [x, 0, z]));
   // Rubble at the foot, half buried
   for (let i = 0; i < (big ? 7 : 4); i++) {
@@ -122,17 +124,16 @@ function snowOn(pieces: Face[][], a: number, c: number, h: number, thick: number
   const X = (i: number) => (i / nx - 0.5) * (a * 2 + 0.3), Z = (j: number) => (j / nz - 0.5) * (c * 2 + 0.3), get = (i: number, j: number) => (i < 0 || j < 0 || i > nx || j > nz ? -1 : H[j * (nx + 1) + i]);
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) for (const planes of all) {
     let hi = h + 1, lo = -1; for (const [n, d] of planes) { const e = d - n[0] * X(i) - n[2] * Z(j); if (n[1] > 0.02) hi = Math.min(hi, e / n[1]); else if (n[1] < -0.02) lo = Math.max(lo, e / n[1]); else if (e < 0) hi = -2; }
-    if (hi > lo && hi > get(i, j)) H[j * (nx + 1) + i] = hi;
+    if (hi > lo && hi < h + 0.04 && hi > get(i, j)) H[j * (nx + 1) + i] = hi;
   }
-  const pos: number[] = [], col: number[] = [], idx: number[] = [], on: number[] = [], rim: boolean[] = [];
+  const pos: number[] = [], col: number[] = [], idx: number[] = [], on: number[] = [];
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-    const here = get(i, j); let sum = 0, n = 0, solid = 0, cx = 0, cz = 0, near = 0, top = 0; for (let q = -2; q <= 2; q++) for (let p = -2; p <= 2; p++) { const v = get(i + p, j + q); if (v <= 0) continue; if (Math.max(Math.abs(p), Math.abs(q)) < 2) { cx += X(i + p); cz += Z(j + q); top += v; near++; } if (Math.abs(v - here) < 0.5) { const e = 3 - Math.max(Math.abs(p), Math.abs(q)); sum += v * e; n += e; solid++; } }
-    // Just past the edge the snow turns down over the lip and ends against the stone
-    if (here < 0) { on.push(0); rim.push(near > 0); if (near) pos.push(at[0] + X(i) + (cx / near - X(i)) * 0.62, at[1] + top / near - 0.12, at[2] + Z(j) + (cz / near - Z(j)) * 0.62); else pos.push(0, 0, 0); col.push(1, 1, 0); continue; }
-    const soft = n ? sum / n : 0, dx = get(i + 1, j) > 0 && get(i - 1, j) > 0 ? get(i + 1, j) - get(i - 1, j) : 0, dz = get(i, j + 1) > 0 && get(i, j - 1) > 0 ? get(i, j + 1) - get(i, j - 1) : 0, slope = Math.hypot(dx, dz) / (2 * step), m = smooth(1.5, 0.8, slope) * smooth(0.3, 0.62, solid / 25), t = thick * (0.75 + 0.5 * Math.sin(X(i) * 1.9 + seed) * Math.sin(Z(j) * 2.3 + seed * 2));
-    on.push(m); rim.push(true); const sink = 0.07 + 0.6 * step * Math.min(3, slope); pos.push(at[0] + X(i), at[1] + here - sink + (Math.max(here, soft) + t - here + sink) * m, at[2] + Z(j)); col.push(1, 1, 0);
+    const here = get(i, j); let sum = 0, n = 0, level = 0; for (let q = -2; q <= 2; q++) for (let p = -2; p <= 2; p++) { const v = get(i + p, j + q); if (v > 0 && Math.abs(v - here) < 0.4) { const e = 3 - Math.max(Math.abs(p), Math.abs(q)); sum += v * e; n += e; level++; } }
+    // Thick where it lies level all round, nothing at an edge or beside a step: there the sheet dips into the stone and ends unseen
+    const soft = n ? sum / n : 0, dx = get(i + 1, j) > 0 && get(i - 1, j) > 0 ? get(i + 1, j) - get(i - 1, j) : 0, dz = get(i, j + 1) > 0 && get(i, j - 1) > 0 ? get(i, j + 1) - get(i, j - 1) : 0, m = here < 0 ? 0 : smooth(1.5, 0.7, Math.hypot(dx, dz) / (2 * step)) * smooth(0.66, 0.94, level / 25), t = thick * (0.75 + 0.5 * Math.sin(X(i) * 1.9 + seed) * Math.sin(Z(j) * 2.3 + seed * 2));
+    on.push(m); pos.push(at[0] + X(i), at[1] + here - 0.2 + (Math.max(0, soft - here) + t + 0.2) * Math.sqrt(m), at[2] + Z(j)); col.push(1, 1, 0);
   }
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const p = j * (nx + 1) + i, q = p + nx + 1, four = [p, p + 1, q, q + 1], ys = four.map((v) => pos[v * 3 + 1]); if (four.every((v) => rim[v]) && Math.max(...ys) - Math.min(...ys) < step * 2.6 && four.reduce((e, v) => e + on[v], 0) > 0.6) idx.push(p, q, p + 1, p + 1, q, q + 1); }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const p = j * (nx + 1) + i, q = p + nx + 1, four = [p, p + 1, q, q + 1], hs = four.map((v) => H[v]); if (Math.min(...hs) > 0 && Math.max(...hs) - Math.min(...hs) < 0.35 && four.some((v) => on[v] > 0.12)) idx.push(p, q, p + 1, p + 1, q, q + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
   return g.toNonIndexed();
 }
@@ -315,6 +316,8 @@ export function stove(s: Sculpt, x: number, z: number, ry: number, top: number) 
   });
 }
 
+/** Where the glass of the generator is, before `ry`: it looks along -x and leans back. */
+export const GENERATOR = { x: -1.23, y: 1.21, lean: 0.42 };
 /** Diesel generator on skids. 2.6 long, 1.35 high, 1.2 deep. The switch panel faces -x before `ry`. */
 export function generator(s: Sculpt, x: number, z: number, ry: number) {
   stand(s, x, z, ry, () => {
@@ -324,8 +327,10 @@ export function generator(s: Sculpt, x: number, z: number, ry: number) {
     s.rod(SURF.metal, 0x5a4e44, 0.35, 0.74, 0.48, 0.07, 1.3, { axis: 'x', seg: 12 }); s.rod(SURF.metal, 0x5a4e44, 1.02, 1.0, 0.48, 0.055, 0.6, { seg: 10 });
     s.rod(SURF.satin, 0x4a5464, -0.72, 0.6, 0, 0.36, 0.7, { axis: 'x', seg: 22 }); for (let i = 0; i < 5; i++) s.rod(SURF.metal, 0x2a303a, -0.95 + i * 0.11, 0.6, 0, 0.375, 0.03, { axis: 'x', seg: 22 });
     s.box(SURF.satin, 0x23272f, 1.2, 0.62, 0, 0.12, 0.85, 0.9, { r: 0.02 }); for (let i = 0; i < 8; i++) s.box(SURF.metal, 0x6b717d, 1.265, 0.28 + i * 0.1, 0, 0.012, 0.04, 0.78, { r: 0.004 });
-    s.box(SURF.armour, 0xb9bfae, -1.2, 0.82, 0, 0.18, 1.0, 0.7, { r: 0.03 }); for (const [y, k, c] of [[1.12, -0.18, '#ffb84a'], [1.12, 0, '#ffb84a'], [1.12, 0.18, '#ff5a3a']] as const) { s.rod(SURF.satin, 0x15171c, -1.295, y, k, 0.075, 0.02, { axis: 'x', seg: 18 }); s.box(SURF.glow, hdr(c, 1.6), -1.31, y + 0.015, k, 0.006, 0.05, 0.012, { r: 0.002, rx: 0.5 }); }
-    s.box(SURF.satin, 0xd99a1c, -1.3, 0.74, 0, 0.02, 0.3, 0.4, { r: 0.006 }); s.box(SURF.satin, 0x15171c, -1.32, 0.74, 0, 0.04, 0.12, 0.08, { r: 0.01 }); s.limb(SURF.metal, 0xc9ced8, [-1.33, 0.74, 0], [-1.5, 0.92, 0], [[0, 0.018, 0.018], [1, 0.018, 0.018]], { seg: 8, smooth: 1 }); s.ball(SURF.paint, 0xc8231e, -1.51, 0.94, 0, 0.045, 0.045, 0.045, 12);
+    // The control head: a steel box with its own post, cables down into the engine. The glass goes on `GENERATOR`
+    s.box(SURF.armour, 0x8d96a0, -1.17, 0.52, 0, 0.2, 0.72, 0.74, { r: 0.03 }); s.box(SURF.satin, 0x1c2027, -1.275, 0.46, 0, 0.016, 0.44, 0.56, { r: 0.006 }); for (let i = 0; i < 6; i++) s.box(SURF.metal, 0x59616c, -1.288, 0.3 + i * 0.062, 0, 0.014, 0.022, 0.5, { r: 0.004, rz: 0.5 });
+    for (const e of [-1, 1]) { s.box(SURF.satin, 0x2a3038, -1.13, 0.98, e * 0.24, 0.07, 0.34, 0.07, { r: 0.012 }); s.limb(SURF.rubber, 0x101216, [-1.08, 1.05, e * 0.13], [-0.72, 0.9, e * 0.2], [[0, 0.017, 0.017], [0.5, 0.017, 0.017, -0.09], [1, 0.017, 0.017]], { seg: 8, smooth: 1 }); }
+    s.box(SURF.satin, 0xd99a1c, -1.286, 0.76, 0, 0.012, 0.05, 0.6, { r: 0.003 }); for (let i = 0; i < 6; i++) s.box(SURF.satin, 0x15171c, -1.292, 0.76, -0.25 + i * 0.1, 0.008, 0.05, 0.035, { rx: 0.6, r: 0.002 });
   });
 }
 
@@ -352,6 +357,44 @@ export function desk(s: Sculpt, x: number, z: number, turned: boolean, len: numb
     const lx = -len / 2 + 0.4; s.rod(SURF.satin, 0x1d2027, lx, 0.79, -0.15, 0.09, 0.025, { seg: 16 }); s.limb(SURF.metal, 0x8a7a54, [lx, 0.8, -0.15], [lx + 0.08, 1.16, -0.1], [[0, 0.01, 0.01], [1, 0.01, 0.01]], { seg: 6, smooth: 1 }); s.rod(SURF.paint, 0x2f5548, lx + 0.12, 1.16, -0.06, 0.11, 0.1, { top: 0.04, seg: 16 }); s.rod(SURF.glow, hdr('#ffc27a', 2.4), lx + 0.12, 1.112, -0.06, 0.08, 0.01, { seg: 14 });
   });
 }
+/** The desk the relay is run from: 5.6 wide, 1.2 high, worked from +z. Its glass is put on by the map. */
+export function transmitterDesk(s: Sculpt, x: number, z: number) {
+  stand(s, x, z, 0, () => {
+    const SHELL = 0x59626f, DARK = 0x1b2027;
+    for (const k of [-1.72, 0, 1.72]) {
+      s.add(profile([[-0.5, 0.14], [0.1, 0.14], [0.16, 0.7], [0.4, 0.78], [0.4, 0.83], [0.04, 1.2], [-0.1, 1.22], [-0.5, 1.22]], 1.66, { bevel: 0.012, round: 0.02 }), SURF.paint, SHELL, { x: k }); s.box(SURF.satin, DARK, k, 0.07, -0.2, 1.6, 0.14, 0.5, { r: 0.01 });
+      // Doors with a dark vent and a pull, and a light under the edge of the top
+      for (const e of [-1, 1]) { const q = k + e * 0.4; s.box(SURF.paint, 0x464e5a, q, 0.42, 0.122, 0.74, 0.48, 0.03, { r: 0.012, rx: 0.107 }); s.box(SURF.satin, DARK, q, 0.42, 0.142, 0.5, 0.2, 0.012, { r: 0.006, rx: 0.107 }); for (let i = 0; i < 5; i++) s.box(SURF.metal, 0x59616c, q, 0.35 + i * 0.036, 0.142 + i * 0.0035, 0.46, 0.012, 0.012, { r: 0.003 }); s.box(SURF.metal, 0xb9c0ca, q, 0.6, 0.168, 0.18, 0.016, 0.02, { r: 0.006 }); }
+      s.box(SURF.glow, hdr('#8fc4ff', 0.8), k, 0.757, 0.3, 1.3, 0.008, 0.012, { r: 0.003 });
+    }
+    for (const k of [-0.86, 0.86, -2.62, 2.62]) s.box(SURF.satin, DARK, k, 0.72, -0.17, 0.07, 1.0, 0.62, { r: 0.012 });
+    // Between the sheets of glass: a rail of real keys, guarded switches, and a dial for each hand
+    for (const k of [-0.86, 0.86]) stand2(s, k, () => { s.box(SURF.satin, DARK, 0, 0, 0, 0.5, 0.42, 0.02, { r: 0.012 }); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { s.box(SURF.polymer, j === 1 && i === 2 ? 0xa3382a : 0x59626f, -0.14 + i * 0.14, 0.12 - j * 0.085, 0.02, 0.1, 0.055, 0.022, { r: 0.009 }); if ((i + j) % 2) s.box(SURF.glow, hdr('#8fc4ff', 1.1), -0.14 + i * 0.14, 0.135 - j * 0.085, 0.032, 0.05, 0.005, 0.003, { r: 0.001 }); } s.rod(SURF.metal, 0xaab2be, 0, -0.145, 0.03, 0.042, 0.05, { axis: 'z', seg: 24 }); s.box(SURF.glow, hdr('#8fc4ff', 1.3), 0, -0.118, 0.056, 0.005, 0.02, 0.003, { r: 0.001 }); });
+    // A microphone on a neck, headphones, a mug
+    s.rod(SURF.satin, DARK, 0.62, 1.235, -0.2, 0.05, 0.03, { seg: 18 }); s.limb(SURF.metal, 0x8a929f, [0.62, 1.24, -0.2], [0.5, 1.5, 0.05], [[0, 0.008, 0.008], [0.5, 0.008, 0.008, 0.05], [1, 0.008, 0.008]], { seg: 8, smooth: 1 }); s.limb(SURF.rubber, 0x101114, [0.5, 1.5, 0.05], [0.47, 1.49, 0.13], [[0, 0.018, 0.018], [0.5, 0.026, 0.026], [1, 0.022, 0.022]], { seg: 12, smooth: 1 });
+    s.add(new THREE.TorusGeometry(0.085, 0.01, 6, 20, Math.PI), SURF.satin, DARK, { x: -1.0, y: 1.25, z: -0.28, rx: -1.4 }); for (const e of [-1, 1]) s.rod(SURF.rubber, 0x15171b, -1.0 + e * 0.085, 1.25, -0.27, 0.036, 0.035, { seg: 14 }); s.rod(SURF.paint, 0xd9dde0, 1.9, 1.27, -0.3, 0.04, 0.095, { seg: 16 });
+  });
+}
+/** What hangs on the front of the relay: cladding between the windows, heat pumps, small dishes, meters, a porch. `x` is the middle of the door, +z is out. */
+export function relayFront(s: Sculpt, x: number, z: number, h: number) {
+  stand(s, x, z, 0, () => {
+    const METAL = 0x4d5663, DARK = 0x1b2027;
+    // Ribbed steel from the foot to the sills, and a flashing over it
+    for (const [a, b] of [[-10.6, -1.55], [1.55, 9.6]]) { const n = Math.round((b - a) / 0.3); for (let i = 0; i < n; i++) s.box(SURF.satin, new THREE.Color(METAL).multiplyScalar(0.86 + ((i * 7) % 5) * 0.06), a + (i + 0.5) * ((b - a) / n), 0.44, 0.03, 0.2, 0.84, 0.05, { r: 0.018 }); s.box(SURF.metal, 0x7b8492, (a + b) / 2, 0.88, 0.04, b - a, 0.03, 0.1, { r: 0.006, rx: 0.2 }); }
+    // The porch: two steel posts, a roof with snow on it, a light strip under its edge
+    for (const e of [-1, 1]) { s.box(SURF.satin, DARK, e * 1.44, 1.36, 0.12, 0.12, 2.72, 0.2, { r: 0.014 }); s.limb(SURF.metal, 0x59616c, [e * 1.44, 2.3, 0.2], [e * 1.44, 2.72, 1.0], [[0, 0.025, 0.025], [1, 0.025, 0.025]], { seg: 6 }); s.box(SURF.glow, hdr('#8fc4ff', 1.6), e * 1.44, 1.4, 0.224, 0.018, 1.7, 0.008, { r: 0.003 }); }
+    s.box(SURF.satin, METAL, 0, 2.76, 0.62, 3.2, 0.09, 1.2, { r: 0.016, rx: 0.06 }); s.box(SURF.satin, DARK, 0, 2.72, 1.22, 3.24, 0.14, 0.05, { r: 0.01 }); snowCap(s, 0, 2.8, 0.62, 3.2, 1.2, 0.2, 5);
+    // Heat pumps on brackets
+    for (const [px, py] of [[-10.3, 1.72], [3.35, 1.72]]) { s.box(SURF.paint, 0x9aa3ae, px, py, 0.26, 0.95, 0.68, 0.36, { r: 0.03 }); s.rod(SURF.satin, DARK, px - 0.12, py, 0.445, 0.27, 0.015, { axis: 'z', seg: 24 }); for (let i = 0; i < 4; i++) s.add(new THREE.TorusGeometry(0.06 + i * 0.062, 0.006, 4, 24), SURF.metal, 0x8a929f, { x: px - 0.12, y: py, z: 0.456 }); for (const a of [0, 1.05, 2.1]) s.box(SURF.metal, 0x8a929f, px - 0.12, py, 0.458, 0.52, 0.01, 0.006, { rz: a }); for (let i = 0; i < 6; i++) s.box(SURF.satin, DARK, px + 0.35, py - 0.2 + i * 0.075, 0.442, 0.16, 0.02, 0.006); for (const e of [-0.34, 0.34]) s.box(SURF.metal, 0x4b525e, px + e, py - 0.37, 0.22, 0.05, 0.06, 0.44, { r: 0.008 }); snowCap(s, px, py + 0.33, 0.26, 0.95, 0.36, 0.12, px); s.limb(SURF.rubber, 0x15171b, [px + 0.42, py - 0.3, 0.12], [px + 0.42, 0.95, 0.07], [[0, 0.022, 0.022], [1, 0.022, 0.022]], { seg: 7 }); }
+    // Meters, conduits up to the roof, a row of small dishes
+    for (const [px, w] of [[2.25, 0.42], [9.2, 0.5]]) { s.box(SURF.paint, 0x6e7884, px, 1.75, 0.09, w, 0.6, 0.16, { r: 0.018 }); s.box(SURF.satin, DARK, px, 1.86, 0.172, w * 0.6, 0.2, 0.01, { r: 0.004 }); s.box(SURF.glow, hdr('#ffb84a', 1.2), px, 1.86, 0.178, w * 0.4, 0.05, 0.004); s.box(SURF.metal, 0xb9c0ca, px + w * 0.32, 1.6, 0.18, 0.02, 0.08, 0.02, { r: 0.006 }); for (const e of [-0.09, 0, 0.09]) s.rod(SURF.metal, 0x7b8492, px + e, (2.05 + h) / 2, 0.06, 0.016, h - 2.05, { seg: 7 }); }
+    for (const [px, r] of [[-5.6, 0.34], [-4.75, 0.26], [8.3, 0.3]]) { s.limb(SURF.metal, 0x59616c, [px, 2.62, 0.02], [px, 2.72, 0.32], [[0, 0.02, 0.02], [1, 0.02, 0.02]], { seg: 6 }); const pts: Ring[] = [[0, 0.02, 0.02], [0.03, r * 0.5, r * 0.5], [0.1, r * 0.85, r * 0.85], [0.17, r, r], [0.18, r * 0.98, r * 0.98]]; s.add(tube(pts, { seg: 20 }), SURF.paint, 0xb9c1cc, { x: px, y: 2.74, z: 0.3, rx: 1.15, ry: px > 0 ? -0.4 : 0.3 }, 50); }
+    // Orison's sheets on the wall beside the door
+    s.box(SURF.satin, 0xdfe6ef, -2.15, 1.66, 0.045, 0.62, 0.86, 0.02, { r: 0.006 }); s.box(SURF.satin, 0x1f55c8, -2.15, 1.98, 0.058, 0.62, 0.2, 0.006); for (let i = 0; i < 6; i++) s.box(SURF.satin, 0x59616c, -2.19 + (i % 2) * 0.03, 1.8 - i * 0.075, 0.058, 0.44 - (i % 3) * 0.06, 0.018, 0.004);
+  });
+}
+/** A place on the sloping top of the transmitter desk. */
+const stand2 = (s: Sculpt, x: number, f: () => void) => { const was = s.base; s.base = (was ?? new THREE.Matrix4()).clone().multiply(place({ x, y: 1.035, z: 0.225, rx: -0.76 })); f(); s.base = was; };
 const pickPaper = (r: () => number) => [0xe9e4d6, 0xd9dde4, 0xe3d8b8][Math.floor(r() * 3)];
 
 // ---- Rooms ---------------------------------------------------------------------------------------------------------

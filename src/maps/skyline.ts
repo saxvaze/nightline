@@ -63,7 +63,7 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
   world.floorY = -90; world.ground = [];
   const sky = highSky(), clouds = new CloudSea(), signs = new SignAtlas();
   scene.add(sky, clouds.mesh, lights.group, new THREE.HemisphereLight(0x5570b8, 0x4a1a48, 0.95));
-  const moon = new THREE.DirectionalLight(0xa8c0f0, 0.75); moon.position.set(-42, 30, -86); scene.add(moon); lights.castMoon(moon, 32);
+  const moon = new THREE.DirectionalLight(0xa8c0f0, 0.75); moon.position.set(-42, 30, -86); scene.add(moon); lights.castMoon(moon, 32, false);
 
   const breakables = new Breakables(), wetRoof = (color: number, wet: number, kind: GroundKind) => { const m = mirror.patch(new THREE.MeshStandardMaterial({ map: roofTex, vertexColors: true, color, roughness: 0.85, metalness: 0 }), wet, kind); m.userData.tile = [5, 5]; return m; };
   const roofTex = grit(29, 150, 80), felt = wetRoof(0x3f4654, 1, 'felt'), plate = wetRoof(0x4a505c, 0.7, 'plate'), poured = wetRoof(0x5a5e68, 0.55, 'poured');

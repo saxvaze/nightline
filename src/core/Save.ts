@@ -26,6 +26,8 @@ export interface Settings {
   shake: number;
   fov: number;
   quality: Quality;
+  /** The quality follows what the computer can do. Off once the player has chosen one. */
+  auto: boolean;
   invertY: boolean;
   easy: boolean;
   /** Now and then a great shot is shown from outside, in slow motion. */
@@ -43,7 +45,7 @@ export interface SaveData {
 export const SAVE_KEY = 'nightline.save';
 export const FIRST_MISSION = 'dead-drop';
 export const DEFAULT_SETTINGS: Settings = {
-  sensitivity: 1, touchSpeed: 1, buttons: 1, aimHelp: true, autoFire: false, volume: 0.8, music: 0.5, shake: 1, fov: 78, quality: 'high', invertY: false, easy: false, showShots: true,
+  sensitivity: 1, touchSpeed: 1, buttons: 1, aimHelp: true, autoFire: false, volume: 0.8, music: 0.5, shake: 1, fov: 78, quality: 'high', auto: true, invertY: false, easy: false, showShots: true,
 };
 
 /** On a phone 78 degrees up and down would be a fisheye across, and the picture has to be cheaper. */
@@ -72,6 +74,7 @@ function readSettings(v: unknown, d: Settings): Settings {
     shake: num(o.shake, 0, 1, d.shake),
     fov: num(o.fov, 50, 105, d.fov),
     quality: o.quality === 'low' || o.quality === 'medium' || o.quality === 'high' ? o.quality : d.quality,
+    auto: typeof o.auto === 'boolean' ? o.auto : d.auto && (o.quality === undefined || o.quality === d.quality),
     invertY: typeof o.invertY === 'boolean' ? o.invertY : d.invertY,
     easy: typeof o.easy === 'boolean' ? o.easy : d.easy,
   };

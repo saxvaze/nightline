@@ -17,6 +17,7 @@ import * as power from '../world/powerStation';
 import { crate as crateShape } from '../world/props';
 import { damp, seeded } from '../world/random';
 import { SURF, Sculpt } from '../world/sculpt';
+import { TouchPanel, panelCase, type PanelSpec } from '../world/touchPanel';
 import { weaponModel } from '../entities/weapons';
 import type { GameMap } from './GameMap';
 import { Blizzard, GlowField, MOON, Valley, makeAir, mountainSky, rockMaterial, swaying, type Glow } from './mountainScenery';
@@ -27,6 +28,8 @@ export interface ValleyMap extends GameMap {
   /** Where the rifle lies, where the explosives are, where they go, and where the line is held. */
   readonly case: THREE.Vector3; readonly charge: THREE.Vector3; readonly gateAt: THREE.Vector3; readonly desk: THREE.Vector3; readonly boarding: THREE.Vector3;
   readonly breakers: readonly THREE.Vector3[];
+  /** The glass to press on the alarm posts, the breakers and the desk. */
+  readonly panels: { alarms: readonly TouchPanel[]; breakers: readonly TouchPanel[]; starter: TouchPanel };
   /** The detonator in the tent, and the two alarm posts of the yard. */
   readonly kit: THREE.Vector3; fetch(): void; readonly alarms: readonly THREE.Vector3[]; hush(i: number): void;
   /** The rifle is taken; the charge hangs on the gate; the gate lies in the yard. */
@@ -144,9 +147,11 @@ export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
   for (const [x, z] of [[2, -200], [-4, -206], [7.5, -207.5]]) obj('cabinetRow', x, z); for (const [x, z] of [[-6, -158], [18, -205], [-22, -165]]) obj('drumRow', x, z); obj('coolingFan', 16.5, -198, 0); obj('coolingFan', -17, -183, E);
   power.pipes(s, 12.6, -211.6, 0, 9, { snow: true }); boxes(power.pipeSolids(9).map(([x, y, z, w, h, d]): Solid => [x + 12.6, y, z - 211.6, w, h, d]), 'metal');
   // An alarm post beside each hut: a red lamp that turns, and a box with a handle
+  const alarmGlass: TouchPanel[] = [];
   const ALARMS: [number, number, number][] = [[18.6, -162.6, E], [-18.2, -200.4, Math.PI]], alarms = ALARMS.map(([x, z, ry]) => spot([0, 0, -0.8], x, z, ry)), beacons = ALARMS.map(([x, z, ry], i) => {
     const at = (a: number, y: number, c: number) => spot([a, y, c], x, z, ry), turned = Math.abs(Math.sin(ry)) > 0.7; s.rod(SURF.metal, 0x565f64, x, 1.4, z, 0.055, 2.8, { seg: 12 }); s.box(SURF.poured, 0x7b7f7c, x, 0.09, z, 0.5, 0.18, 0.5, { r: 0.03 });
-    const face = at(0, 1.35, -0.1); s.box(SURF.paint, 0xb3321f, face.x, face.y, face.z, turned ? 0.16 : 0.42, 0.56, turned ? 0.42 : 0.16, { r: 0.02 }); const knob = at(0, 1.3, -0.2); s.rod(SURF.metal, 0xc9ced2, knob.x, knob.y, knob.z, 0.05, 0.09, { axis: turned ? 'x' : 'z', seg: 16 }); const plate = at(0, 1.53, -0.186); s.box(SURF.satin, 0xe8e2cf, plate.x, plate.y, plate.z, turned ? 0.012 : 0.32, 0.1, turned ? 0.32 : 0.012, { r: 0.004 });
+    const face = at(0, 1.32, -0.155), panel = new TouchPanel({ w: 0.34, h: 0.42, look: 'alarm', name: `警報 ${i + 1}`, before: ['ALARM', 'Yard'], after: ['OFF', 'Yard quiet'] }).place(face.x, face.y, face.z, ry + Math.PI, 0.16); panelCase(s, panel, { hood: true, shell: 0xb23a28, deep: 0.09 }); scene.add(panel.mesh); alarmGlass.push(panel);
+    for (const y of [1.1, 1.52]) { const q = at(0, y, -0.03); s.box(SURF.metal, 0x565f64, q.x, y, q.z, turned ? 0.12 : 0.2, 0.05, turned ? 0.2 : 0.12, { r: 0.01 }); } for (const k of [-0.035, 0.035]) { const q = at(k, 0.66, -0.065); s.rod(SURF.rubber, 0x14161a, q.x, 0.66, q.z, 0.014, 0.9, { seg: 7 }); }
     s.rod(SURF.metal, 0x23282b, x, 2.83, z, 0.12, 0.08, { seg: 18 }); s.rod(SURF.metal, 0x23282b, x, 3.13, z, 0.1, 0.05, { seg: 18 }); for (let k = 0; k < 5; k++) { const w = k * 1.2566; s.rod(SURF.metal, 0x23282b, x + Math.cos(w) * 0.1, 2.98, z + Math.sin(w) * 0.1, 0.008, 0.28, { seg: 5 }); } s.bake(); solid(x, 0, z, 0.3, 3, 0.3, 'metal');
     return bulb(x, 2.98, z, `siren${i}`, { color: '#ff3524', power: 34, reach: 15, size: 0.9, drop: 0 });
   });
@@ -167,7 +172,12 @@ export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
   const door = new THREE.Group(), leaf = new Batcher(); leaf.box(mats.metal, 0, 0, 0, 3, 3, 0.14, { color: 0x36505a }); door.add(leaf.build()); door.position.set(0, 0, HALL.z1); scene.add(door); const doorBox = solid(0, 0, HALL.z1, 3, 3, 0.5, 'metal'); let doorUp = 0;
   obj('turbineSet', -8, -232, E); obj('turbineSet', 8, -246, E); for (const [x, z] of [[1, -226], [-2, -243], [-9, -250]]) obj('cabinetRow', x, z); obj('drumRow', 2.5, -236); obj('drumRow', 10, -229.5);
   const PANELS: [number, number, number][] = [[-17.9, -224.5, -E], [17.9, -230.4, E], [-10.5, -260.9, Math.PI]], breakers = PANELS.map(([x, z, ry]) => new THREE.Vector3(x + (Math.abs(ry) > 1 ? Math.sign(-x) * 1.2 : 0), 0, z + (ry === Math.PI ? 1.2 : 0)));
-  PANELS.forEach(([x, z, ry], i) => obj('switchboard', x, z, ry, { no: i + 1 })); const levers = PANELS.map(([x, z, ry]) => { const hub = new THREE.Group(), arm = loose((q) => power.lever(q)); hub.add(arm); hub.position.copy(spot(power.LEVER.pivot, x, z, ry)); hub.rotation.y = ry; scene.add(hub); return { arm, to: 0 }; }); obj('controlDesk', 7, -257.5, Math.PI); const desk = new THREE.Vector3(7, 0, -256.2);
+  PANELS.forEach(([x, z, ry], i) => obj('switchboard', x, z, ry, { no: i + 1 })); const levers = PANELS.map(([x, z, ry]) => { const hub = new THREE.Group(), arm = loose((q) => power.lever(q)); hub.add(arm); hub.position.copy(spot(power.LEVER.pivot, x, z, ry)); hub.rotation.y = ry; scene.add(hub); return { arm, to: 0 }; }); obj('controlDesk', 7, -257.5, Math.PI);
+  // Orison has put new glass on the old boards: one sheet on each breaker, three on the desk
+  const glass = (spec: PanelSpec, at: [number, number, number], lean: number, x: number, z: number, ry: number, deep: number) => { const p = new TouchPanel(spec), q = spot(at, x, z, ry); p.place(q.x, q.y, q.z, ry + Math.PI, lean); panelCase(s, p, { deep }); scene.add(p.mesh); return p; };
+  const boards = PANELS.map(([x, z, ry], i) => glass({ w: 0.66, h: 0.5, look: 'grid', name: `第${i + 1}遮断器  BREAKER ${i + 1}`, before: ['OPEN', 'No current'], after: ['CLOSED', '66 kV'] }, [power.GLASS.board[0], power.GLASS.board[1], power.GLASS.board[2]], 0, x, z, ry, 0.03));
+  const starter = glass({ w: 0.86, h: 0.42, look: 'wave', name: 'LINE 送電  NORTH', before: ['DEAD', 'Hold to start the line'], after: ['LIVE', 'Charging'] }, power.GLASS.desk, 0.75, 7, -257.5, Math.PI, 0.06), sides = power.DESK.screens.map(({ p, rx }, i) => glass({ w: 0.62, h: 0.4, look: i ? 'bars' : 'grid', name: i ? 'TURBINES  発電' : 'YARD  変電', before: i ? ['2 of 2', 'Running'] : ['4 banks', 'On load'], after: ['', ''], plain: true }, p, rx, 7, -257.5, Math.PI, 0.05)); for (const p of sides) p.held = 0.75; s.bake();
+  const desk = new THREE.Vector3(7, 0, -256.2);
   for (const [i, x, z] of [[0, -12, -221], [0, 6, -221], [1, 14, -236], [1, 1, -239], [2, -12, -255], [2, 8, -256]] as const) { s.rod(SURF.metal, 0x2c3134, x, 7.9, z, 0.022, 2.2, { seg: 8 }); s.limb(SURF.paint, 0x3d5148, [x, 6.42, z], [x, 6.84, z], [[0, 0.42, 0.42], [0.25, 0.36, 0.36], [0.7, 0.13, 0.13], [1, 0.07, 0.07]], { seg: 22 }); bulb(x, 6.38, z, `hall${i}`, { color: '#ffd28a', power: 170, reach: 24, size: 1.1 }); }
   for (const [x, y, z] of power.HALL.lamps) bulb(x - Math.sign(x) * 0.2, y, z - 239, `hall${z > 10 ? 0 : z > -10 ? 1 : 2}`, { color: '#ffd28a', reach: 0, size: 0.5 });
   for (const [x, z] of [[-18.4, -231], [18.4, -224], [18.4, -250], [-5, -261.4], [-10, -216.6]]) bulb(x, 3.4, z, 'alarm', { color: '#ff3b2a', power: 60, reach: 17, size: 0.9, flicker: 0.2 });
@@ -221,12 +231,13 @@ export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
   const map: ValleyMap = {
     scene, collision: world, nav, lights, mats, pads, mirror: null, breakables, loose: litter, unmirrored: [], tint: [0.95, 1.02, 1.04], footstep: 'snow', reach: 34,
     case: caseAt, charge: chargeAt, gateAt, desk, boarding, breakers, get onBurst() { return onBurst; }, set onBurst(f) { onBurst = f; },
-    kit, fetch() { box.visible = false; }, alarms, hush(i) { beacons[i].dead = true; beacons[i].power = 0; },
+    panels: { alarms: alarmGlass, breakers: boards, starter },
+    kit, fetch() { box.visible = false; }, alarms, hush(i) { alarmGlass[i].finish(); beacons[i].dead = true; beacons[i].power = 0; },
     get train() { return here ? 'here' : coming >= 0 ? 'coming' : 'away'; },
     take() { rifle.visible = false; }, arm() { armed.visible = true; },
     blow() { armed.visible = false; gate.visible = false; wreck.visible = true; gateBox.enabled = false; for (const q of wreckBoxes) q.enabled = true; nav.rebuild(); },
-    close(i, atOnce = false) { const l = levers[i]; l.to = power.LEVER.down; if (atOnce) l.arm.rotation.x = l.to; else { const [x, z, ry] = PANELS[i]; for (const e of [-0.17, 0.17]) arc(spot([e, 0.95, -0.42], x, z, ry), spot([e, 1.75, -0.42], x, z, ry), 0.35); } lit(`hall${i}`, atOnce); },
-    setLine(on, atOnce = false) { if (!on) return; lit('line', atOnce); doorBox.enabled = false; if (atOnce) doorUp = 1; nav.rebuild(); },
+    close(i, atOnce = false) { boards[i].finish(atOnce); const l = levers[i]; l.to = power.LEVER.down; if (atOnce) l.arm.rotation.x = l.to; else { const [x, z, ry] = PANELS[i]; for (const e of [-0.17, 0.17]) arc(spot([e, 0.95, -0.42], x, z, ry), spot([e, 1.75, -0.42], x, z, ry), 0.35); } lit(`hall${i}`, atOnce); },
+    setLine(on, atOnce = false) { if (!on) return; starter.finish(atOnce); lit('line', atOnce); doorBox.enabled = false; if (atOnce) doorUp = 1; nav.rebuild(); },
     call(secs) { if (coming < 0) { coming = far0 = secs; train.visible = true; head.power = 1; } },
     indoors: (x, z) => Math.abs(x) < HALL.x && z < HALL.z0 && z > HALL.z1,
     hum: (eye) => bursts.reduce((k, q) => Math.max(k, q.live ? Math.max(0, 1 - eye.distanceTo(q.at) / 13) : 0), 0),
@@ -243,6 +254,7 @@ export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
       }
       spark -= dt; if (spark <= 0) { spark = 0.5 + Math.random() * 2.2; const q = bursts[Math.floor(Math.random() * bursts.length)]; if (q.live && eye.z < -120 && eye.z > -225) { const i = Math.floor(Math.random() * 3); arc(q.tips[i], q.tips[(i + 1) % 3], 0.25 + Math.random() * 0.4); } }
       arcs.update(dt, eye); flash.x = near.x; flash.y = near.y; flash.z = near.z; flash.power = arcs.glow * 60;
+      for (const p of [...alarmGlass, ...boards, starter, ...sides]) p.update(dt, time);
       for (const l of levers) l.arm.rotation.x = damp(l.arm.rotation.x, l.to, 9, dt);
       doorUp = damp(doorUp, doorBox.enabled ? 0 : 1, 1.6, dt); door.position.y = doorUp * 2.9; door.visible = doorUp < 0.97;
       for (const [i, l] of bulbs.entries()) { if (l.power && l.wait > 0) { l.wait -= dt; continue; } l.level = damp(l.level, l.power && !l.dead ? 1 : 0, 6, dt); const shine = l.dead ? 0.02 : 0.03 + 0.97 * l.level; if (Math.abs(shine - l.shine) > 0.015) { l.shine = shine; beads.setColorAt(i, tone.copy(l.color).multiplyScalar(shine)); beads.instanceColor!.needsUpdate = true; } l.glow.power = l.full * l.level; if (l.lamp) l.lamp.on = l.level > 0.5; }

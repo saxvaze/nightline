@@ -154,6 +154,8 @@ export function turbineSet(s: Sculpt, x: number, z: number, ry: number, o: { no?
 
 /** Where the big lever turns, and how far: rotate it about x from 0 (open, handle up) to `down` (closed). At `ry` 0. */
 export const LEVER = { pivot: [0, 1.36, -0.44] as V3, down: -3.1, handle: [0, 0.62, -0.07] as V3 };
+/** Where the new glass sits on the old boards, at `ry` 0: on a breaker, and on the desk. */
+export const GLASS = { board: [1.0, 1.72, -0.315] as V3, desk: [0, 1.06, -0.2] as V3 };
 /** Breaker panel 3 wide and 2.4 high, to be worked from -z. The lever is a part of its own. */
 export function switchboard(s: Sculpt, x: number, z: number, ry: number, o: { no?: number } = {}) {
   stand(s, x, z, ry + Math.PI, () => {
@@ -163,9 +165,10 @@ export function switchboard(s: Sculpt, x: number, z: number, ry: number, o: { no
       s.box(P, c, k, 1.24, F - 0.03, 0.96, 2.12, 0.06, { r: 0.018 });
       if (i !== 1) {
         // Side bays: meters, lamps, knobs, a door below
-        for (let j = 0; j < 4; j++) { const mx = k - 0.21 + (j % 2) * 0.42, my = 2.02 - Math.floor(j / 2) * 0.38; s.box(SURF.satin, DARK, mx, my, F + 0.012, 0.34, 0.33, 0.024, { r: 0.012 }); dial(s, mx, my + 0.015, F + 0.022, 0.125, 0.15 + r() * 0.7, true); }
-        s.box(SURF.satin, 0x2a2e2f, k, 1.36, F + 0.01, 0.82, 0.13, 0.02, { r: 0.006 }); for (let j = 0; j < 7; j++) lampDot(s, k - 0.33 + j * 0.11, 1.37, F + 0.024, r() < 0.5 ? null : j === 5 ? '#ff3a22' : r() < 0.55 ? '#ffb02a' : '#5dff9a');
+        if (i) for (let j = 0; j < 4; j++) { const mx = k - 0.21 + (j % 2) * 0.42, my = 2.02 - Math.floor(j / 2) * 0.38; s.box(SURF.satin, DARK, mx, my, F + 0.012, 0.34, 0.33, 0.024, { r: 0.012 }); dial(s, mx, my + 0.015, F + 0.022, 0.125, 0.15 + r() * 0.7, true); }
+        if (i) { s.box(SURF.satin, 0x2a2e2f, k, 1.36, F + 0.01, 0.82, 0.13, 0.02, { r: 0.006 }); for (let j = 0; j < 7; j++) lampDot(s, k - 0.33 + j * 0.11, 1.37, F + 0.024, r() < 0.5 ? null : j === 5 ? '#ff3a22' : r() < 0.55 ? '#ffb02a' : '#5dff9a');
         for (let j = 0; j < 4; j++) { const mx = k - 0.3 + j * 0.2; s.rod(SURF.satin, DARK, mx, 1.17, F + 0.02, 0.04, 0.04, { axis: 'z', seg: 14 }); s.box(SURF.satin, 0x26292b, mx, 1.17, F + 0.055, 0.018, 0.075, 0.03, { r: 0.006, rz: r() < 0.5 ? 0.7 : -0.7 }); s.box(SURF.paint, CREAM, mx, 1.095, F + 0.004, 0.09, 0.025, 0.005, { r: 0.001 }); }
+        }
         hatch(s, k, 0.6, F, 0.8, 0.82, c, { vent: true, flip: i > 1 });
       }
       for (const e of [-1, 1]) bolts(s, [[k + e * 0.455, 0.24, F + 0.003], [k + e * 0.455, 2.24, F + 0.003]], 'z', 0.014, 0x8b9196);
@@ -208,6 +211,10 @@ export function wallRun(s: Sculpt, x: number, z: number, ry: number, len: number
       const px = cx + (r() - 0.3) * 1.6, py = 0.8 + r() * 1.6, e = r() < 0.7 ? 1 : -1, k = wobble(seed + i), pts = Array.from({ length: 11 }, (_, j): V3 => { const a = (j / 11) * 6.283, q = 0.3 * (1 + 0.5 * k(a * 2)); return [px + Math.cos(a) * q, py + Math.sin(a) * q * 1.3, e * 0.153]; }); s.add(outward(grid([pts, pts.map(([a, b]): V3 => [px + (a - px) * 0.8, py + (b - py) * 0.8, e * 0.156])], { ring: true, caps: true }), [px, py, 0]), SURF.rock, 0x6b6660);
       for (const q of [-0.12, 0.06]) bar(s, RUST, 0x4a2c1c, [px + q, py - 0.27, e * 0.162], [px + q * 0.8, py + 0.25, e * 0.162], 0.009, 0.009, 5);
     }
+    // What has been hung on it since: a number in paint, a pipe with its junction box, a strip of light Orison put up
+    if (i !== n >> 1) lettering(s, `${String.fromCharCode(65 + (seed & 3))}-${i + 1}`, 0.42, shade(tone, 1.1), { x: cx + w * 0.22, y: 2.55, z: 0.154 }, { weight: 800 });
+    for (const y of [0.78, 0.88]) s.rod(SURF.metal, y > 0.8 ? 0x6a4a30 : 0x7a8288, cx, y, 0.19, 0.022, w + 0.01, { axis: 'x', seg: 7 }); for (const e of [-0.3, 0.3]) s.box(SURF.metal, 0x4b5256, cx + e * w, 0.83, 0.175, 0.05, 0.2, 0.05, { r: 0.006 });
+    if (i % 2) { s.box(P, 0x6c7674, cx + 0.5, 1.12, 0.2, 0.34, 0.44, 0.1, { r: 0.016 }); s.box(P, 0x59635f, cx + 0.5, 1.12, 0.253, 0.28, 0.37, 0.012, { r: 0.006 }); s.box(SURF.metal, 0x8b9196, cx + 0.61, 1.12, 0.265, 0.02, 0.07, 0.02, { r: 0.005 }); s.rod(SURF.metal, 0x7a8288, cx + 0.4, 2.3, 0.17, 0.018, 2.0, { seg: 7 }); s.box(SURF.satin, 0x2a3036, cx + 0.4, 3.2, 0.19, 0.5, 0.07, 0.08, { r: 0.012 }); s.box(SURF.glow, hdr('#9fc4ff', 1.5), cx + 0.4, 3.162, 0.2, 0.44, 0.01, 0.05, { r: 0.003 }); }
     if (o.sign !== false && i === n >> 1) warning(s, { x: cx + 0.3, y: 2.1, z: 0.158 }, 0.95, '立入禁止', 'KEEP OUT');
     cap(s, cx, 3.55, 0, w * 1.02, 0.5, 0.13, seed + i, 10, 0.1); icicles(s, cx - w / 2 + 0.2, cx + w / 2 - 0.2, 3.41, 0.27, seed + i * 3);
     // Arms leaning out, three strands and a coil lying in them
@@ -536,19 +543,26 @@ export function cabinetRow(s: Sculpt, x: number, z: number, ry: number, n = 4, s
       for (let j = 0; j < 9; j++) { const a = k - 0.28 + r() * 0.56, b = k - 0.28 + r() * 0.56, y = 0.55 + Math.floor(r() * 3) * 0.42; rope(s, SURF.rubber, [0x9a2418, 0x1b1d1f, 0x1f4f8a, 0xb08a1c][j % 4], [[a, y, -0.08], [a + 0.02, y + 0.12, 0.0 + r() * 0.06], [b, y + 0.25, 0.02], [b, y + 0.34, -0.09]], 0.007, 0.06, 5); } lampDot(s, k + 0.2, 1.95, -0.2, '#ff3a22', 0.014);
       inside(s, { x: k - 0.38, y: 1.1, z: 0.3, ry: -1.95 }, () => { s.box(P, c, 0.38, 0, 0, 0.74, 1.94, 0.03, { r: 0.008 }); s.box(SURF.satin, 0xb9bdb2, 0.38, 0.2, -0.018, 0.4, 0.55, 0.004); for (let j = 0; j < 7; j++) s.box(SURF.satin, 0x3a3f42, 0.38, 0.4 - j * 0.065, -0.022, 0.3 - (j % 3) * 0.05, 0.012, 0.003); });
     }
+    // The back is what one meets from the other side: pressed panels, vents, cables coming down into boxes
+    for (let i = 0; i < n; i++) inside(s, { x: (i - (n - 1) / 2) * 0.8, z: -0.3, ry: Math.PI }, () => {
+      const c = shade(i % 3 === 2 ? 0x9aa39c : ENAMEL, 0.95), low = i % 2 > 0; s.box(P, c, 0, 1.12, 0.012, 0.7, 1.82, 0.03, { r: 0.012 }); s.box(P, shade(c, 0.82), 0, low ? 1.5 : 0.72, 0.03, 0.56, low ? 0.8 : 0.7, 0.02, { r: 0.01 });
+      const vy = low ? 0.62 : 1.66; s.box(SURF.satin, DARK, 0, vy, 0.028, 0.5, 0.44, 0.01, { r: 0.004 }); for (let j = 0; j < 8; j++) s.box(P, c, 0, vy - 0.18 + j * 0.052, 0.036, 0.47, 0.022, 0.022, { rx: 0.6, r: 0.003 });
+      bolts(s, [[-0.32, 0.26, 0.028], [0.32, 0.26, 0.028], [-0.32, 1.12, 0.028], [0.32, 1.12, 0.028], [-0.32, 1.98, 0.028], [0.32, 1.98, 0.028]], 'z', 0.012, 0x8b9196);
+      if (low) { warning(s, { x: 0, y: 1.62, z: 0.043 }, 0.3, '高圧危険', 'HIGH VOLTAGE'); s.box(P, YELLOW, 0, 1.2, 0.042, 0.5, 0.03, 0.004); } else { s.box(SURF.satin, 0x2a2e2f, 0.08, 0.72, 0.07, 0.26, 0.34, 0.09, { r: 0.012 }); s.box(SURF.paint, CREAM, 0.08, 0.8, 0.117, 0.16, 0.05, 0.003); for (const k of [0.02, 0.08, 0.14]) s.limb(SURF.rubber, [0x15181b, 0x7a2a1c, 0x15181b][Math.round(k * 16) % 3], [k, 0.89, 0.07], [k + 0.04, 2.1, 0.05], [[0, 0.014, 0.014], [0.5, 0.014, 0.014, 0.02], [1, 0.014, 0.014]], { seg: 7, smooth: 1 }); lettering(s, `B-${seed}${i + 1}`, 0.07, 0x20262a, { x: -0.2, y: 0.98, z: 0.043 }, { weight: 800 }); }
+    });
     s.box(P, STEEL, 0, 2.13, 0, n * 0.8 + 0.04, 0.05, 0.64, { r: 0.01 }); for (let i = 0; i < n; i++) if (i % 2) s.rod(SURF.metal, 0x7d8388, (i - (n - 1) / 2) * 0.8, 2.45, -0.1, 0.045, 0.62, { seg: 8 });
   });
 }
 /** Two screens of the desk: middle, size, and how far they lean back. At `ry` 0, facing -z. */
-export const DESK = { screens: [-0.78, 0.78].map((x) => ({ p: [x, 1.2, 0.035] as V3, w: 0.5, h: 0.36, rx: 0.12 })) };
+export const DESK = { screens: [-0.78, 0.78].map((x) => ({ p: [x, 1.32, 0.06] as V3, rx: 0.12 })) };
 /** Control desk 3.2 wide and 1.45 high, to be worked from -z. */
 export function controlDesk(s: Sculpt, x: number, z: number, ry: number) {
   stand(s, x, z, ry + Math.PI, () => {
     const c = ENAMEL, d = shade(c, 0.7), r = seeded(5); for (const [k, w] of [[-1.06, 1.04], [0, 1.04], [1.06, 1.04]]) {
       s.add(profile([[-0.42, 0.1], [0.2, 0.1], [0.2, 0.68], [0.46, 0.7], [0.46, 0.78], [0.02, 0.98], [-0.02, 1.02], [-0.42, 1.02]], w, { bevel: 0.012, round: 0.02 }), P, c, { x: k }); s.box(P, d, k, 0.05, -0.12, w - 0.06, 0.1, 0.56, { r: 0.01 }); hatch(s, k, 0.4, 0.2, w * 0.8, 0.48, c, { vent: true });
-      inside(s, { x: k, y: 0.885, z: 0.245, rx: -Q + 0.43 }, () => { s.box(SURF.satin, 0x2a3033, 0, 0, 0, w * 0.93, 0.42, 0.016, { r: 0.006 }); for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) { const bx = -0.4 + i * 0.1, by = -0.14 + j * 0.09, q = r(); if (q < 0.18) continue; if (q > 0.72) s.box(SURF.glow, hdr(['#ffb02a', '#5dff9a', '#ff3a22', '#ffb02a'][Math.floor(r() * 4)], 1.4), bx, by, 0.018, 0.052, 0.04, 0.02, { r: 0.006 }); else if (q > 0.6) { s.rod(SURF.satin, DARK, bx, by, 0.022, 0.026, 0.035, { axis: 'z', seg: 10 }); s.box(SURF.paint, CREAM, bx, by + 0.012, 0.041, 0.006, 0.024, 0.003); } else s.box(SURF.polymer, [0xb9bdb2, 0x7a1f14, 0x8f8a78][Math.floor(r() * 3)], bx, by, 0.018, 0.052, 0.04, 0.022, { r: 0.006 }); } for (let i = 0; i < 4; i++) dial(s, -0.36 + i * 0.24, 0.145, 0.006, 0.05, r(), true); });
+      if (k) inside(s, { x: k, y: 0.885, z: 0.245, rx: -Q + 0.43 }, () => { s.box(SURF.satin, 0x2a3033, 0, 0, 0, w * 0.93, 0.42, 0.016, { r: 0.006 }); for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) { const bx = -0.4 + i * 0.1, by = -0.14 + j * 0.09, q = r(); if (q < 0.18) continue; if (q > 0.72) s.box(SURF.glow, hdr(['#ffb02a', '#5dff9a', '#ff3a22', '#ffb02a'][Math.floor(r() * 4)], 1.4), bx, by, 0.018, 0.052, 0.04, 0.02, { r: 0.006 }); else if (q > 0.6) { s.rod(SURF.satin, DARK, bx, by, 0.022, 0.026, 0.035, { axis: 'z', seg: 10 }); s.box(SURF.paint, CREAM, bx, by + 0.012, 0.041, 0.006, 0.024, 0.003); } else s.box(SURF.polymer, [0xb9bdb2, 0x7a1f14, 0x8f8a78][Math.floor(r() * 3)], bx, by, 0.018, 0.052, 0.04, 0.022, { r: 0.006 }); } for (let i = 0; i < 4; i++) dial(s, -0.36 + i * 0.24, 0.145, 0.006, 0.05, r(), true); });
     }
-    for (const { p: [px, py, pz], w, h, rx } of DESK.screens) inside(s, { x: -px, y: py, z: -pz, rx: -rx }, () => { s.box(P, 0x8f958c, 0, 0, -0.17, w + 0.14, h + 0.12, 0.34, { r: 0.04 }); s.box(SURF.satin, 0x15181a, 0, 0, -0.012, w + 0.05, h + 0.05, 0.04, { r: 0.012 }); s.add(new THREE.PlaneGeometry(w, h, 8, 6), [0.16, 0, 0.5, 2.4], 0x16402c, { z: 0.01 }); for (let i = 0; i < 7; i++) s.box(SURF.glow, hdr('#62ffa8', 0.8), -w * 0.42 + ((r() * 0.5 + 0.2) * w * 0.7) / 2, h * 0.36 - i * h * 0.115, 0.013, (r() * 0.5 + 0.2) * w * 0.7, 0.012, 0.002); });
+    for (const { p: [px, , pz] } of DESK.screens) { s.box(SURF.satin, 0x1a1f22, -px, 1.06, -pz - 0.12, 0.1, 0.2, 0.05, { r: 0.012 }); s.box(SURF.satin, 0x1a1f22, -px, 1.028, -pz - 0.12, 0.34, 0.016, 0.2, { r: 0.006 }); } // Feet of the two screens
     s.box(P, d, 0, 1.13, -0.2, 0.7, 0.22, 0.36, { r: 0.02 }); for (const k of [-0.2, 0, 0.2]) dial(s, k, 1.14, -0.02, 0.08, r(), true); s.rod(SURF.polymer, 0x9a2418, 1.4, 1.05, -0.2, 0.06, 0.06, { seg: 12 }); inside(s, { x: 1.38, y: 1.045, z: -0.1 }, () => { s.box(SURF.polymer, 0x1b1d1f, 0, 0.03, 0, 0.2, 0.06, 0.2, { r: 0.015 }); s.add(new THREE.CapsuleGeometry(0.022, 0.2, 3, 8).rotateZ(Q), SURF.polymer, 0x1b1d1f, { y: 0.085, z: -0.04 }); }); s.rod(SURF.porcelain, 0xd8d6cc, -1.42, 1.07, -0.12, 0.038, 0.09, { seg: 12 }); s.box(SURF.satin, 0xc9c6b6, -0.1, 0.795, 0.4, 0.3, 0.012, 0.18, { ry: 0.14, r: 0.002, rx: 0.42 });
   });
 }

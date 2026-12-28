@@ -35,8 +35,8 @@ export class Hud {
   private ammo = el('div', 'ammo', this.slots, el('div', 'count', this.mag, this.reserve), this.gun);
   private sub = el('div', 'subtitle');
   private promptText = el('span');
-  private promptBar = el('i');
-  private promptEl = el('div', 'prompt', this.promptText, this.promptBar);
+  private promptHow = el('small');
+  private promptEl = el('div', 'prompt', el('i', '', el('b', '', 'E')), el('div', '', this.promptText, this.promptHow));
   private toasts = el('div', 'toasts');
   private markText = el('span');
   private markEl = el('div', 'mark', el('i'), this.markText);
@@ -70,9 +70,11 @@ export class Hud {
   /** Something to do right here. `hold`: the key has to stay down until `k` gets to 1. */
   prompt(text: string, k: number, hold = false) {
     if (this.pad) { this.promptEl.classList.remove('on'); this.pad.prompt(text, hold, k); return; }
-    if (text) text = hold ? `Hold  E  ${text}` : `E  ${text}`;
-    this.promptEl.classList.toggle('on', !!text); if (text) this.promptText.textContent = text; this.promptBar.style.transform = `scaleX(${k})`;
+    const { classList, style } = this.promptEl; classList.toggle('on', !!text); classList.toggle('busy', k > 0); if (!text) return;
+    if (this.promptText.textContent !== text) { this.promptText.textContent = text; this.promptHow.textContent = hold ? 'Hold' : ''; } style.setProperty('--k', k.toFixed(3));
   }
+  /** Where the prompt hangs: -1 to 1 across and up the screen. Null: nothing to hang it on, so low in the middle. */
+  pin(x: number | null, y: number) { const { style } = this.promptEl; style.left = `${x === null ? 50 : 50 + x * 50}%`; style.top = `${x === null ? 66 : 50 - y * 50}%`; }
   private get brace() { return this.pad ? 'Crouch to brace' : 'Hold C to brace'; }
   toast(text: string) { const t = el('div', '', text); this.toasts.append(t); setTimeout(() => t.remove(), 2600); while (this.toasts.childElementCount > 3) this.toasts.firstElementChild!.remove(); }
   hit(head: boolean, kill: boolean) { this.hitLeft = kill ? 0.3 : 0.14; this.hitEl.className = `hitmark on${head ? ' head' : ''}${kill ? ' kill' : ''}`; }

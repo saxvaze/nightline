@@ -112,8 +112,8 @@ export class Menu {
       return el('label', '', el('span', '', label, note ? el('small', '', note) : null), input, el('output'));
     };
     const thumbs = this.act.touch(), pct = (v: number) => `${Math.round(v * 100)}%`;
-    const quality = el('select'); for (const q of ['low', 'medium', 'high'] as const) { const o = el('option', '', q[0].toUpperCase() + q.slice(1)); o.value = q; quality.append(o); }
-    quality.value = s.quality; quality.onchange = () => { s.quality = quality.value as Settings['quality']; apply(); };
+    const quality = el('select'); for (const q of ['automatic', 'low', 'medium', 'high'] as const) { const o = el('option', '', q[0].toUpperCase() + q.slice(1)); o.value = q; quality.append(o); }
+    quality.value = s.auto ? 'automatic' : s.quality; quality.onchange = () => { s.auto = quality.value === 'automatic'; if (!s.auto) s.quality = quality.value as Settings['quality']; apply(); };
     this.show('title', el('header', '', el('h2', '', 'Settings')), el('form', 'settings',
       ...(thumbs ? [slider('Look speed', 'touchSpeed', 0.3, 2.5, 0.05, (v) => v.toFixed(2)), toggle('Aim help', 'aimHelp', 'Slows the swipe on an enemy and leans towards them'), toggle('Fire by itself', 'autoFire', 'Shoots while an enemy is in your sight'), slider('Button size', 'buttons', 0.8, 1.3, 0.05, pct)] : [slider('Mouse speed', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2))]),
       slider('Field of view', 'fov', 50, 105, 1, (v) => `${v}°`),

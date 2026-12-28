@@ -4,7 +4,7 @@ import { CollisionWorld, type Box } from '../world/Collision';
 import { LightPool, type Lamp } from '../world/LightPool';
 import { LooseThings, type Put, type ThingName } from '../world/looseThings';
 import { Breakables } from '../world/breakables';
-import { PRINTS, boat, boulder, cable, cableTray, cans, chair, coats, desk, dish, drift, drums, foldedBunk, fuseBox, generator, groomer, iceSlabs, icicles, lampPole, lockers, logWall, mast, paintFrost, paintPrints, planks, racks, radioSet, rug, shelves, skiRack, snowCap, snowFence, snowRoof, stake, stove, toolBoard, wallGear, wallParts, woodPile, yagi, SNOW, type Gap } from '../world/alpine';
+import { PRINTS, boat, boulder, cable, cableTray, cans, chair, coats, desk, dish, drift, drums, foldedBunk, fuseBox, GENERATOR, generator, groomer, iceSlabs, icicles, lampPole, lockers, logWall, mast, paintFrost, paintPrints, planks, racks, radioSet, rug, shelves, skiRack, relayFront, transmitterDesk, snowCap, snowFence, snowRoof, stake, stove, toolBoard, wallGear, wallParts, woodPile, yagi, SNOW, type Gap } from '../world/alpine';
 import { plantForest } from '../world/forest';
 import { hdr, makeMaterials, neonEnvironment } from '../world/materials';
 import { NavGrid } from '../world/Nav';
@@ -13,6 +13,7 @@ import { carriages } from '../world/nightline';
 import { crate as crateShape, shieldBarrier } from '../world/props';
 import { clamp, damp, seeded, smooth } from '../world/random';
 import { SURF, Sculpt } from '../world/sculpt';
+import { TouchPanel, panelCase } from '../world/touchPanel';
 import { SignAtlas } from '../world/signs';
 import { JP, LATIN, canvas, texture } from '../world/textures';
 import type { GameMap } from './GameMap';
@@ -25,6 +26,8 @@ export type OnAir = 'jammed' | 'sending' | 'live';
 
 export interface MountainMap extends GameMap {
   storm: Storm;
+  /** The glass to press on the generator and on the transmitter desk. */
+  panels: { starter: TouchPanel; sender: TouchPanel };
   /** The steel shutter of the snow gallery. */
   gate: { open: boolean; set(open: boolean): void };
   generator: THREE.Vector3;
@@ -136,6 +139,8 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
   for (const [x, z, w, h, d] of [[-13.5, -54, 3.4, 2.3, 3], [9.5, -53.5, 3, 1.3, 2], [-8, -75, 4, 2.4, 2.8], [15.5, -61, 3.6, 2.6, 4], [16.5, -80, 3, 2.1, 3.2], [-17.5, -83, 3.2, 1.35, 2.4], [6, -90.5, 3.4, 1.3, 1.9], [0.8, -100.8, 7.6, 3.8, 4]] as const) rock(x, z, w, h, d);
   fence(-3.5, -57); fence(-12.5, -65.5); fence(11, -71.5); fence(1.5, -80); fence(-5, -88.5); crate(-12, -91, 2, 1.25, 1.4, 0xb9c1cc); crate(-10.3, -91.6, 1.1, 0.9, 1.1, 0x55606f); crate(12.6, -87, 1.5, 1.2, 1.5, 0xb9c1cc);
 
+  const starter = new TouchPanel({ w: 0.62, h: 0.4, look: 'bars', name: 'KAZAMINE  発電機 2', before: ['OFF', 'Hut and mast lamps'], after: ['ON', 'Warming up'] }), sender = new TouchPanel({ w: 0.92, h: 0.46, look: 'wave', name: 'KAZAMINE RELAY  送信', before: ['JAMMED', 'All channels held by Orison'], after: ['SENDING', 'All channels'] });
+  const dials: TouchPanel[] = [];
   // ---- 3: the generator hut ------------------------------------------------------
   const { x0: hx0, x1: hx1, z0: hz0, z1: hz1, h: hh } = HUT, hw = hx1 - hx0, hd = hz1 - hz0, hcx = (hx0 + hx1) / 2, hcz = (hz0 + hz1) / 2;
   {
@@ -152,7 +157,7 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
     snowRoof(s, hcx, hh + rise + 0.12, hcz, hw + 1.42, 1.0, 0.34, 23, 0, 0.17); for (let x = hx0 + 1.4; x < hx1; x += 2.5) s.box(SURF.wood, 0x3b2a20, x, hh - 0.08, hcz, 0.2, 0.22, hd, { r: 0.03 });
     b.box(mats.matte, hcx, hh, hcz, hw, 0.05, hd, { color: 0x3b2a20 }); solid(hcx, hh, hcz, hw + 1.2, 0.6, hd + 1.4, 'soft'); unseen(hcx, hh + 0.6, hcz, hw + 1.2, 11, hd + 1.4);
     s.box(SURF.concrete, 0x5b6068, hx0 + 0.9, hh + 1.6, hz0 + 1.2, 0.6, 2.2, 0.6, { r: 0.03 }); snowCap(s, hx0 + 0.9, hh + 2.66, hz0 + 1.2, 0.6, 0.6, 0.14, 8); s.bake();
-    generator(s, 6.6, -117.9, 0); solid(6.6, 0, -117.9, 2.7, 1.35, 1.1, 'metal'); s.rod(SURF.metal, 0x5a5148, 7.62, 2.1, -117.42, 0.055, 1.7, { seg: 10 });
+    generator(s, 6.6, -117.9, 0); starter.place(6.6 + GENERATOR.x, GENERATOR.y, -117.9, -Math.PI / 2, GENERATOR.lean); panelCase(s, starter); s.bake(); scene.add(starter.mesh); solid(6.6, 0, -117.9, 2.7, 1.35, 1.1, 'metal'); s.rod(SURF.metal, 0x5a5148, 7.62, 2.1, -117.42, 0.055, 1.7, { seg: 10 });
     stove(s, hx0 + 0.75, hz0 + 0.8, 0.9, hh); solid(hx0 + 0.75, 0, hz0 + 0.8, 0.66, 1.1, 0.66, 'metal'); bulb(hx0 + 1.15, 0.62, hz0 + 1.25, 'fire', { color: '#ff7a30', power: 9, reach: 6, size: 0.5, glow: 0.8, drop: 0, flicker: 0.12 });
     desk(s, 0.05, -117.2, true, 1.9, 3); solid(-0.2, 0, -117.2, 0.9, 0.78, 1.9, 'soft'); s.box(SURF.wood, 0x5d4030, 3.65, 1.62, hz1 - 0.32, 2, 0.05, 0.3, { r: 0.01 }); for (let i = 0; i < 6; i++) s.rod(SURF.paint, [0xb8322c, 0xd9dde0, 0x2f5548, 0xc79a2e][i % 4], 2.9 + i * 0.3, 1.74, hz1 - 0.32, 0.07, 0.19, { seg: 12 }); s.bake();
     { // What the keeper needs through a winter: tools, food, fuel, a bed, a map, the way out
@@ -225,6 +230,7 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
     wall(sx0, sz1, false, sw, [[2, 5.4, 0.95, 2.25], [9.9, 12.3, 0, 2.45], [15.2, 19, 0.95, 2.25]], 1); wall(sx0, sz0, false, sw, [[4, 6.2, 0, 2.45], [15.6, 19, 0.95, 2.25]], -1);
     wall(sx0, sz0, true, sd, [[2.4, 5, 0.95, 2.25], [8.4, 11.4, 0.95, 2.25]], -1); wall(sx1, sz0, true, sd, [[3.6, 5.8, 0, 2.45], [8.6, 11.6, 0.95, 2.25]], 1);
     b.box(mats.matte, scx, 0, scz, sw, 0.03, sd, { color: 0x1b1410 }); planks(s, 'flat', sx0, sx1, 0.02, 0.045, sz0, sz1, 0.23, 0x6e5a48, 11);
+    relayFront(s, -1.9, sz1 + 0.21, sh); for (const q of [-12.2, 1.45]) solid(q, 1.36, sz1 + 0.44, 0.95, 0.72, 0.42, 'metal'); for (const e of [-1, 1]) solid(-1.9 + e * 1.44, 0, sz1 + 0.33, 0.12, 2.7, 0.2, 'metal');
     b.box(mats.concrete, scx, sh, scz, sw + 0.9, 0.34, sd + 0.9, { color: 0x7a8292 }); for (const e of [-1, 1]) { b.box(mats.concrete, scx, sh + 0.34, scz + e * (sd / 2 + 0.3), sw + 0.9, 0.35, 0.3, { color: 0x8b93a3 }); b.box(mats.concrete, scx + e * (sw / 2 + 0.3), sh + 0.34, scz, 0.3, 0.35, sd + 0.9, { color: 0x8b93a3 }); icicles(s, sx0 - 0.4, sx1 + 0.4, sh, scz + e * (sd / 2 + 0.44), 50 + e); }
     snowRoof(s, scx, sh + 0.36, scz, sw + 0.35, sd + 0.35, 0.46, 12, 0, 0.02); for (const e of [-1, 1]) snowRoof(s, scx, sh + 0.69, scz + e * (sd / 2 + 0.3), sw + 0.95, 0.34, 0.15, 30 + e, 0, 0.05); for (const [t, k] of [[-12, 1.1], [-6, 1.3], [-4.4, 0.9], [1.4, 1.2], [7.6, 1]]) fringe.push([t, sh, sz1 + 0.46, k]); solid(scx, sh, scz, sw + 0.9, 0.7, sd + 0.9); unseen(scx, sh + 0.7, scz, sw + 0.9, 10, sd + 0.9);
     for (let x = sx0 + 2.2; x < sx1; x += 2.9) s.box(SURF.wood, 0x4a3a2d, x, sh - 0.13, scz, 0.24, 0.26, sd, { r: 0.02 });
@@ -233,8 +239,10 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
     desk(s, -2, -238.8, false, 2.6, 7); solid(-2, 0, -238.8, 2.6, 0.8, 0.85, 'soft'); desk(s, 6.9, -236.2, false, 2.2, 9); solid(6.9, 0, -236.2, 2.2, 0.8, 0.85, 'soft'); stove(s, -12.1, -235.1, 2.3, sh); solid(-12.1, 0, -235.1, 0.7, 1.1, 0.7, 'metal'); bulb(-11.6, 0.65, -235.6, 'fire', { color: '#ff7a30', power: 8, reach: 6, size: 0.5, glow: 0.8, drop: 0, flicker: 0.12 }); crate(-11.7, -243.5, 1.2, 1.1, 1.8, 0x7a5230, false); crate(7.6, -246.6, 1.5, 1.2, 1, 0x55606f, false);
     for (const [x, z] of [[-10.2, -240], [-2, -237.4], [-2, -243.2], [6.4, -240.5]]) { s.rod(SURF.paint, 0x2f5548, x, sh - 0.62, z, 0.27, 0.16, { top: 0.06, seg: 18 }); s.rod(SURF.metal, 0x3a404a, x, sh - 0.33, z, 0.014, 0.5, { seg: 6 }); bulb(x, sh - 0.73, z, 'station', { power: 34, reach: 12 }); }
     // Transmitter desk under the monitors
-    s.box(SURF.satin, 0x2b303a, consoleAt.x, 0.45, -247.0, 5.6, 0.9, 0.8, { r: 0.03 }); s.box(SURF.metal, 0x59616f, consoleAt.x, 0.98, -246.85, 5.6, 0.07, 0.95, { rx: 0.22, r: 0.02 }); solid(consoleAt.x, 0, -247.1, 5.6, 1.05, 1); const q = seeded(77); for (let i = 0; i < 30; i++) s.box(SURF.glow, hdr(q() < 0.7 ? '#ffb84a' : '#7dffc0', 1.5), consoleAt.x - 2.5 + i * 0.172, 1.04 - (i % 3) * 0.035, -246.95 + (i % 3) * 0.17, 0.1, 0.02, 0.05, { rx: 0.22, r: 0.005 }); for (let i = 0; i < 9; i++) { s.rod(SURF.satin, 0x15171c, consoleAt.x - 2.3 + i * 0.57, 0.99, -246.5, 0.035, 0.07, { seg: 12 }); }
-    s.limb(SURF.metal, 0x8a929f, [consoleAt.x + 0.3, 1.02, -246.75], [consoleAt.x + 0.18, 1.32, -246.55], [[0, 0.012, 0.012], [0.5, 0.012, 0.012, 0.03], [1, 0.012, 0.012]], { seg: 6 }); s.rod(SURF.rubber, 0x101114, consoleAt.x + 0.18, 1.35, -246.54, 0.035, 0.09, { seg: 12 }); s.bake();
+    transmitterDesk(s, consoleAt.x, -247.02); solid(consoleAt.x, 0, -247.08, 5.4, 1.2, 1);
+    sender.place(consoleAt.x, 1.06, -246.83, 0, 0.72); panelCase(s, sender, { deep: 0.07 }); scene.add(sender.mesh);
+    for (const [e, look, name, big, small] of [[-1, 'grid', 'POWER  電力', '4.2 MW', 'Mast 1 to 6'], [1, 'bars', 'MAST  鉄塔', '-31 C', 'Ice on the lines']] as const) { const p = new TouchPanel({ w: 0.8, h: 0.4, look, name, before: [big, small], after: [big, small], plain: true }); p.held = 0.7; p.place(consoleAt.x + e * 1.72, 1.07, -246.815, 0, 0.72); panelCase(s, p, { deep: 0.06 }); scene.add(p.mesh); dials.push(p); }
+    s.bake();
     { // The room of somebody who spends the winter here
       const S = sz1 - 0.205, N = sz0 + 0.205, W = sx0 + 0.205, EE = sx1 - 0.205, C = consoleAt.x; s.bake();
       print('net', -5.3, 1.75, S, 1.35, Math.PI, 0x2a2019); coats(s, 0.75, S, Math.PI, [0x8c3a22, 0x31473f, 0x3d4350, 0x6a5a3a], 12); shelves(s, 7.75, S, Math.PI, 1.9, [[0.35, 'gear'], [0.8, 'books'], [1.25, 'books'], [1.7, 'tins']], 14, true);
@@ -357,10 +365,10 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
 
   const map: MountainMap = {
     scene, collision: world, nav, lights, mats, pads, mirror: null, breakables, loose, unmirrored: [], tint: [0.94, 1.0, 1.08], footstep: 'snow',
-    storm, generator: new THREE.Vector3(4.6, 0, -117.9), console: consoleAt, terrace,
+    storm, panels: { starter, sender }, generator: new THREE.Vector3(4.6, 0, -117.9), console: consoleAt, terrace,
     gate: { get open() { return gateOpen; }, set(open) { if (gateOpen === open) return; gateOpen = open; gateBox.enabled = !open; nav.rebuild(); } },
-    setPower(on, atOnce = false) { if (!on || powered) return; powered = true; switchOn('hut', atOnce); switchOn('route', atOnce); },
-    setOnAir(state, k = 0) { if (state !== onAir) redraw = 0; onAir = state; share = k; wallLamp.color = state === 'jammed' ? '#9fd0ff' : WARM; },
+    setPower(on, atOnce = false) { if (!on || powered) return; powered = true; starter.finish(atOnce); switchOn('hut', atOnce); switchOn('route', atOnce); },
+    setOnAir(state, k = 0) { if (state !== onAir) redraw = 0; if (state !== 'jammed' && !sender.done) sender.finish(); onAir = state; share = k; wallLamp.color = state === 'jammed' ? '#9fd0ff' : WARM; },
     engine: (eye) => (powered ? smooth(26, 2, Math.hypot(eye.x - 6.6, eye.z + 117.9)) : 0),
     watchers: (list) => eyes.set(list.map((e) => { const p = e.eye(); return { x: p.x, y: p.y + (e.kind === 'drone' ? 0 : 0.07), z: p.z, yaw: e.yaw, color: e.kind === 'heavy' ? AMBER : RED }; })),
     indoors: inRoof,
@@ -375,7 +383,7 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
       const fog = scene.fog as THREE.FogExp2; fog.color.copy(tone); fog.density = air.uThick.value; pads.haze.value = 0.012 + k * 0.09;
       hemi.intensity = 0.72 + k * 0.7; moon.intensity = 1.5 * (1 - k * 0.95);
       for (const t of breakables.list) if (!t.broken && (t.kind === 'pane' || t.kind === 'screen')) t.mesh!.visible = Math.hypot(t.at.x - eye.x, t.at.z - eye.z) < 38; // Each is a draw call of its own
-      sky.position.copy(eye); valley.update(eye); snow.update(dt, eye); spin.update(dt); pads.update(dt, time);
+      sky.position.copy(eye); valley.update(eye); snow.update(dt, eye); spin.update(dt); pads.update(dt, time); for (const p of [starter, sender, ...dials]) p.update(dt, time);
       map.footstep = inRoof(eye.x, eye.z) ? 'metal' : 'snow';
       bulbs.forEach((l, i) => {
         if (l.power && l.level < 0.999 && (l.wait -= dt) <= 0) { l.level = Math.min(1, l.level + dt * 5); }

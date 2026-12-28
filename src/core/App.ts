@@ -7,6 +7,7 @@ import { el } from '../ui/dom';
 import { Menu } from '../ui/Menu';
 import { TouchPad } from '../ui/TouchPad';
 import { Sound } from './Audio';
+import { guess, lower, plainer } from './tuning';
 import { FROM_HOME, HANDHELD, fillScreen } from './device';
 import { Game } from './Game';
 import { Input } from './Input';
@@ -55,6 +56,7 @@ export class App {
     addEventListener('keydown', (e) => { if ((this.game?.last || this.game?.feat || this.game?.scene) && !this.paused && ['Space', 'Enter', 'NumpadEnter', 'Escape'].includes(e.code)) { e.preventDefault(); if (!e.repeat) this.game.hurry(); } });
     addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && !this.paused) this.game?.hurry(true); });
     addEventListener('keydown', (e) => { if (e.code === 'KeyP' || (e.code === 'Escape' && !document.pointerLockElement)) this.pause(); });
+    if (!HANDHELD && this.save.data.settings.auto) this.tune(plainer(this.save.data.settings.quality, guess(this.view.card)));
     this.view.setQuality(this.save.data.settings.quality);
     this.toTitle();
     requestAnimationFrame(this.loop);
@@ -84,7 +86,11 @@ export class App {
     return true;
   }
 
+  /** Sets the picture quality for a player who leaves it to the game. */
+  private tune(quality: Settings['quality']) { const s = this.save.data.settings; if (s.quality !== quality) this.save.saveSettings({ ...s, quality }); }
+
   private applySettings(s: Settings) {
+    if (s.auto && !this.save.data.settings.auto) s.quality = HANDHELD ? PHONE_SETTINGS.quality : guess(this.view.card);
     if (s.quality !== this.save.data.settings.quality) this.view.setQuality(s.quality);
     this.save.saveSettings(s);
     this.sound.levels(s.volume, s.music); this.pad.scale(s.buttons);
@@ -112,6 +118,8 @@ export class App {
     if (!make) { this.toTitle(); return; }
     this.leaveGame();
     this.mission = id;
+    // Found too slow in the last mission. Changed only here: new shaders in play would stop the picture
+    if (this.save.data.settings.auto && this.view.beaten) { this.tune(lower(this.save.data.settings.quality)); this.view.setQuality(this.save.data.settings.quality); }
     const def = make();
     this.menu.loading(def.title, def.brief);
     const { volume, music } = this.save.data.settings;

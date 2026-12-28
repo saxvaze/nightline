@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { Game } from '../core/Game';
 import type { EnemyKind } from '../entities/Enemy';
 import type { MissionDef, Objective } from './MissionRunner';
@@ -26,14 +27,14 @@ export function treeline(): MissionDef<Game> {
   const alarmJob = (g: Game) => {
     const p = g.player.pos, far = (i: number) => (quiet[i] ? 1e9 : Math.hypot(g.valley.alarms[i].x - p.x, g.valley.alarms[i].z - p.z)), best = far(0) < far(1) ? 0 : 1;
     if (quiet[0] && quiet[1]) return; if (post >= 0 && !quiet[post] && (best === post || far(best) > far(post) - 4)) return;
-    post = best; g.interact({ at: g.valley.alarms[best], radius: 1.8, text: 'Shut off the alarm', hold: 1.2, done: () => {
+    post = best; g.interact({ at: g.valley.alarms[best], panel: g.valley.panels.alarms[best], radius: 1.8, text: 'Shut off the alarm', hold: 1.2, done: () => {
       quiet[best] = true; g.valley.hush(best); g.play('fuse');
       if (quiet[0] && quiet[1]) g.say(...radio('Quiet at last. Now the hall.')); else { g.say(...radio('That is one. The other is across the yard.')); wave(g, 'yard', best ? [['runner', -22, -212], ['guard', -4, -212]] : [['runner', 22, -199], ['guard', 5, -212]]); }
     } });
   };
   const breakerJob = (g: Game) => {
     if (closed > 2) return; const i = closed;
-    g.interact({ at: g.valley.breakers[i], radius: 1.7, text: 'Close the breaker', hold: 1.3, done: () => {
+    g.interact({ at: g.valley.breakers[i], panel: g.valley.panels.breakers[i], radius: 1.7, text: 'Close the breaker', hold: 1.3, done: () => {
       g.valley.close(i); closed++; g.play('breaker'); clock = 0; breakerJob(g);
       if (i === 0) { wave(g, 'breakers', [['runner', 0, -213], ['runner', -14, -213], ['guard', 3, -211]]); g.say(...radio('One. Two more. They saw the lights come up.')); }
       if (i === 1) { wave(g, 'breakers', [['guard', 1, -212], ['guard', -2, -210], ['guard', -14, -212], ['runner', 5, -208]]); g.say(...radio('Two. Now the one at the north end.')); }
@@ -106,7 +107,7 @@ export function treeline(): MissionDef<Game> {
           g.arm('rifle', 48); fetched = false; g.drop('ammo', 18.6, -124.6);
           g.say(...radio('The gate behind that camp is ten tonnes of steel.', 'You need a charge and something to set it off. Soldiers keep the small part where they sleep.'));
           wave(g, 'camp', [['guard', 1, -147], ['guard', 9, -147.5], ['guard', -4, -146.5]]);
-          g.interact({ at: g.valley.kit, radius: 1.9, text: 'Take the detonator', hold: 1, done: () => {
+          g.interact({ at: g.valley.kit, spot: new THREE.Vector3(23.05, 1.2, -134.6), radius: 1.9, text: 'Take the detonator', hold: 1, done: () => {
             fetched = true; g.valley.fetch(); g.play('ui'); g.say(...radio('Out of the tent. Now. They are coming from three sides.')); wave(g, 'camp', [['runner', 24, -110], ['runner', 9, -147], ['guard', 4, -120], ['guard', 11, -145]]);
           } });
         },
@@ -126,7 +127,7 @@ export function treeline(): MissionDef<Game> {
         id: 'gate', text: 'Blow the gate', spawn: { x: -4.4, y: 0, z: -135.4, yaw: 0 }, marker: (g) => (placed ? null : { ...g.valley.gateAt, y: 1.6 }),
         enter: (g) => {
           g.arm('rifle', 48); placed = false; clock = 0; g.drop('ammo', -6.6, -139.4); g.drop('stim', 7.2, -139);
-          g.interact({ at: g.valley.gateAt, radius: 2, text: 'Place the charge', hold: 1.6, done: () => { placed = true; g.valley.arm(); g.say(...radio('Eight seconds. Be somewhere else.')); wave(g, 'gate', [['guard', -20, -146], ['guard', 21, -146]]); } });
+          g.interact({ at: g.valley.gateAt, spot: g.valley.gateAt.clone().setY(1.35).setZ(-151.8), radius: 2, text: 'Place the charge', hold: 1.6, done: () => { placed = true; g.valley.arm(); g.say(...radio('Eight seconds. Be somewhere else.')); wave(g, 'gate', [['guard', -20, -146], ['guard', 21, -146]]); } });
         },
         update: (g, dt) => {
           if (!placed) return; const was = clock; clock += dt; g.detail = `${Math.max(0, Math.ceil(8 - clock))}`;
@@ -165,7 +166,7 @@ export function treeline(): MissionDef<Game> {
         id: 'hold', text: 'Start the line', spawn: { x: 4.6, y: 0, z: -254.6, yaw: 2.6 }, marker: (g) => (live ? null : { ...g.valley.desk, y: 1.5 }),
         enter: (g) => {
           g.arm('rifle', 48); live = false; clock = 0; g.drop('ammo', 1.8, -258.6); g.drop('stim', 11, -258.6); g.drop('ammo', -4, -247); g.drop('ammo', 12.5, -251.5);
-          g.interact({ at: g.valley.desk, radius: 1.8, text: 'Start the line', hold: 1.5, done: () => { live = true; g.play('breaker'); g.say(...radio('It is charging. Do not let anybody touch that desk.')); } });
+          g.interact({ at: g.valley.desk, panel: g.valley.panels.starter, radius: 1.8, text: 'Start the line', hold: 1.5, done: () => { live = true; g.play('breaker'); g.say(...radio('It is charging. Do not let anybody touch that desk.')); } });
         },
         update: (g, dt) => {
           if (!live) return; clock += dt;

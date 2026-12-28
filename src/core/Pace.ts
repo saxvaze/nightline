@@ -17,11 +17,15 @@ export class Pace {
   /** What counts as late. Longer once the phone turns out to show no more than 30 pictures a second. */
   private limit = LATE;
   private steady = 0;
+  /** Even the plainest level is too slow here: seconds of late frames there. */
+  private spent = 0;
+  /** No loss of sharpness helps this computer. It needs a plainer picture altogether. */
+  get beaten() { return this.spent > 4; }
 
   /** `saver`: this may be a phone that holds itself to 30 a second to save its battery. No loss of sharpness helps there. */
   constructor(readonly levels: number, private saver = false) {}
 
-  reset() { this.limit = LATE; this.steady = 0; this.level = 0; this.late = this.calm = 0; this.wait = 12; this.sinceUp = 99; }
+  reset() { this.spent = 0; this.limit = LATE; this.steady = 0; this.level = 0; this.late = this.calm = 0; this.wait = 12; this.sinceUp = 99; }
 
   /** Takes the time since the last frame. True when the level has changed. */
   note(ms: number): boolean {
@@ -33,6 +37,7 @@ export class Pace {
       this.steady = ms > 31 && ms < 36 ? this.steady + secs : Math.max(0, this.steady - secs * 4);
       if (this.steady > 3) { this.limit = 40; this.level = 0; this.late = this.calm = 0; return true; } // Even the plainest picture comes at exactly this rate
     }
+    if (this.level === this.levels - 1) this.spent = ms > this.limit ? this.spent + secs : Math.max(0, this.spent - secs * 0.5);
     if (this.late > 0.8 && this.level < this.levels - 1) {
       if (this.sinceUp < 6) this.wait = Math.min(240, this.wait * 2);
       this.level++; this.late = this.calm = 0; return true;

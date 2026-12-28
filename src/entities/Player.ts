@@ -8,12 +8,16 @@ import type { Materials } from '../world/materials';
 import { DUE, glide, nextBeat, rise, settled } from '../world/motion';
 import { clamp, damp, lerp } from '../world/random';
 import { gait } from './gait';
+import { pointPose, type Arm, type Pose } from './hands';
 import { RELOADS, reloadPose, type ReloadSound } from './reload';
 import { WEAPONS, WEAPON_ORDER, weaponModel, type WeaponModel, type WeaponSpec } from './weapons';
 
 export const STILL: ShakeFrame = { roll: 0, pitch: 0, yaw: 0, x: 0, y: 0, push: 0, spread: 0, jolt: 0 };
 const M = new THREE.Matrix4(), E = new THREE.Vector3();
 const TURN = new THREE.Quaternion(), EULER = new THREE.Euler();
+/** For the hand that presses something: where the fingertip is from its wrist, and where the arm comes from. */
+const FINGER = new THREE.Vector3(0.034, 0.004, -0.176), SHOULDER = new THREE.Vector3(-0.17, -0.3, -0.06), AHEAD = new THREE.Vector3(0, 0, -1), ONE = new THREE.Vector3(1, 1, 1), TIP = new THREE.Vector3(), WAY = new THREE.Vector3(), BACK = new THREE.Matrix4();
+let pointing: Pose | null = null;
 const RADIUS = 0.36, STAND = 1.68, DUCK = 1.02, MAX_STIMS = 3, REGEN = 50;
 
 export interface PlayerEvents {
@@ -64,6 +68,10 @@ export class Player {
   private rush = 0;
   /** Leans the gun into a sidestep, rolls it a little differently with every shot, and keeps the muzzle warm after a burst. */
   private lean = 0;
+  /** What the free hand is reaching for, in the world, and how far along the press is. The gun drops out of the way meanwhile. */
+  readonly touching = { at: null as THREE.Vector3 | null, k: 0 };
+  private reachOut = 0;
+  private readonly touched = new THREE.Vector3();
   private twist = 0;
   private heat = 0;
   private sinceDraw = 9;
@@ -240,6 +248,14 @@ export class Player {
     return m.muzzle.clone().applyMatrix4(m.root.matrixWorld);
   }
 
+  /** Takes the left hand off the gun and puts its first finger on what is being used. */
+  private pointAt(m: WeaponModel, left: Arm, from: Pose, k: number) {
+    const far = this.touched.length(), tip = TIP.copy(this.touched).multiplyScalar(Math.min(far - 0.015, 0.5 + Math.min(1, this.touching.k * 12) * 0.035) / far);
+    TURN.setFromUnitVectors(AHEAD, WAY.copy(tip).sub(SHOULDER).normalize()); WAY.copy(FINGER).applyQuaternion(TURN).negate().add(tip);
+    m.root.updateMatrix(); M.compose(WAY, TURN, ONE).premultiply(BACK.copy(m.root.matrix).invert()).decompose(WAY, TURN, E);
+    m.hand.position.lerp(WAY, k); m.hand.quaternion.slerp(TURN, k); left.set(from, (pointing ??= pointPose()), k);
+  }
+
   /** Puts the camera at the player's eyes and the gun in front of it. */
   pose(dt: number, cam: THREE.PerspectiveCamera, set: Settings, shake: ShakeFrame) {
     this.idle += dt;
@@ -255,6 +271,10 @@ export class Player {
 
     for (const [id, m] of this.models) m.root.visible = id === this.weapon && this.alive;
     const m = this.models.get(this.weapon)!, spec = this.spec;
+    // A hand that goes out to a panel, unless it is busy or the panel is not in front of the player
+    if (this.touching.at) { cam.updateMatrixWorld(); this.touched.copy(this.touching.at); cam.worldToLocal(this.touched); }
+    const seen = -this.touched.z > 0.25 && Math.abs(this.touched.x) < -this.touched.z * 1.1, busy = this.reloadLeft > 0 || this.swap > 0.05 || this.stimAnim > 0 || this.sinceShot < 0.3;
+    this.reachOut = busy ? damp(this.reachOut, 0, 20, dt) : damp(this.reachOut, this.touching.at && seen ? 1 : 0, this.touching.at ? 11 : 8, dt); const out = m.arms && this.reachOut > 0.002 ? this.reachOut * this.reachOut * (3 - 2 * this.reachOut) : 0;
     // The gun drifts with the breath. `loose` is nothing at all when aiming, so none of this moves the sights.
     const loose = (1 - aim) ** 2, breathe = Math.sin(this.idle * 1.6) * 0.0022 * free, drift = Math.sin(this.idle * 0.83 + 1) * loose, sag = Math.sin(this.idle * 1.6 - 0.7) * loose, settle = Math.sin(this.sinceDraw * 21) * Math.exp(-this.sinceDraw * 9) * loose, { lean } = this;
     const k = this.reloadLeft > 0 ? 1 - this.reloadLeft / spec.reload : 0, load = reloadPose(spec.id, k), [gx, gy, gz, grx, gry, grz] = load.gun;
@@ -265,11 +285,11 @@ export class Player {
     const x = lerp(big?.[0] ?? (short ? 0.15 : 0.165), m.aside ?? 0, aim), y = lerp(big?.[1] ?? (short ? -0.142 : -0.165), -m.sight, aim), z = lerp(big?.[2] ?? (spec.id === 'shotgun' ? -0.3 : short ? -0.41 : -0.36), big?.[3] ?? (short ? -0.42 : spec.id === 'rifle' ? -0.335 : -0.37), aim);
     const work = spec.id === 'shotgun' && this.cooldown > 0 ? clamp(1 - Math.abs(spec.gap - this.cooldown - 0.5) * 5, 0, 1) : 0; // The pump, between two shots
     m.root.position.set(
-      x + drift * 0.0018 - lean * 0.007 * loose + bobX * 0.7 + this.swayX * free + shake.x * 0.4 * free + gx - s * 0.05 * long + swing * 0.03,
-      y - g.y * 0.5 + breathe + this.swayY * free + gy - stow * 0.32 - settle * 0.012 - heal * 0.25 - shake.y * 0.8 * free - s * 0.045 + hop * 0.03 - thud * 0.016,
-      z + stow * 0.05 + this.kickBack * (spec.id === 'launcher' ? 0.15 : spec.id === 'shotgun' ? 0.1 : spec.id === 'rifle' ? 0.052 : 0.045) + gz + s * 0.05);
+      x + out * 0.05 + drift * 0.0018 - lean * 0.007 * loose + bobX * 0.7 + this.swayX * free + shake.x * 0.4 * free + gx - s * 0.05 * long + swing * 0.03,
+      y - out * 0.085 - g.y * 0.5 + breathe + this.swayY * free + gy - stow * 0.32 - settle * 0.012 - heal * 0.25 - shake.y * 0.8 * free - s * 0.045 + hop * 0.03 - thud * 0.016,
+      z + out * 0.05 + stow * 0.05 + this.kickBack * (spec.id === 'launcher' ? 0.15 : spec.id === 'shotgun' ? 0.1 : spec.id === 'rifle' ? 0.052 : 0.045) + gz + s * 0.05);
     m.root.rotation.set(
-      this.kickBack * (spec.id === 'launcher' ? 0.34 : spec.id === 'shotgun' ? 0.2 : spec.id === 'rifle' ? 0.062 : 0.09) * (1 - aim * 0.6) - stow * 0.75 - settle * 0.05 + sag * 0.0045 - work * 0.05 * loose + grx - heal * 0.5 - s * 0.16 * long + hop * 0.07 - thud * 0.05,
+      this.kickBack * (spec.id === 'launcher' ? 0.34 : spec.id === 'shotgun' ? 0.2 : spec.id === 'rifle' ? 0.062 : 0.09) * (1 - aim * 0.6) - stow * 0.75 - settle * 0.05 + sag * 0.0045 - work * 0.05 * loose + grx + out * 0.16 - heal * 0.5 - s * 0.16 * long + hop * 0.07 - thud * 0.05,
       this.swayX * 1.4 * free + gry + stow * 0.45 + drift * 0.006 + this.kickBack * this.twist * 0.018 * loose + lerp(0.035, 0, aim) + s * 0.62 * long + swing * 0.07,
       -this.swayX * 1.6 * free + grz + (big?.[4] ?? 0) * loose + stow * 0.4 - lean * 0.045 * loose + drift * 0.007 + this.kickBack * this.twist * 0.06 * loose + work * 0.1 * loose + shake.roll * 0.6 * free + s * 0.2 + swing * 0.09);
     // A heavy weapon wanders about the eye, sight and all: it shoots where it points, not where the player looks
@@ -279,7 +299,7 @@ export class Player {
     m.hand.position.set(load.hand[0], load.hand[1], load.hand[2] + pump); m.hand.rotation.set(load.hand[3], load.hand[4], load.hand[5]);
     if (m.arms) {
       const { right, left, poses } = m.arms, [a, b, t] = load.fingers;
-      left.set(poses[a], poses[b], t); right.squeeze = clamp(1 - this.sinceShot * 9, 0, 1); right.set(m.arms.trigger);
+      left.set(poses[a], poses[b], t); if (out) this.pointAt(m, left, poses[a], out); right.squeeze = clamp(1 - this.sinceShot * 9, 0, 1); right.set(m.arms.trigger);
       // Elbows stay at the player's sides, whatever the gun does
       m.root.updateMatrix(); M.copy(m.root.matrix).invert(); right.reach(E.copy(right.elbow).applyMatrix4(M));
       m.hand.updateMatrix(); left.reach(E.copy(left.elbow).applyMatrix4(M).applyMatrix4(M.copy(m.hand.matrix).invert()));

@@ -44,7 +44,7 @@ export function whiteout(): MissionDef<Game> {
         enter: (g) => {
           clock = 0; crew(g, 'hut'); g.drop('stim', 0.6, -115); g.drop('ammo', 2.6, -121.4); g.drop('ammo', -4.4, -116.6);
           g.say(...radio('The relay has no power. The generator is in that hut.'));
-          g.interact({ at: g.mountain.generator, radius: 1.7, text: 'Start the generator', hold: 1.4, done: () => { started = true; g.play('engine'); g.say(...radio('It needs a minute to warm up. They will have heard that.')); } });
+          g.interact({ at: g.mountain.generator, panel: g.mountain.panels.starter, radius: 1.7, text: 'Start the generator', hold: 1.4, done: () => { started = true; g.play('engine'); g.say(...radio('It needs a minute to warm up. They will have heard that.')); } });
         },
         update: (g, dt) => {
           if (!started) return;
@@ -71,7 +71,7 @@ export function whiteout(): MissionDef<Game> {
         id: 'send', text: 'Send the broadcast', spawn: { x: 1.4, y: 0, z: -244.6, yaw: 1.2 }, marker: (g) => (sent ? null : { ...g.mountain.console, y: 1.5 }),
         enter: (g) => {
           clock = 0; g.drop('stim', -5.6, -238.4); g.drop('ammo', 5.4, -246.4); g.drop('ammo', -10, -246.4); g.drop('ammo', 1, -236.4);
-          g.interact({ at: g.mountain.console, radius: 1.8, text: 'Send the proof', hold: 1.6, done: () => { sent = true; g.mountain.storm.set('peak'); g.mountain.setOnAir('sending'); g.say(...radio('It is going out. Slowly. Keep them off that desk.')); } });
+          g.interact({ at: g.mountain.console, panel: g.mountain.panels.sender, radius: 1.8, text: 'Send the proof', hold: 1.6, done: () => { sent = true; g.mountain.storm.set('peak'); g.mountain.setOnAir('sending'); g.say(...radio('It is going out. Slowly. Keep them off that desk.')); } });
         },
         update: (g, dt) => {
           if (!sent) return;

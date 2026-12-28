@@ -428,6 +428,10 @@ export class Sound {
   land(kind: Floor) { this.step(kind, true); const o = this.out(undefined, 0.4); this.tone(o, 'sine', 115, 38, 0.16, 0.9); this.hiss(o, 0.16, 0.4, kind === 'wet' ? 'bandpass' : 'lowpass', 1500, 500); }
   pickup() { const o = this.out(undefined, 0.26); this.hiss(o, 0.03, 0.8, 'bandpass', 2100, 1300, 1.8); this.hiss(o, 0.025, 0.55, 'bandpass', 3000, 2200, 2.4, 0.055); this.tone(o, 'sine', 180, 85, 0.07, 0.5); this.tone(o, 'triangle', 520, 780, 0.08, 0.5); this.tone(o, 'triangle', 780, 1180, 0.12, 0.5, 0.07); }
   stim() { const o = this.out(undefined, 0.4); this.hiss(o, 0.22, 0.5, 'highpass', 3000, 6000); this.tone(o, 'sine', 300, 620, 0.35, 0.4, 0.1); }
+  /** A panel under a finger: short steps that climb with `k`. */
+  work(k: number) { const o = this.out(undefined, 0.09); this.tone(o, 'sine', 420 + k * 460, 440 + k * 480, 0.05, 0.5); this.tone(o, 'triangle', 1500 + k * 500, 1400 + k * 500, 0.018, 0.22); }
+  /** It took: a low knock and two notes, the second a fifth up. */
+  accept() { const o = this.out(undefined, 0.17); this.tone(o, 'sine', 130, 60, 0.12, 0.7); this.tone(o, 'triangle', 660, 660, 0.09, 0.4, 0.02); this.tone(o, 'triangle', 990, 990, 0.2, 0.42, 0.1); }
   ui(good = true) { const o = this.out(undefined, 0.16); this.tone(o, 'square', good ? 660 : 300, good ? 880 : 200, 0.05, 0.4); }
   /** A carriage door: the air lets go, the leaf runs, and it lands in its frame. */
   door() { const o = this.out(undefined, 0.42, { room: true }); this.hiss(o, 0.09, 0.12, 'highpass', 2600, 3800); this.hiss(o, 0.46, 0.5, 'bandpass', 500, 1700, 1.5, 0.03); this.tone(o, 'sawtooth', 70, 110, 0.4, 0.14); this.tone(o, 'sine', 118, 52, 0.11, 0.55, 0.42); this.hiss(o, 0.035, 0.42, 'bandpass', 1300, 700, 1.6, 0.42); }

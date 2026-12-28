@@ -76,7 +76,7 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
         float stain = mNoise(vObj * 4.3) * 0.65 + mNoise(vObj * 11.0) * 0.35;
         float fine = close > 0.0 ? mNoise(vObj * 95.0) - 0.5 : 0.0;
         float rough = smoothstep(0.3, 0.9, vSurf.x), cloth = is(0.95), stone = is(0.93), timber = is(0.85), plate = is(0.34), skinny = is(0.58) + is(0.55);
-        float paint = is(0.27), steel = is(0.3), alu = is(0.42), poly = is(0.68), carbon = is(0.22), rip = is(0.9), web = is(0.97), velvet = is(0.88), snowy = is(0.76), icy = is(0.09), rocky = is(0.91), barky = is(0.87), tyre = is(0.8), wreck = is(0.64), poured = is(0.73);
+        float paint = is(0.27), steel = is(0.3), alu = is(0.42), poly = is(0.68), carbon = is(0.22), rip = is(0.9), web = is(0.97), velvet = is(0.88), snowy = is(0.76), icy = is(0.09), rocky = is(0.91), barky = is(0.87), tyre = is(0.8), wreck = is(0.64), poured = is(0.73), satin = is(0.5);
         vec3 face = abs(vObjN); vec2 flat2 = face.y > max(face.x, face.z) ? vObj.xz : face.x > face.z ? vObj.zy : vObj.xy;
         // How sharply the surface turns, in 1/metres. Rounded edges are where metal wears bright and paint goes first.
         float turn = length(fwidth(vNormal)) / max(length(fwidth(vViewPosition)), 1e-5), edge = smoothstep(50.0, 220.0, turn) * touch;
@@ -87,6 +87,12 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
           float big = mNoise(vObj * 1.3 + 9.0) * 0.5 + mNoise(vObj * 4.7) * 0.32 + mNoise(vObj * 15.0) * 0.18, run = mNoise(vObj * vec3(17.0, 0.9, 17.0)) * steepness;
           rust = smoothstep(0.0, 0.1, big + run * 0.16 + edge * 0.2 + (fine * 0.12) - 0.80 + vSurf.y * 0.52);
           frost = smoothstep(0.35, 0.95, vObjN.y) * smoothstep(0.34, 0.6, mNoise(vObj * 2.6 + 4.0) * 0.6 + mNoise(vObj * 13.0) * 0.4);
+        }
+        // Painted sheet: scratches both ways, dirt that ran down it, dust on what faces up
+        float scuff = 0.0, grime = 0.0;
+        if (satin + plate > 0.5 && far < 16.0) {
+          grime = smoothstep(0.46, 0.82, mNoise(vObj * vec3(8.0, 0.55, 8.0)) * 0.62 + mNoise(vObj * vec3(27.0, 1.3, 27.0)) * 0.38) * steepness * (1.0 - smoothstep(9.0, 16.0, far));
+          if (touch > 0.0) scuff = smoothstep(0.80, 0.84, max(mNoise(vec3(flat2.x * 9.0 + flat2.y * 3.0, flat2.y * 210.0 - flat2.x * 60.0, 1.0)), mNoise(vec3(flat2.y * 7.0, flat2.x * 260.0 + flat2.y * 90.0, 5.0)))) * smoothstep(0.42, 0.62, mNoise(vObj * 3.7 + 2.0)) * touch;
         }
         // Small height map of the surface itself: folds and weave, pores, wood grain, hammered metal.
         float bump = 0.0;
@@ -106,6 +112,7 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
           else if (barky > 0.5) bump = (abs(mNoise(vObj * vec3(24.0, 4.5, 24.0)) - 0.5) * 0.022 + mNoise(vObj * 90.0) * 0.0016) * close;
           else if (wreck > 0.5) bump = (rust * (mNoise(vObj * 60.0) * 0.0022 - 0.0012) + mNoise(vObj * 5.0) * 0.006 + frost * mNoise(vObj * 120.0) * 0.0012) * close;
           else if (poured > 0.5) bump = (mNoise(vObj * 70.0) * 0.0012 - 0.004 * steepness * smoothstep(0.93, 0.99, abs(fract(vObj.y * 5.0) * 2.0 - 1.0)) + mNoise(vObj * vec3(5.0, 40.0, 5.0)) * 0.002) * close;
+          else if (satin > 0.5) bump = (mNoise(vObj * 240.0) * 0.00009 - 0.00022 * scuff) * touch + mNoise(vObj * 2.6) * 0.0022 * close;
           else if (tyre > 0.5) bump = mNoise(vObj * 190.0) * 0.00012 * touch;
           else if (vSurf.y > 0.8 && vSurf.x > 0.2) bump = mNoise(vObj * vec3(60.0, 420.0, 26.0)) * 0.00016 * touch;
         }
@@ -116,6 +123,7 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
         // Bare metal along rounded edges
         float bare = edge * (steel * 0.85 + alu * 0.4 + plate * 0.75 + is(0.5) * 0.45);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.43, 0.45), bare);
+        diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.34 * grime), diffuseColor.rgb * 0.7 + vec3(0.07, 0.072, 0.078), scuff * 0.6);
         // Twill: two directions of thread that catch the light in turn
         if (carbon > 0.5) { vec2 k = floor(flat2 * 420.0); float up = step(1.5, mod(k.x + k.y * 2.0, 4.0)); diffuseColor.rgb *= mix(1.0, 0.45 + 1.1 * up, touch); }
         // Flakes in the paint, each at its own angle
@@ -156,7 +164,7 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
           diffuseColor.rgb *= 1.0 - soak * rough * 0.38 * smoothstep(-0.2, 0.9, vObjN.y);
         }`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(vSurf.x + (stain - 0.5) * 0.16 + chip * 0.2 - soak * rough * 0.3 * smoothstep(-0.2, 0.9, vObjN.y), 0.04, 1.0);
-        roughnessFactor = mix(mix(roughnessFactor, 0.24, bare), 0.05, bead); roughnessFactor -= flake * 0.1; if (wreck > 0.5) roughnessFactor = mix(roughnessFactor, 0.92, max(rust, frost));
+        roughnessFactor = mix(mix(roughnessFactor + grime * 0.16 - scuff * 0.1, 0.24, bare), 0.05, bead); roughnessFactor -= flake * 0.1; if (wreck > 0.5) roughnessFactor = mix(roughnessFactor, 0.92, max(rust, frost));
         if (snowy > 0.5 && touch > 0.0) roughnessFactor -= 0.5 * step(0.93, mHash(floor(vObj * 420.0))) * touch;`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = wreck > 0.5 ? 0.12 : mix(vSurf.y, 0.75, max(chip, bare));')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

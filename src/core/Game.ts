@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { TouchPanel } from '../world/touchPanel';
 import { Effects } from '../entities/Effects';
 import { Gunship } from '../entities/gunship';
 import { Enemy, type Arena, type EnemyKind } from '../entities/Enemy';
@@ -46,7 +47,7 @@ import type { View } from './View';
 /** `act` is what the speaker does with their hands, when the player can see them. */
 export interface Line { who: string; text: string; secs?: number; act?: Act }
 const secsOf = (l: Line) => l.secs ?? 1.4 + l.text.length * 0.052;
-export interface Interaction { at: THREE.Vector3; radius: number; text: string; hold: number; done: () => void }
+export interface Interaction { at: THREE.Vector3; radius: number; text: string; hold: number; done: () => void; /** The glass to press, if it has one: it shows how far along it is. */ panel?: TouchPanel; /** What the hand goes to, where that is not `at`. */ spot?: THREE.Vector3 }
 interface Pickup { kind: 'ammo' | 'stim' | WeaponId; object: THREE.Object3D; pos: THREE.Vector3; age: number; /** Whoever dropped it: it jumps from there to its place. */ from?: THREE.Vector3 }
 
 /** Damage is counted in pistol shots when it hits a thing and not a person. */
@@ -95,6 +96,7 @@ export class Game {
   private lineLeft = 0;
   private use: Interaction | null = null;
   private held = 0;
+  private ticks = 0;
   private spawned = new Set<string>();
   private shake = new TrainShake();
   private wind = new StormShake();
@@ -138,7 +140,7 @@ export class Game {
     this.damage = new Damage(this.map, this.fx, sound); // Before anybody walks in: it only knows what belongs to the map
     const { scene } = this.map;
     this.shotProps = new ShotProps(this.map.mats); shadowed(this.shotProps.root); scene.add(this.shotProps.root);
-    scene.add(this.fx.group, view.camera);
+    scene.add(this.fx.group, view.camera); for (const o of [this.shotProps.root, this.fx.group, view.camera]) o.userData.moves = true;
     shadowed(this.player.rig, false); // The gun takes shadows but casts none: there is no body to go with it
     view.camera.add(this.player.rig);
     view.setScene(scene, this.map.mirror, [...this.map.unmirrored, this.player.rig, ...this.fx.unmirrored]);
@@ -210,7 +212,7 @@ export class Game {
   spawn(kind: EnemyKind, x: number, z: number, o: { yaw?: number; alert?: boolean; group?: string } = {}): Enemy {
     const e = new Enemy(kind, this.map.mats, x, kind === 'drone' ? 3.2 : 0, z, o.yaw ?? 0);
     e.alert = o.alert ?? false; e.group = o.group ?? '';
-    this.enemies.push(e); shadowed(e.object); this.map.scene.add(e.object);
+    this.enemies.push(e); shadowed(e.object); e.object.userData.moves = true; this.map.scene.add(e.object);
     return e;
   }
   /** Runs a spawner once per mission run, however many objectives ask for it. */
@@ -226,12 +228,12 @@ export class Game {
   say(...lines: Line[]) { this.lines.push(...lines); }
   get talking() { return this.lines.length > 0; }
   near(x: number, z: number, r: number) { return Math.hypot(this.player.pos.x - x, this.player.pos.z - z) < r; }
-  interact(i: Interaction | null) { this.use = i; this.held = 0; }
+  interact(i: Interaction | null) { if (this.use?.panel) { this.use.panel.wanted = false; this.use.panel.held = 0; } this.use = i; this.held = this.ticks = 0; this.player.touching.at = null; if (i?.panel) i.panel.wanted = true; }
   /** Puts Mako in the world, looking towards `yaw`. */
-  meet(x: number, z: number, yaw: number) { this.mako = new Mako(this.map.mats, x, z, yaw); shadowed(this.mako.root); this.map.scene.add(this.mako.root); }
+  meet(x: number, z: number, yaw: number) { this.mako = new Mako(this.map.mats, x, z, yaw); shadowed(this.mako.root); this.mako.root.userData.moves = true; this.map.scene.add(this.mako.root); }
   drop(kind: Pickup['kind'], x: number, z: number, y = 0, from?: THREE.Vector3) {
     const g = this.pickup(kind); g.position.set(x, y + 0.28, z);
-    this.map.scene.add(g); this.pickups.push({ kind, object: g, pos: g.position.clone(), age: 0, from }); if (from) g.position.copy(from);
+    g.userData.moves = true; this.map.scene.add(g); this.pickups.push({ kind, object: g, pos: g.position.clone(), age: 0, from }); if (from) g.position.copy(from);
   }
   private pickup(kind: Pickup['kind']) {
     const g = new THREE.Group(), glow = new THREE.Color(kind === 'stim' ? '#4dffa0' : kind === 'ammo' ? '#ffd23f' : '#35e0ff');
@@ -269,7 +271,7 @@ export class Game {
   }
   /** Fire, noise, broken glass, and harm to everybody near it who is not behind something. */
   explode(at: THREE.Vector3, r: number, harm: number, mine = false) {
-    this.fx.burst(at); this.fx.burst(at.clone().add(new THREE.Vector3(0.5, 0.5, -0.3))); this.damage.blast(at, r * 1.6); this.sound.explode(at);
+    this.fx.burst(at, this.map.collision.level); this.fx.burst(at.clone().add(new THREE.Vector3(0.5, 0.5, -0.3)), this.map.collision.level); this.damage.blast(at, r * 1.6); this.sound.explode(at);
     const p = this.player, d = p.eye().distanceTo(at), free = (to: THREE.Vector3) => this.map.collision.clear({ x: at.x, y: at.y + 0.5, z: at.z }, to);
     this.jolt = Math.max(this.jolt, Math.min(0.9, 9 / (d + 4)) * this.save.data.settings.shake);
     if (d < r && this.exposed && free(p.eye())) this.wound(harm * (1 - (d / r) * 0.75) * (mine ? 0.6 : 1), at, 'guard');
@@ -406,7 +408,7 @@ export class Game {
     if (open) { this.fx.bodyHit(end, back, s.engineAt(part as 0 | 1), '#ffb02e', false); this.stats.hits++; }
     this.hud.hit(open, r !== 'hurt'); this.sound.hit(open);
     if (r === 'hurt') return;
-    const at = s.engineAt(part as 0 | 1); for (let i = 0; i < 3; i++) this.fx.burst(at); this.damage.blast(at, 11); this.sound.explode(at); this.sound.kill();
+    const at = s.engineAt(part as 0 | 1); for (let i = 0; i < 3; i++) this.fx.burst(at, this.map.collision.level); this.damage.blast(at, 11); this.sound.explode(at); this.sound.kill();
     this.toast(r === 'down' ? 'Gunship down' : 'Engine out'); if (r === 'down') this.stats.kills++;
   }
 
@@ -458,7 +460,7 @@ export class Game {
 
   private onKill(e: Enemy, tint: string, shown = false) {
     this.stats.kills++;
-    if (e.kind === 'drone') { this.fx.burst(e.pos); this.damage.blast(e.pos, 6); this.sound.explode(e.pos); } else if (!shown) this.fx.shutdown(this.middle(e), tint); // Its ring would cover the fall
+    if (e.kind === 'drone') { this.fx.burst(e.pos, this.map.collision.level); this.damage.blast(e.pos, 6); this.sound.explode(e.pos); } else if (!shown) this.fx.shutdown(this.middle(e), tint); // Its ring would cover the fall
   }
 
   private loot(e: Enemy) {
@@ -627,7 +629,7 @@ export class Game {
 
   private frameCamera(dt: number) {
     const cam = this.view.camera, u = this.view.grade.uniforms;
-    this.player.pose(dt, cam, this.save.data.settings, this.frame);
+    this.player.pose(dt, cam, this.save.data.settings, this.frame); this.pinPrompt(cam);
     cam.updateMatrixWorld(true);
     this.hurtGlow = Math.max(0, this.hurtGlow - dt * 1.3);
     const low = this.player.health < 35 ? 1 - this.player.health / 35 : 0;
@@ -704,12 +706,22 @@ export class Game {
     }
   }
 
+  /** What the hand reaches for: the button, or the thing itself at the height of the hands. */
+  private spotOf(u: Interaction) { return (u.panel ? u.panel.spot : u.spot)?.clone() ?? new THREE.Vector3(u.at.x, u.at.y > 0.3 ? u.at.y : this.player.pos.y + 1.1, u.at.z); }
+  /** Hangs the line of text under the thing it is about. */
+  private pinPrompt(cam: THREE.PerspectiveCamera) {
+    if (!this.use || this.input.touch) return; cam.updateMatrixWorld(); const p = this.spotOf(this.use); p.y -= this.use.panel ? 0.17 : 0.1; p.project(cam); this.hud.pin(p.z < 1 && Math.abs(p.x) < 0.8 && Math.abs(p.y) < 0.8 ? p.x : null, p.y);
+  }
+
   private interactions(dt: number) {
     const u = this.use;
-    if (!u || Math.hypot(u.at.x - this.player.pos.x, u.at.z - this.player.pos.z) > u.radius || !this.player.alive) { this.held = 0; this.hud.prompt('', 0); return; }
-    this.held = this.input.is('use') ? this.held + dt : Math.max(0, this.held - dt * 3);
-    this.hud.prompt(u.text, u.hold ? Math.min(1, this.held / u.hold) : 0, u.hold > 0.3);
-    if (this.held >= u.hold && this.input.is('use')) { this.use = null; this.held = 0; this.sound.ui(); this.hud.prompt('', 0); u.done(); }
+    if (!u || Math.hypot(u.at.x - this.player.pos.x, u.at.z - this.player.pos.z) > u.radius || !this.player.alive) { this.held = this.ticks = 0; if (u?.panel) u.panel.held = 0; this.player.touching.at = null; this.hud.prompt('', 0); return; }
+    const pressed = this.input.is('use'), hand = this.player.touching; this.held = pressed ? this.held + dt : Math.max(0, this.held - dt * 3); const k = u.hold ? Math.min(1, this.held / u.hold) : 0;
+    this.hud.prompt(u.text, k, u.hold > 0.3); if (u.panel) u.panel.held = k;
+    hand.at = pressed && u.hold > 0.3 ? this.spotOf(u) : null; hand.k = k;
+    // It answers as it fills: eight steps, each a little higher
+    if (pressed && u.hold > 0.3) { const n = Math.floor(k * 8); if (n > this.ticks) this.sound.work(n / 8); this.ticks = n; } else this.ticks = Math.floor(k * 8);
+    if (this.held >= u.hold && pressed) { this.use = null; this.held = this.ticks = 0; hand.at = null; u.panel?.finish(); if (u.hold > 0.3) this.sound.accept(); else this.sound.ui(); this.hud.prompt('', 0); u.done(); }
   }
 
   private talk(dt: number) {

@@ -503,6 +503,10 @@ export class Effects {
     const c = new THREE.Color(tint), at = { x: p.x + back.x * 0.06, y: p.y + back.y * 0.06, z: p.z + back.z * 0.06 };
     this.glyph(2, at, c, head ? 0.62 : 0.5, 0.26);
     this.shards(p, back, c.clone().multiplyScalar(3), full ? 7 : 3, 3.4);
+    // Splinters of the plate and hot metal come back along the way of the shot
+    const floor = Math.min(p.y - 0.3, middle.y - 1.05);
+    for (let i = 0, k = full ? 4 : 1; i < k; i++) { const v = 1 + Math.random() * 2.6, q = 0.007 + Math.random() * 0.014; this.chip(i % 2 ? SHARD.metal : SHARD.plastic, at, back.x * v + rnd(1.3), 0.6 + Math.random() * 2, back.z * v + rnd(1.3), SHADE.setScalar(0.12 + Math.random() * 0.3), q, q * 0.3, q * 1.5, 1.4 + Math.random(), floor, back); }
+    for (let i = 0, k = full ? 5 : 2; i < k; i++) { const v = 2 + Math.random() * 4.5; this.streak(at, back.x * v + rnd(1.8), Math.random() * 3, back.z * v + rnd(1.8), TONE.setRGB(4.2, 3.1, 2), 0.004 + Math.random() * 0.005, 0.2 + Math.random() * 0.35, floor, true); }
     if (!full) return;
     if (head) this.glyph(1, at, new THREE.Color('#ffffff'), 0.75, 0.22);
     for (let i = 0; i < 2; i++) this.arc(at, { x: middle.x + rnd(0.3), y: middle.y + rnd(0.55), z: middle.z + rnd(0.3) }, c, 0.14);
@@ -512,9 +516,12 @@ export class Effects {
   /** Somebody goes down: their gear shorts out. */
   shutdown(middle: P3, tint: string) {
     const c = new THREE.Color(tint), ground = { x: middle.x, y: Math.max(0.05, middle.y - 1), z: middle.z };
-    this.glyph(1, middle, c, 2.2, 0.38); this.glyph(1, ground, c, 2.8, 0.55, UP);
+    this.glyph(1, ground, c, 2.4, 0.5, UP);
     for (let i = 0; i < 5; i++) this.arc({ x: middle.x + rnd(0.25), y: middle.y + 0.6, z: middle.z + rnd(0.25) }, { x: middle.x + rnd(0.6), y: ground.y + Math.random() * 0.5, z: middle.z + rnd(0.6) }, c, 0.18 + Math.random() * 0.26, 0.13);
     for (let i = 0; i < 22; i++) this.particle({ x: middle.x + rnd(0.3), y: middle.y + rnd(0.7), z: middle.z + rnd(0.3) }, rnd(0.5), 0.4 + Math.random() * 1.6, rnd(0.5), c.clone().multiplyScalar(2.4), 0.012 + Math.random() * 0.02, 0.5 + Math.random() * 0.7, -0.6, true);
+    // The pack burns out: sparks fall from it and a thin smoke goes up
+    for (let i = 0; i < 12; i++) this.streak({ x: middle.x + rnd(0.15), y: middle.y + 0.2, z: middle.z + rnd(0.15) }, rnd(2.4), Math.random() * 2.6, rnd(2.4), TONE.setRGB(4.2, 3.1, 2), 0.005 + Math.random() * 0.006, 0.4 + Math.random() * 0.6, ground.y, true);
+    this.lit(middle, SHADE2); SHADE2.multiplyScalar(0.4).addScalar(0.008); for (let i = 0; i < 3; i++) this.puff({ x: middle.x + rnd(0.2), y: middle.y - 0.1, z: middle.z + rnd(0.2) }, rnd(0.5), 0.6 + i * 0.5, rnd(0.5), SHADE2, 0.4, 0.12, 0.55 + i * 0.12, 1 + i * 0.35, 0.5);
     this.flash(middle, tint, 40);
   }
 
@@ -547,14 +554,17 @@ export class Effects {
     this.flash({ x: p.x + d.x * 0.9, y: p.y + d.y * 0.9 + 0.1, z: p.z + d.z * 0.9 }, color, power);
   }
 
-  burst(p: P3) {
-    const blue = new THREE.Color('#58d8ff');
-    this.flash(p, '#9fdcff', 170);
-    this.particle(p, 0, 0, 0, new THREE.Color('#ffc27a').multiplyScalar(5), 1.1, 0.13, 0);
-    this.glyph(0, p, blue, 3.2, 0.16); this.glyph(1, p, blue, 4.4, 0.42); this.glyph(1, p, blue, 5.2, 0.5, UP);
-    for (let i = 0; i < 8; i++) this.arc(p, { x: p.x + rnd(1.3), y: p.y + rnd(1), z: p.z + rnd(1.3) }, blue, 0.15 + Math.random() * 0.3, 0.16);
-    for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, e = Math.random() * 2 - 0.7, s = 2 + Math.random() * 8, cold = i % 2 === 0; this.particle(p, Math.cos(a) * s, e * s * 0.7, Math.sin(a) * s, new THREE.Color(cold ? '#58d8ff' : i % 3 ? '#ff8a3a' : '#ffe0a0').multiplyScalar(3), 0.02 + Math.random() * 0.03, 0.35 + Math.random() * 0.6, 9, cold); }
-    for (let i = 0; i < 9; i++) this.particle(p, rnd(1), Math.random() * 1.4, rnd(1), new THREE.Color('#5d6478').multiplyScalar(0.22), 0.8, 1.1, -0.4);
+  /** A machine blowing up in the air: a white crack, fire that rolls and goes out, its own parts falling, a smear of black smoke. */
+  burst(p: P3, ground = p.y - 2.4) {
+    const blue = SHADE.set('#58d8ff').clone(), some = (a: number, b: number) => a + Math.random() * (b - a), c = new THREE.Color();
+    const soot = this.lit(p, TONE).clone().multiplyScalar(0.28).addScalar(0.01);
+    this.flash(p, '#ffc890', 170); this.glint(p, UP, '#ffe2b8', 2.6); this.glyph(1, p, c.set('#ffd9a0').multiplyScalar(0.5), 3.4, 0.2);
+    for (let i = 0; i < 6; i++) this.arc(p, { x: p.x + rnd(1.3), y: p.y + rnd(1), z: p.z + rnd(1.3) }, blue, some(0.12, 0.4), 0.16);
+    // Smoke first, so that the fire is drawn over it
+    for (let i = 0; i < 6; i++) { const a = some(0, 6.283), v = some(1, 6); this.puff(p, Math.cos(a) * v, some(1, 6), Math.sin(a) * v, soot, 0.9, 0.35, some(1.2, 2), some(1.1, 2.1), some(0.4, 0.9)); }
+    for (let i = 0; i < 9; i++) { const a = some(0, 6.283), v = some(2, 11); this.puff(p, Math.cos(a) * v, some(-3, 7), Math.sin(a) * v, c.set(i % 3 ? '#ff8226' : '#ffd488').multiplyScalar(some(1.4, 3)), 1, 0.3, some(0.7, 1.35), some(0.18, 0.46), some(0.3, 1.2)); }
+    for (let i = 0; i < 34; i++) { const a = some(0, 6.283), v = some(2, 11), cold = i % 4 === 0; this.streak(p, Math.cos(a) * v, some(-3, 7), Math.sin(a) * v, cold ? c.copy(blue).multiplyScalar(3) : c.set(i % 3 ? '#ffb35c' : '#fff0cf').multiplyScalar(3.4), some(0.006, 0.015), some(0.4, 1.3), ground, !cold); }
+    for (let i = 0; i < 14; i++) { const a = some(0, 6.283), v = some(1.2, 6), q = some(0.015, 0.06); this.chip(i % 3 ? SHARD.metal : SHARD.plastic, p, Math.cos(a) * v, some(-0.5, 5), Math.sin(a) * v, c.setScalar(some(0.12, 0.5)), q, q * 0.3, q * some(0.5, 1.6), some(2, 4), ground); }
   }
 
   /** Fire and dust thrown out behind whoever fires the launcher. */

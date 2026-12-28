@@ -7,7 +7,7 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { Blocks, DETAIL } from '../world/detail';
 import { FIELD } from '../world/LampField';
-import { FLAT, SHADOWS, shadowed } from '../world/LightPool';
+import { FLAT, LAMPS, SHADOWS, shadowed } from '../world/LightPool';
 import type { WetMirror } from '../world/WetGround';
 import { Glow } from './Glow';
 import { OcclusionPass } from './Occlusion';
@@ -16,8 +16,8 @@ import { Pace } from './Pace';
 import type { Quality } from './Save';
 
 /** Sharpness at each level of `Pace`, as a share of what the picture quality asks for. */
-const SHARP = [1, 0.86, 0.74, 0.62];
-/** A phone goes further, and from `LEAN` on it also gives up shadows, dark corners and smooth edges. */
+const SHARP = [1, 0.86, 0.74, 0.62, 0.54];
+/** A phone goes further. From `LEAN` on both give up more than sharpness: see `View.level`. */
 const PHONE_SHARP = [1, 0.86, 0.74, 0.7, 0.58, 0.48], LEAN = 3;
 
 /**
@@ -25,17 +25,17 @@ const PHONE_SHARP = [1, 0.86, 0.74, 0.7, 0.58, 0.48], LEAN = 3;
  * which calms small shiny things far better than smoothing their edges. `pixels` is the most the picture may have,
  * `smooth` rounds off the steps in slanted edges, `field` lets all lamps light their surroundings, `shade` is the darkening of corners, `every` how many frames a shadow is kept.
  */
-interface Level { ratio: [number, number]; pixels: number; mirror: number; smooth: boolean; shadows: boolean; field: boolean; shade: number; every: number }
+interface Level { ratio: [number, number]; pixels: number; mirror: number; smooth: boolean; shadows: boolean; field: boolean; shade: number; every: number; /** Real lamps at once. */ lamps: number }
 const QUALITY: Record<Quality, Level> = {
-  low: { ratio: [1, 1], pixels: 9e9, mirror: 0.25, smooth: true, shadows: false, field: false, shade: 0, every: 1 },
-  medium: { ratio: [1, 1.25], pixels: 9e9, mirror: 0.4, smooth: true, shadows: true, field: true, shade: 0.9, every: 2 },
-  high: { ratio: [1.5, 1.75], pixels: 9e9, mirror: 0.5, smooth: true, shadows: true, field: true, shade: 1, every: 1 },
+  low: { ratio: [1, 1], pixels: 9e9, mirror: 0.25, smooth: true, shadows: false, field: true, shade: 0, every: 1, lamps: 6 },
+  medium: { ratio: [1, 1.25], pixels: 9e9, mirror: 0.34, smooth: true, shadows: true, field: true, shade: 0.9, every: 2, lamps: 7 },
+  high: { ratio: [1.5, 1.75], pixels: 9e9, mirror: 0.42, smooth: true, shadows: true, field: true, shade: 1, every: 1, lamps: 8 },
 };
 /** The same names on a phone or tablet. Their screens are small and very dense, so the number of pixels decides and not the ratio. */
 const PHONE: Record<Quality, Level> = {
-  low: { ratio: [1, 1.5], pixels: 0.6e6, mirror: 0.25, smooth: true, shadows: false, field: false, shade: 0, every: 1 },
-  medium: { ratio: [1, 2], pixels: 1.1e6, mirror: 0.3, smooth: true, shadows: false, field: false, shade: 0, every: 1 },
-  high: { ratio: [1, 2], pixels: 1.7e6, mirror: 0.4, smooth: true, shadows: true, field: false, shade: 0.9, every: 2 },
+  low: { ratio: [1, 1.5], pixels: 0.6e6, mirror: 0.25, smooth: true, shadows: false, field: false, shade: 0, every: 1, lamps: 99 },
+  medium: { ratio: [1, 2], pixels: 1.1e6, mirror: 0.3, smooth: true, shadows: false, field: false, shade: 0, every: 1, lamps: 99 },
+  high: { ratio: [1, 2], pixels: 1.7e6, mirror: 0.4, smooth: true, shadows: true, field: false, shade: 0.9, every: 2, lamps: 99 },
 };
 
 const GRADE = {
@@ -115,16 +115,23 @@ export class View {
   /** The numbers in force: those of the chosen quality, less what a struggling phone has given up. */
   private get level(): Level {
     const q = (DETAIL.lite ? PHONE : QUALITY)[this.quality];
-    return this.lean ? { ...q, smooth: false, shadows: false, shade: 0 } : q;
+    if (!this.lean) return q;
+    // A computer gives up only what needs no new shaders: building those would hold up the picture in the middle of a fight
+    return DETAIL.lite ? { ...q, smooth: false, shadows: false, shade: 0 } : { ...q, shade: 0, every: 4, mirror: 0.25 };
   }
-  private get lean() { return DETAIL.lite && this.pace.level >= LEAN; }
+  private get lean() { return this.pace.level >= LEAN; }
+
+  /** What the browser calls the graphics card. Empty where it keeps that to itself. */
+  get card(): string { const gl = this.renderer.getContext(), more = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? ''); }
+  /** Late frames whatever is given up: the next mission should start with a plainer picture. */
+  get beaten() { return this.pace.beaten; }
 
   setQuality(q: Quality) { this.quality = q; this.pace.reset(); this.assemble(); }
 
   private assemble() {
-    const { smooth, shadows, field, shade } = this.level;
+    const { smooth, shadows, field, shade, lamps } = this.level; LAMPS.most = lamps;
     SHADOWS.on = shadows; FIELD.on = field; this.renderer.shadowMap.needsUpdate = true;
-    this.occlusion.strength = shade; this.smoothing.enabled = smooth;
+    this.bloom.share = DETAIL.lite || this.quality !== 'high' ? 0.5 : 1; this.occlusion.strength = shade; this.smoothing.enabled = smooth;
     if (!this.composer) {
       this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
       for (const p of [this.world, this.occlusion, this.bloom, new OutputPass(), this.smoothing, this.grade]) this.composer.addPass(p);
@@ -202,7 +209,16 @@ export class View {
     this.renderer.info.reset();
     if (SHADOWS.on && this.frame++ % this.level.every === 0) this.renderer.shadowMap.needsUpdate = true;
     this.blocks?.update(this.camera.getWorldPosition(this.eye));
+    const moving = !SHADOWS.on && SHADOWS.stale ? this.holdStill() : null;
     this.mirror?.render(this.renderer, this.scene, this.camera, this.time, this.unmirrored);
     this.composer.render(dt);
+    if (moving) for (const o of moving) o.castShadow = true;
+  }
+
+  /** Has the shadow of the moon drawn once, without whatever will have moved on before it is drawn again. */
+  private holdStill() {
+    const out: THREE.Object3D[] = []; SHADOWS.stale = false; this.renderer.shadowMap.needsUpdate = true;
+    const look = (o: THREE.Object3D, moves: boolean) => { moves ||= !!o.userData.moves || (o as THREE.SkinnedMesh).isSkinnedMesh || (o as THREE.InstancedMesh).isInstancedMesh; if (moves && o.castShadow && !(o as THREE.Light).isLight) { o.castShadow = false; out.push(o); } for (const c of o.children) look(c, moves); };
+    look(this.scene, false); return out;
   }
 }

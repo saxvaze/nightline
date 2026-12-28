@@ -32,7 +32,7 @@ const BRIGHT = `
 export class Glow extends UnrealBloomPass {
   private apart = new THREE.Vector2();
   /** `share`: size of the picture it is worked out from. On a small screen nobody can tell half. */
-  constructor(strength: number, private share = 1) {
+  constructor(strength: number, public share = 1) {
     super(new THREE.Vector2(1, 1), strength, 0, 1); // A radius of 0 takes the shares as they are
     this.materialHighPassFilter.fragmentShader = BRIGHT; this.materialHighPassFilter.uniforms.uStep = { value: this.apart };
   }

@@ -64,7 +64,7 @@ export function deadDrop(): MissionDef<Game> {
       },
       {
         id: 'plug', text: 'Plug into the data kiosk', spawn: { x: 0, y: 0, z: -66, yaw: 0 }, marker: kiosk,
-        enter: (g) => { plaza(g); g.interact({ at: g.city.kiosk.clone().add(new THREE.Vector3(0, 0, 0.8)), radius: 2.2, text: 'Plug in', hold: 1.6, done: () => { plugged = true; } }); },
+        enter: (g) => { plaza(g); g.interact({ at: g.city.kiosk.clone().add(new THREE.Vector3(0, 0, 0.8)), spot: g.city.kiosk.clone().add(new THREE.Vector3(0.28, 1.02, 0.12)), radius: 2.2, text: 'Plug in', hold: 1.6, done: () => { plugged = true; } }); },
         done: () => plugged,
       },
       {

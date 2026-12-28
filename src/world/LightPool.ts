@@ -21,7 +21,13 @@ interface Slot { light: THREE.PointLight; lamp: Lamp | null; level: number }
 interface Key { light: THREE.SpotLight; lamp: Lamp | null; level: number; dir: THREE.Vector3 }
 
 /** Set by the picture quality. Without shadows every lamp shines evenly in all directions. */
-export const SHADOWS = { on: true, size: 1024 };
+export const SHADOWS = { on: true, size: 1024, /** The still shadow of the moon wants to be drawn again. */ stale: false };
+/** The most lamps that are real lights at once, by the picture quality. The others go on shining softly through `LampField`. */
+export const LAMPS = { most: 99 };
+/** Without shadows the moon would shine through every roof. So its shadow stays, coarser, and is drawn again only after this many metres or seconds. */
+export const STILL = { metres: 6, seconds: 2, size: 1024, wider: 1.4 };
+/** Whether the still shadow has to be drawn again. */
+export const worn = (moved: number, age: number) => moved > STILL.metres || age > STILL.seconds;
 /** On a phone, small and dull things live on this layer: the player sees them, the puddles do not. */
 export const FLAT = 1;
 /** How much of a lamp's light comes from the part that casts shadows. */
@@ -46,7 +52,8 @@ export class LightPool {
   /** One is enough: it fades out at the old lamp and in at the new one, and the ordinary light of each lamp fills the difference. */
   private key: Key;
   private lead: Lamp | null = null;
-  private moon: { light: THREE.DirectionalLight; from: THREE.Vector3; reach: number } | null = null;
+  private odd = false;
+  private moon: { light: THREE.DirectionalLight; from: THREE.Vector3; reach: number; still: boolean; kept: boolean | null; at: THREE.Vector3; age: number } | null = null;
 
   constructor(count = 10) {
     for (let i = 0; i < Math.min(count, DETAIL.lamps); i++) {
@@ -61,13 +68,20 @@ export class LightPool {
 
   /**
    * Lets the moon cast shadows within `reach` metres of the player. Its position is taken as a direction.
-   * Call once, when the map is built.
+   * Call once, when the map is built. `still`: nothing big moves here, so at low quality its shadow may stand still for a while.
    */
-  castMoon(light: THREE.DirectionalLight, reach = 32) {
+  castMoon(light: THREE.DirectionalLight, reach = 32, still = true) {
     const s = light.shadow, c = s.camera;
-    s.mapSize.set(2048, 2048); s.bias = -0.0004; s.normalBias = 0.05; s.radius = 1.6;
-    c.left = c.bottom = -reach; c.right = c.top = reach; c.near = 1; c.far = 190; c.updateProjectionMatrix();
-    this.moon = { light, from: light.position.clone().normalize(), reach }; this.group.add(light.target);
+    s.radius = 1.6; c.near = 1; c.far = 190;
+    this.moon = { light, from: light.position.clone().normalize(), reach, still, kept: null, at: new THREE.Vector3(1e6, 0, 0), age: 0 }; this.group.add(light.target); this.frame(!SHADOWS.on);
+  }
+
+  /** Sets the shadow of the moon up for one of its two ways: sharp and new every frame, or coarse and kept. */
+  private frame(kept: boolean) {
+    const m = this.moon!; if (m.kept === kept) return; m.kept = kept; m.age = 1e6;
+    const s = m.light.shadow, c = s.camera, r = m.reach * (kept ? STILL.wider : 1), size = kept ? STILL.size : 2048;
+    s.map?.dispose(); s.map = null; s.mapSize.set(size, size); s.bias = kept ? -0.001 : -0.0004; s.normalBias = kept ? 0.1 : 0.05;
+    c.left = c.bottom = -r; c.right = c.top = r; c.updateProjectionMatrix();
   }
 
   /** Lets all the lamps light their surroundings, not only the nearest. Call once, when every lamp is in its place. */
@@ -81,7 +95,7 @@ export class LightPool {
   jump(eye: THREE.Vector3) {
     this.timer = 0; this.update(0.001, eye);
     const held = new Set(this.slots.map((s) => s.lamp)), waiting = [...this.wanted].filter((l) => !held.has(l));
-    for (const s of this.slots) { if (!s.lamp || !this.wanted.has(s.lamp)) s.lamp = waiting.shift() ?? null; s.level = s.lamp ? 1 : 0; }
+    for (const [i, s] of this.slots.entries()) { if (i >= LAMPS.most) continue; if (!s.lamp || !this.wanted.has(s.lamp)) s.lamp = waiting.shift() ?? null; s.level = s.lamp ? 1 : 0; }
     if (this.key.lamp !== this.lead) { this.key.lamp = this.lead; this.key.dir.copy(DOWN); } this.key.level = 1;
     this.update(0.001, eye);
   }
@@ -96,12 +110,13 @@ export class LightPool {
         return l.on === false ? -1 : ((l.matters ?? 1) * l.power * l.range) / (4 + d * d);
       };
       this.wanted = new Set(this.lamps.map((l) => [score(l), l] as const).filter(([s]) => s > 0)
-        .sort((a, b) => b[0] - a[0]).slice(0, this.slots.length).map(([, l]) => l));
+        .sort((a, b) => b[0] - a[0]).slice(0, Math.min(this.slots.length, LAMPS.most)).map(([, l]) => l));
     }
     this.shade(dt, eye);
     const held = new Set(this.slots.map((s) => s.lamp));
     const waiting = [...this.wanted].filter((l) => !held.has(l));
-    for (const s of this.slots) {
+    for (const [i, s] of this.slots.entries()) {
+      s.light.visible = i < LAMPS.most; if (!s.light.visible) { s.lamp = null; s.level = 0; continue; }
       if (s.level < 0.02 && (!s.lamp || !this.wanted.has(s.lamp))) { s.lamp = waiting.shift() ?? null; s.level = 0; }
       const l = s.lamp;
       if (!l) { s.light.intensity = 0; continue; }
@@ -120,8 +135,16 @@ export class LightPool {
     const on = SHADOWS.on;
     if (this.moon) {
       // Moves in whole texels, so edges do not crawl while walking
-      const { light, from, reach } = this.moon, step = (reach * 2) / light.shadow.mapSize.x * 8, snap = (v: number) => Math.round(v / step) * step;
-      light.castShadow = on; light.target.position.set(snap(eye.x), snap(eye.y), snap(eye.z)); light.position.copy(from).multiplyScalar(90).add(light.target.position);
+      const m = this.moon, { light, from, reach } = m, kept = !on, s = light.shadow; this.frame(kept); m.age += dt;
+      // In play every second picture is enough. While a place is prepared (tiny steps) every one counts, or shaders would be missing
+      s.autoUpdate = kept || dt < 0.002; if (!s.autoUpdate) s.needsUpdate ||= (this.odd = !this.odd);
+      if (kept) {
+        light.castShadow = m.still;
+        if (m.still && worn(m.at.distanceTo(eye), m.age)) { m.at.copy(eye); m.age = 0; light.target.position.copy(eye); light.position.copy(from).multiplyScalar(90).add(eye); SHADOWS.stale = true; }
+      } else {
+      const step = (reach * 2) / light.shadow.mapSize.x * 8, snap = (v: number) => Math.round(v / step) * step;
+      light.castShadow = true; light.target.position.set(snap(eye.x), snap(eye.y), snap(eye.z)); light.position.copy(from).multiplyScalar(90).add(light.target.position);
+      }
     }
     if (on && this.timer === 0.15) { // Chosen together with the lamps, and only changed for one that is clearly better
       const worth = (l: Lamp | null) => { if (!l || l.on === false || l.y < 1.9) return 0; const d2 = (l.x - eye.x) ** 2 + (l.z - eye.z) ** 2 + (l.y - eye.y + 1.4) ** 2; return d2 > l.range * l.range * 1.7 ? 0 : (l.power * (l.matters ? 2 : 1)) / (3 + d2); };

@@ -1,4 +1,6 @@
+import { Lean } from './stride';
 import * as THREE from 'three';
+import { bendsTo, holdArm, holdLeg, strain, type Strain, type Trunk } from './joints';
 import { hdr, type Materials } from '../world/materials';
 import { clamp, damp, lerp, smooth } from '../world/random';
 import { SURF, Sculpt, bevelBox, grid, outward, tube, type Ring, type Surf, type V3 } from '../world/sculpt';
@@ -666,6 +668,9 @@ export const RUN: Pose = { hips: [0, 0.88, 0.09], hipYaw: 0, hipPitch: -0.15, hi
 /** On the right knee behind cover. */
 export const KNEEL: Pose = { hips: [0.02, 0.45, 0.13], hipYaw: -0.3, hipPitch: -0.14, hipRoll: 0, chestYaw: -0.2, chestPitch: -0.4, chestRoll: 0, headYaw: 0, headPitch: -0.08, headRoll: -0.05, gun: [0.07, 0.19, -0.255], gunYaw: 0.2, gunPitch: -0.12, gunRoll: 0.08, left: [-0.14, -0.25, 0.08], right: [0.15, 0.36, -0.2] };
 
+/** Just hit: folded over it, gun out of the shoulder. */
+export const REEL: Pose = { ...READY, hips: [0.02, 0.86, 0.09], hipPitch: -0.2, chestPitch: -0.46, chestYaw: -0.34, chestRoll: 0.1, headPitch: -0.3, headRoll: -0.12, gun: [0.12, 0.05, -0.25], gunYaw: 0.5, gunPitch: -0.75, gunRoll: 0.35 };
+
 const TURNS = ['hipYaw', 'hipPitch', 'hipRoll', 'chestYaw', 'chestPitch', 'chestRoll', 'headYaw', 'headPitch', 'headRoll', 'gunYaw', 'gunPitch', 'gunRoll'] as const, PLACES = ['hips', 'gun', 'left', 'right'] as const;
 /** `k` of the way from one pose to another. */
 export function between(a: Pose, b: Pose, k: number): Pose {
@@ -687,6 +692,10 @@ export interface Doing {
   act?: Pose; quick?: number;
   /** Where they are looking, in radians to the left of straight on. Head, chest and gun go along. Without it they glance about by themselves. */
   look?: number;
+  /** Off balance after a hit, 1 to 0. */
+  reel?: number;
+  /** Running to the next place. `eyes`: where the head turns meanwhile, to the left of straight on. */
+  dash?: boolean; eyes?: number;
 }
 /** A foot: where its ankle would be if it stood flat, how high it is above that, and how it is tipped (toes down below 0). */
 interface Foot { x: number; z: number; yaw: number; lift: number; tip: number; q: number; from: { x: number; z: number; yaw: number; lift: number; tip: number } | null }
@@ -703,6 +712,10 @@ export class Carriage {
   private aimed = 0; private low = 0;
   /** Blows still ringing through the body: back, sideways, twist, legs. Each is a spring. */
   private blow = [0, 0, 0, 0]; private kick = [0, 0, 0, 0];
+  /** The body leans into speeding up, braking and corners. */
+  private lean = [new Lean(), new Lean(95, 11)]; private went = { x: 0, z: 0 }; private pull = { x: 0, z: 0 }; private yaw: number | null = null; private spin = 0; private eyes = 0;
+  /** Nobody walks quite like anybody else: length of step, sway, how far they bend forward. */
+  private own = [0.95 + Math.random() * 0.1, 0.75 + Math.random() * 0.5, Math.random() * 0.05 - 0.02];
   private tails = [0, 0]; private whip = 0; private gaze = 0;
   /** Counts the feet put down while running or walking, for the sound of steps. */
   steps = 0;
@@ -729,16 +742,24 @@ export class Carriage {
     if (v > 0.05) { this.way.x = damp(this.way.x, d.step.x / dt / k / v, 10, dt); this.way.z = damp(this.way.z, d.step.z / dt / k / v, 10, dt); }
     const len = Math.hypot(this.way.x, this.way.z) || 1, wx = this.way.x / len, wz = this.way.z / len, right = wx * cos - wz * sin, ahead = -(wx * sin + wz * cos), pace = this.pace;
     const was = this.going; this.going = pace > (was ? 0.2 : 0.34) && d.duck < 0.6;
-    const walk = this.going ? smooth(0.2, 1.1, pace) : 0, fast = smooth(1.7, 3.1, pace), L = 0.5 + 0.6 * pace - 0.03 * pace * pace, stance = lerp(0.64, 0.42, fast) - 0.13 * smooth(4, 6, pace); // A real sprint: more in the air than on the ground
+    const walk = this.going ? smooth(0.2, 1.1, pace) : 0, fast = smooth(1.7, 3.1, pace), reel = d.reel ?? 0, L = (0.5 + 0.6 * pace - 0.03 * pace * pace) * this.own[0], stance = lerp(0.64, 0.42, fast) - 0.13 * smooth(4, 6, pace); // A real sprint: more in the air than on the ground
+
+    // What the speed and the turns do to the body: `push` forward and `slip` to the right, in metres per second squared
+    const gx = dt > 0 ? d.step.x / dt / k : this.went.x, gz = dt > 0 ? d.step.z / dt / k : this.went.z; if (dt > 0) { this.pull.x = damp(this.pull.x, clamp((gx - this.went.x) / dt, -22, 22), 9, dt); this.pull.z = damp(this.pull.z, clamp((gz - this.went.z) / dt, -22, 22), 9, dt); this.went.x = gx; this.went.z = gz; this.spin = damp(this.spin, this.yaw === null ? 0 : near(d.yaw - this.yaw) / dt, 10, dt); } this.yaw = d.yaw;
+    const mass = d.act && d.look === 0 ? 0 : heavy ? 0.55 : 1, push = this.lean[0].update(clamp(-(this.pull.x * sin + this.pull.z * cos), -11, 11) * mass, dt), slip = this.lean[1].update(clamp(this.pull.x * cos - this.pull.z * sin, -11, 11) * mass, dt);
 
     // What the upper body does
-    const aim = d.mood === 'aim', base = d.act ?? (heavy ? HEFT : d.mood === 'ease' ? EASE : aim ? AIM : READY), sprint = d.act || heavy || d.recoil > 0.02 ? 0 : fast * smooth(0.25, 0.75, ahead) * (aim ? 0 : 1);
+    const aim = d.mood === 'aim', base = d.act ?? (heavy ? HEFT : d.mood === 'ease' ? EASE : aim ? AIM : READY), sprint = d.act || heavy || d.recoil > 0.02 ? 0 : (d.dash ? smooth(0.9, 2.2, pace) : fast) * smooth(0.25, 0.75, ahead) * (aim ? 0 : 1);
     this.now = between(this.now, sprint > 0 ? between(base, RUN, sprint) : base, 1 - Math.exp(-(d.quick ?? (aim ? 12 : 7)) * dt)); this.aimed = damp(this.aimed, aim || (heavy && d.mood !== 'ease') ? 1 : 0, 12, dt);
-    let p = between(this.now, this.now, 0); const t = this.clock, still = 1 - walk, loose = still * (aim ? 0.25 : 1), breath = Math.sin(t * (d.mood === 'ease' ? 1.6 : 2.4));
+    let p = between(this.now, REEL, heavy ? reel * 0.4 : d.act ? 0 : reel * 0.85); const t = this.clock, still = 1 - walk, loose = still * (aim ? 0.25 : 1), breath = Math.sin(t * (d.mood === 'ease' ? 1.6 : 2.4));
     p.chestPitch += 0.013 * breath; p.gun[1] += 0.003 * breath; p.hips[1] += 0.0025 * breath;
     const shift = Math.sin(t * 0.43) * 0.7 + Math.sin(t * 0.19 + 1) * 0.3; p.hips[0] += 0.026 * shift * loose; p.hipRoll += 0.035 * shift * loose; p.chestRoll -= 0.022 * shift * loose;
     if (d.look !== undefined) { this.gaze = damp(this.gaze, d.look, 7, dt); const g = this.gaze; p.headYaw += g; p.chestYaw += g * 0.55; p.gunYaw += g; }
     else if (!aim) { const glance = (d.mood === 'search' ? 0.75 : 0.5) * Math.sin(t * 0.34 + 2) * smooth(-0.3, 0.6, Math.sin(t * 0.77)) * (1 - sprint); p.headYaw += glance; p.chestYaw += glance * 0.3; p.gunYaw += glance * 0.3; }
+    // The head turns first, then the chest, then the hips
+    const ahead1 = clamp(this.spin * 0.13, -0.5, 0.5) * mass * (d.look === undefined ? 1 : 0.6); this.eyes = damp(this.eyes, d.eyes ?? 0, 9, dt); p.headYaw += ahead1 * (aim ? 0.35 : 1) + this.eyes * 0.82; p.chestYaw += ahead1 * 0.3 + this.eyes * 0.2; p.hipYaw -= ahead1 * 0.35;
+    p.chestPitch -= push * 0.024 + this.own[2]; p.hipPitch -= push * 0.013; p.headPitch += push * 0.008; p.hips[2] -= push * 0.0085; p.hips[1] -= Math.abs(push) * 0.0035 + Math.abs(slip) * 0.002;
+    p.chestRoll -= slip * 0.021; p.hipRoll -= slip * 0.013; p.headRoll += slip * 0.01; p.hips[0] += slip * 0.008; if (!aim) p.gunRoll -= slip * 0.012; p.gun[1] -= Math.abs(push) * 0.0016;
     p.chestPitch += d.pitch * 0.4 * this.aimed; p.headPitch += d.pitch * 0.9 * this.aimed; p.gunPitch += d.pitch * this.aimed;
 
     // Legs. A cycle is one step of each foot; `phase` runs with the ground covered.
@@ -764,9 +785,10 @@ export class Carriage {
     });
 
     // Hips ride on the legs
-    const mid = TAU * (this.phase - stance / 2), swing = walk * (heavy ? 1.7 : 1); p.hips[0] -= 0.022 * Math.cos(mid) * swing * (1 - fast * 0.5); p.hipRoll -= 0.05 * Math.cos(mid) * swing; p.chestRoll += 0.03 * Math.cos(mid) * swing;
+    const mid = TAU * (this.phase - stance / 2), swing = walk * (heavy ? 1.7 : 1) * this.own[1]; p.hips[0] -= 0.022 * Math.cos(mid) * swing * (1 - fast * 0.5); p.hipRoll -= 0.05 * Math.cos(mid) * swing; p.chestRoll += 0.03 * Math.cos(mid) * swing;
     p.hips[1] += walk * lerp(0.012, -0.026, fast) * Math.cos(2 * mid); p.chestPitch -= walk * (0.05 * ahead + 0.02 * Math.cos(2 * mid + 0.6) * fast); p.chestRoll -= right * walk * 0.035 * pace;
     p.hipYaw += (ahead > -0.35 ? -right : right) * 0.5 * walk; const lead = (f: Foot) => ((f.x - d.pos.x) * sin + (f.z - d.pos.z) * cos) / k, twist = clamp((lead(feet[0]) - lead(feet[1])) * 0.3, -0.24, 0.24) * walk * Math.max(0, ahead); p.hipYaw += twist; p.chestYaw -= twist * (aim ? 0.2 : 0.7); p.gunYaw -= twist * (aim ? 0 : 0.5); p.gun[1] += walk * 0.012 * Math.cos(2 * mid + 1);
+    if (!d.act) { const jog = walk * (0.35 + 0.65 * fast) * (heavy ? 0.6 : 1); p.gun[0] += 0.014 * Math.cos(mid + 0.5) * jog; p.gun[1] += 0.013 * Math.cos(2 * mid - 0.6) * jog; p.gunPitch += 0.035 * Math.sin(2 * mid) * jog; p.gunYaw += 0.04 * Math.cos(mid) * jog; p.chestYaw += 0.07 * Math.cos(mid - 0.3) * jog; p.chestPitch -= fast * 0.09 * Math.max(0, ahead) * (aim ? 1 : 0.4); p.headPitch += fast * 0.05 * Math.max(0, ahead); p.headRoll += 0.02 * Math.cos(mid) * jog; }
     if (p.off) { const s = clamp(lead(feet[0]) - lead(feet[1]), -1, 1) * walk * fast; p.off = [p.off[0] + 0.05 * Math.max(0, s), p.off[1] + 0.16 * s, p.off[2] - 0.2 * s]; p.gun = [p.gun[0], p.gun[1] - 0.05 * s, p.gun[2]]; } // The free arm swings against the legs, the knife stays back
     if (!this.going) p.hipYaw += clamp((near(feet[0].yaw - d.yaw - p.left[2]) + near(feet[1].yaw - d.yaw - p.right[2])) * 0.3, -0.5, 0.5); // Turning on the spot: the hips come after
     if (d.duck > 0) { const g = p.gun, y = p.gunYaw, r = p.gunRoll, h = p.gunPitch; p = between(p, KNEEL, d.duck); if (heavy) { p.gun = g; p.gunYaw = y; p.gunRoll = r; p.gunPitch = h; } }
@@ -816,6 +838,7 @@ export class Fall {
   private under = ROUND.map(() => 0); private underGun = 0;
   /** Length of the last step. Frames differ, and slow motion makes them very short: what moves must keep its speed. */
   private was = 1 / 60;
+  private facing: Trunk = { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
 
   constructor(readonly body: Body, vel: { x: number; z: number; y?: number }, push: { x: number; z: number }, at: { x: number; y: number }, power: number, private thrown = false) {
     if (thrown) this.was = STEP;
@@ -860,17 +883,15 @@ export class Fall {
     const { p, o } = this, g = 9.8 * h * h, tone = clamp(1 - this.t / 0.42, 0, 1), heavy = this.body.look.id === 'heavy', v = new THREE.Vector3(), keep = Math.pow(0.45, h);
     p.forEach((q, i) => { v.subVectors(q, o[i]).multiplyScalar(keep * h / this.was); const most = Math.max(7.2, 10.8 * Math.min(1, 1 / (90 * h))) * h; if (v.length() > most) v.setLength(most); o[i].copy(q); q.add(v); q.y -= g; });
     this.was = h;
-    const x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(), c = new THREE.Vector3();
+    const c = new THREE.Vector3(), { z } = this.facing;
     const pull = (a: number, b: number, len: number, k: number, apart = false) => { v.subVectors(p[b], p[a]); const d = v.length() || 1e-4; if (apart && d > len) return; v.multiplyScalar(((d - len) / d) * 0.5 * k); p[a].add(v); p[b].sub(v); };
     for (let pass = 0; pass < 7; pass++) {
       for (const [a, b, len] of this.rods) pull(a, b, len, 1);
       if (tone > 0) for (const [a, b, len] of this.hold) pull(a, b, len, 0.22 * tone);
       // How far joints go
-      x.subVectors(p[SR], p[SL]).add(p[HR]).sub(p[HL]).normalize(); y.copy(p[SL]).add(p[SR]).sub(p[HL]).sub(p[HR]).normalize(); z.crossVectors(x, y).normalize();
-      for (const [hip, knee, ankle, sh, el, wr] of [[HL, KL, AL, SL, EL, WL], [HR, KR, AR, SR, ER, WR]]) {
-        c.copy(p[hip]).add(p[ankle]).multiplyScalar(0.5).sub(p[knee]); let k = 0.02 - c.dot(z); if (k > 0) { p[knee].addScaledVector(z, -k * 0.6); p[hip].addScaledVector(z, k * 0.2); p[ankle].addScaledVector(z, k * 0.4); }
-        k = c.subVectors(p[knee], p[hip]).dot(z) - 0.1; if (k > 0) { p[knee].addScaledVector(z, -k * 0.5); p[hip].addScaledVector(z, k * 0.25); }
-        k = c.copy(p[sh]).add(p[wr]).multiplyScalar(0.5).sub(p[el]).dot(z); if (k > 0) { p[el].addScaledVector(z, k * 0.3); p[wr].addScaledVector(z, -k * 0.3); }
+      const f = this.trunk(), hips = c.copy(p[HL]).add(p[HR]).multiplyScalar(0.5), tall = SHOULDER_Y - HIP_Y;
+      for (const [e, hip, knee, ankle, sh, el, wr] of [[-1, HL, KL, AL, SL, EL, WL], [1, HR, KR, AR, SR, ER, WR]]) {
+        holdLeg(p[hip], p[knee], p[ankle], f, e); holdArm(p[sh], p[el], p[wr], hips, f, e, tall);
         pull(hip, ankle, 0.36, 0.8, true); pull(sh, wr, 0.24, 0.8, true); pull(knee, sh, 0.46, 0.6, true); pull(wr, hip, 0.17, 0.5, true); pull(el, hip, 0.2, 0.5, true);
       }
       for (const [a, b, len] of [[KL, KR, 0.16], [AL, AR, 0.16], [TOP, HL, 0.6], [TOP, HR, 0.6], [KL, AR, 0.15], [KR, AL, 0.15]]) pull(a, b, len, 0.65, true);
@@ -880,17 +901,30 @@ export class Fall {
     }
   }
 
+  /** How far the joints are beyond what a body can do, left and right. For the tests. */
+  strain(): [Strain, Strain] {
+    const { p } = this, f = this.trunk(), hips = p[HL].clone().add(p[HR]).multiplyScalar(0.5), tall = SHOULDER_Y - HIP_Y;
+    return [strain([p[SL], p[EL], p[WL]], [p[HL], p[KL], p[AL]], hips, f, -1, tall), strain([p[SR], p[ER], p[WR]], [p[HR], p[KR], p[AR]], hips, f, 1, tall)];
+  }
+  /** The way the trunk faces. */
+  private trunk(f: Trunk = this.facing): Trunk {
+    const { p } = this, { x, y, z } = f; x.subVectors(p[SR], p[SL]).add(p[HR]).sub(p[HL]).normalize(); y.copy(p[SL]).add(p[SR]).sub(p[HL]).sub(p[HR]); y.addScaledVector(x, -y.dot(x)).normalize(); z.crossVectors(x, y); return f;
+  }
+
   /** Bones along the points. */
   private show(dt: number) {
+    this.trunk();
     const b = this.body.bones, { p } = this, heavy = this.body.look.id === 'heavy', k = smooth(0, 0.18, this.t), mid = (a: number, c: number) => p[a].clone().add(p[c]).multiplyScalar(0.5), hips = mid(HL, HR), chest = mid(SL, SR), up = chest.clone().sub(hips).normalize();
     const frame = (x: THREE.Vector3, y: THREE.Vector3) => { const z = x.clone().cross(y).normalize(), r = y.clone().cross(z).normalize(); return new THREE.Quaternion().setFromRotationMatrix(basis.makeBasis(r, y, z)); };
     const set = (n: BoneName, q: THREE.Quaternion, to?: THREE.Vector3) => { b[n].quaternion.slerpQuaternions(this.start[n], q, k); if (to) b[n].position.copy(to); };
     const hq = frame(p[HR].clone().sub(p[HL]).normalize(), up), wide = p[SR].clone().sub(p[SL]).normalize(), cq = frame(wide, up), along = (f: number) => hips.clone().lerp(chest, f);
     set('hips', hq, hips); set('spine', hq.clone().slerp(cq, 0.5), along(0.23)); set('chest', cq, along(0.53)); const neck = chest.clone().addScaledVector(up, 0.06), face = p[TOP].clone().sub(neck).normalize(), headQ = frame(wide, face);
     set('neck', cq.clone().slerp(headQ, 0.5), neck); set('head', headQ, neck.clone().addScaledVector(up, 0.033).addScaledVector(face, 0.033)); set('aerial', cq, new THREE.Vector3(-0.09, 0.24, 0.17).applyQuaternion(b.chest.quaternion).add(b.chest.position));
-    const rear = new THREE.Vector3(0, 0, 0.02).applyQuaternion(hq), o = new THREE.Object3D(), limb = (n: BoneName, from: THREE.Vector3, to: THREE.Vector3, back: THREE.Vector3) => { aim(o, from, to, back); set(n, o.quaternion, from); };
+    const o = new THREE.Object3D(), limb = (n: BoneName, from: THREE.Vector3, to: THREE.Vector3, back: THREE.Vector3) => { aim(o, from, to, back); set(n, o.quaternion, from); };
     for (const [n, e, sh, el, wr, hip, kn, an] of [['L', -1, SL, EL, WL, HL, KL, AL], ['R', 1, SR, ER, WR, HR, KR, AR]] as const) {
-      const elbow = p[el].clone().sub(mid(sh, wr)).add(rear), knee = mid(hip, an).sub(p[kn]).add(rear);
+      const swing = (a: number, c: number, to: 1 | -1) => bendsTo(p[c].clone().sub(p[a]).normalize(), this.facing, to, new THREE.Vector3()).multiplyScalar(0.02 * to);
+      // Which way sleeve and trousers face: from the bend, and from the joint itself where the limb is straight
+      const elbow = p[el].clone().sub(mid(sh, wr)).add(swing(sh, el, -1)), knee = mid(hip, an).sub(p[kn]).add(swing(hip, kn, 1));
       limb(`arm${n}`, p[sh], p[el], elbow); limb(`fore${n}`, p[el], p[wr], elbow); set(`hand${n}`, b[`fore${n}`].quaternion, p[wr]); set(`elbow${n}`, b[`arm${n}`].quaternion.clone().slerp(b[`fore${n}`].quaternion, 0.5), p[el]);
       set(`pad${n}`, cq.clone().multiply(turned(0, 0, e * SPREAD)).slerp(b[`arm${n}`].quaternion, 0.55), p[sh]);
       limb(`thigh${n}`, p[hip], p[kn], knee); limb(`shin${n}`, p[kn], p[an], knee); set(`knee${n}`, b[`thigh${n}`].quaternion.clone().slerp(b[`shin${n}`].quaternion, 0.5), p[kn]);

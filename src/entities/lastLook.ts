@@ -117,7 +117,7 @@ export class LastLook {
     const run = Math.hypot(d.vel.x, d.vel.z) > 5.5;
     this.body.pose(between(run ? RUN : READY, KNEEL, run ? 0 : d.crouch * 0.85));
     this.body.bones.gun.add(weaponModel(d.weapon, mats, false).root);
-    this.root.position.copy(d.pos); this.root.rotation.y = d.yaw; shadowed(this.root); scene.add(this.root);
+    this.root.position.copy(d.pos); this.root.rotation.y = d.yaw; shadowed(this.root); this.root.userData.moves = true; scene.add(this.root);
     const c = Math.cos(d.yaw), s = Math.sin(d.yaw), dx = d.pos.x - d.from.x, dz = d.pos.z - d.from.z, l = Math.hypot(dx, dz) || 1, inBody = (x: number, z: number) => ({ x: x * c - z * s, z: x * s + z * c });
     this.fall = new Fall(this.body, { ...inBody(d.vel.x, d.vel.z), y: d.vel.y }, inBody(dx / l, dz / l), { x: Math.random() < 0.5 ? -0.1 : 0.1, y: 1.28 }, 1.15);
     this.floor = this.under(d.pos.x, d.pos.y, d.pos.z); if (d.pos.y - this.floor > 6) this.floor = world.level;
