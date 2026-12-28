@@ -185,6 +185,7 @@ export class Game {
       for (let i = 0; i < 12; i++) map.lights.update(0.1, probe.at); // Lamps on first, or the picture is black
       const old = scene.environment; view.renderer.shadowMap.needsUpdate = true;
       scene.environment = surroundings(view.renderer, scene, probe.at, [...map.unmirrored, this.fx.group, this.ready]); scene.environmentIntensity = probe.power; old?.dispose();
+      map.lights.jump(this.player.eye()); // The lamps went to where the picture was taken: back at once, or the mission starts in the dark
     }
     this.ready.remove(cast);
   }
@@ -555,6 +556,7 @@ export class Game {
       shoot: (e, from, hit) => this.enemyFire(e, from, hit),
     };
     const held = this.feat && !this.feat.landed ? this.feat.target : null; // It stands still until the bullet is there, or the bullet would miss
+    for (const e of this.enemies) e.seenFrom(this.view.camera.position);
     for (const e of this.enemies) e.update(e === held ? 0 : this.feat && e !== this.feat.target ? dt * 0.3 : dt, arena);
     this.flights(dt); if (this.carried !== player.weapon) { this.carried = player.weapon; if (player.weapon === 'launcher') sound.heave(); } sound.spin(player.alive ? player.turning : 0);
     this.loud.left -= dt; this.blades(); this.kicks(dt);

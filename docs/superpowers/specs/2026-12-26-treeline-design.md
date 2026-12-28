@@ -61,3 +61,19 @@ Measured with the bot on 2026-12-26: 6.3 minutes on average over 10 runs (4.8 to
 
 ## Comfort
 The fall and the waking are scaled by `settings.shake`. At 0% there is no falling camera: the picture goes black as the edge breaks and comes back in the valley. Both can be skipped.
+
+## The second pass (2026-12-28)
+Same layout, same solid boxes, same fights; everything the player sees was made again or refined.
+
+| What | Now |
+|---|---|
+| Trees | Bark in plates with snow blown into it, trunks that widen into roots, fallen trunks with their root plate |
+| Snow | Footprints on the paths and behind the player, twigs and needles, drifts that run out into the ground |
+| Stream | Ice shelves along both banks, stones, water that shows its bed, the moon broken up on the ripples |
+| Rocks | Rounded and split like real stone, with snow where it would lie |
+| Machines | Rounder barrels, wheels, pipes and insulators; the camp's tent with belly, seams and rolled windows |
+| Doors | The north exit of the hall is a steel shutter with its sign, slot and handle |
+| People | Rounder limbs, cloth and armour close by, a coarser body from 17 m |
+| Light | A little more from the sky and off the snow, so dark sides keep their shape. No new lamps |
+
+Weaker computers and phones: at Medium and Low the coarser versions come nearer (`DETAIL.reach`), and phones keep their own light build.

@@ -152,6 +152,8 @@ export class Enemy {
     this.draw(0);
   }
 
+  /** The camera is there: a coarser body will do for somebody far away. */
+  seenFrom(eye: THREE.Vector3) { this.body?.seenFrom(eye); }
   get object() { return (this.body?.root ?? this.machine)!; }
   /** For what lies in the way: where it treads and how fast it goes. */
   get feet() { return { x: this.pos.x, y: this.pos.y, z: this.pos.z, vx: this.vel.x, vz: this.vel.z }; }

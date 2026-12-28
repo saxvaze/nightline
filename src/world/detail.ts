@@ -11,6 +11,8 @@ export const DETAIL = {
   lamps: 99,
   /** Pictures on walls and signs are drawn at this share of their size. */
   paper: 1,
+  /** At how much of the usual distance trees, machines and people already show their coarser version. The quality sets it, on a computer only. */
+  reach: 1,
 };
 export function goLite() { DETAIL.lite = true; DETAIL.lamps = 6; DETAIL.paper = 0.5; }
 
@@ -104,7 +106,8 @@ export class Blocks {
 
   update(eye: THREE.Vector3) {
     for (const { near, far, ball, until } of this.pairs) {
-      const away = this.ball.copy(ball).applyMatrix4(near.matrixWorld).distanceToPoint(eye), on = far.visible ? away > this.from - 2 : away > this.from; // Not back and forth on the line
+      const from = this.from * DETAIL.reach;
+      const away = this.ball.copy(ball).applyMatrix4(near.matrixWorld).distanceToPoint(eye), on = far.visible ? away > from - 2 : away > from; // Not back and forth on the line
       far.visible = on && away < until; near.visible = !on;
     }
   }

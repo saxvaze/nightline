@@ -26,9 +26,11 @@ export class OcclusionPass extends Pass {
   constructor(private camera: THREE.PerspectiveCamera, private world: THREE.WebGLRenderTarget) {
     super();
     const make = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string) => new THREE.ShaderMaterial({ uniforms: { ...this.shared, ...uniforms }, vertexShader: VERTEX, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false });
-    this.measure = make({ uTan: { value: new THREE.Vector2(1, 1) }, uTexel: { value: new THREE.Vector2() } }, `
-      varying vec2 vUv; uniform vec2 uTan, uTexel; ${DEPTH}
-      vec3 at(vec2 uv) { float d = ahead(uv); return vec3((uv * 2.0 - 1.0) * uTan * d, -d); }
+    this.measure = make({ uTan: { value: new THREE.Vector2(1, 1) }, uTexel: { value: new THREE.Vector2() }, uFull: { value: new THREE.Vector2(1, 1) } }, `
+      varying vec2 vUv; uniform vec2 uTan, uTexel, uFull; ${DEPTH}
+      // At half size every sample falls on the border between two pixels of the depth, and rounding took one in some rows and the other in others:
+      // a dark band across a flat floor. So the middle of a real pixel is measured, and the place worked out from there.
+      vec3 at(vec2 uv) { uv = (floor(uv * uFull + 0.25) + 0.5) / uFull; float d = ahead(uv); return vec3((uv * 2.0 - 1.0) * uTan * d, -d); }
       void main() {
         vec3 p = at(vUv); float d = -p.z;
         // The gun in your hands and the far distance are left alone.
@@ -68,7 +70,7 @@ export class OcclusionPass extends Pass {
     this.apply.uniforms.tDiffuse.value = this.world.texture; this.apply.uniforms.uAmount.value = this.strength;
     if (!this.strength) { this.apply.uniforms.tMap.value = a.texture; draw(this.apply, write); return; }
     this.shared.tDepth.value = this.world.depthTexture; this.shared.uNearFar.value.set(cam.near, cam.far);
-    this.measure.uniforms.uTan.value.set(tan * cam.aspect, tan); this.measure.uniforms.uTexel.value.set(1 / a.width, 1 / a.height); draw(this.measure, a);
+    this.measure.uniforms.uTan.value.set(tan * cam.aspect, tan); this.measure.uniforms.uTexel.value.set(1 / a.width, 1 / a.height); this.measure.uniforms.uFull.value.set(this.world.width, this.world.height); draw(this.measure, a);
     for (const [from, to, x, y] of [[a, b, 1 / a.width, 0], [b, a, 0, 1 / a.height]] as const) { this.smoothing.uniforms.tMap.value = from.texture; this.smoothing.uniforms.uStep.value.set(x, y); draw(this.smoothing, to); }
     this.apply.uniforms.tMap.value = a.texture; draw(this.apply, this.renderToScreen ? null : write);
   }

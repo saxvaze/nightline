@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hdr } from './materials';
-import { clamp, seeded, smooth } from './random';
-import { SURF, Sculpt, grid, outward, place, profile, tube, type Ring, type Surf, type V3 } from './sculpt';
+import { DETAIL } from './detail';
+import { clamp, lerp, seeded, smooth } from './random';
+import { SURF, Sculpt, grid, outward, place, profile, swell, tube, type Ring, type Surf, type V3 } from './sculpt';
 
 /** Things that stand in the snow on the mountain. Like props.ts: each fills the solid box it is given, `x`/`z` is the middle, `y` 0 the ground. */
 type RGB = THREE.ColorRepresentation;
@@ -14,7 +15,7 @@ const stand = (s: Sculpt, x: number, z: number, ry: number, f: () => void, y = 0
 
 /** Snow blown against the foot of something. */
 export function drift(s: Sculpt, x: number, z: number, rx: number, rz: number, h: number, ry = 0) {
-  s.add(new THREE.SphereGeometry(1, 14, 7, 0, 6.2832, 0, 1.5).scale(rx, h, rz), SNOW, WHITE, { x, y: -0.03, z, ry });
+  const at = place({ x, z, ry }); s.lay(swell(rx, rz, h, Math.round(x * 13 + z * 7 + rx * 31)), s.base ? s.base.clone().multiply(at) : at);
 }
 /** A thick soft layer lying on a flat top. */
 export function snowCap(s: Sculpt, x: number, y: number, z: number, w: number, d: number, h = 0.16, seed = 1) {
@@ -116,6 +117,33 @@ export function boulder(s: Sculpt, out: (g: THREE.BufferGeometry) => void, x: nu
     const [m, f] = rim[Math.floor(r() * rim.length)], high = [...f].sort((p, q) => q[1] - p[1]).slice(0, 2); if (high.length < 2) continue;
     const L = Math.hypot(high[0][0] - high[1][0], high[0][2] - high[1][2]); for (let t = 0.1; t < 0.9; t += (0.07 + r() * 0.12) / Math.max(0.4, L)) { const l = 0.1 + r() ** 2 * 0.5, q = high[0].map((v, i) => v + (high[1][i] - v) * t) as V3; icicle(s, x + q[0] + m[0] * 0.03, q[1] - 0.05, z + q[2] + m[2] * 0.03, l, r); }
   }
+}
+
+/**
+ * A rock that ice and water have worked on: broad faces, blunt edges, here and there a sharp one. One closed skin, for `rockMaterial`,
+ * which puts snow on whatever faces up. It keeps to the solid box of 0.86 of its width and depth and 0.92 of its height.
+ */
+export function crag(s: Sculpt, out: (g: THREE.BufferGeometry) => void, x: number, z: number, w: number, h: number, d: number, seed: number) {
+  const r = seeded(seed * 97 + 11), tone = r(), a = w / 2, c = d / 2, planes: [V3, number][] = [], k = r() * 9;
+  for (let i = 0; i < 13; i++) { const q = i * 2.4 + r() * 0.7, y = i < 7 ? 0.03 + r() * 0.32 : 0.35 + r() * 0.8, n = unit(Math.cos(q), y, Math.sin(q)); planes.push([n, 0.84 + r() * 0.2]); }
+  planes.push([unit((r() - 0.5) * 0.35, 1, (r() - 0.5) * 0.35), 0.9]);
+  const big = Math.max(w, d), nu = DETAIL.lite ? 22 : Math.min(56, 30 + Math.round(big * 7)), nv = DETAIL.lite ? 12 : Math.min(30, 16 + Math.round(big * 4)), pos: number[] = [], col: number[] = [], idx: number[] = [];
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const v = j / nv, t = (1 - v) * 1.95, u = ((i % nu) / nu) * 6.2832, e: V3 = [Math.sin(t) * Math.cos(u), Math.cos(t), Math.sin(t) * Math.sin(u)]; // From a little below the ground up to the top
+    // How far out in this direction: the smaller of a rounded box and the broken faces, joined softly
+    let sum = (Math.abs(e[0]) ** 5 + Math.abs(e[1]) ** 5 + Math.abs(e[2]) ** 5) ** (12 / 5); for (const [n, m] of planes) { const q = dot(n, e) / m; if (q > 0) sum += q ** 12; }
+    const R = sum ** (-1 / 12), p: V3 = [e[0] * R * a, e[1] * R * h, e[2] * R * c], rough = 0.045 * wave([p[0] * 1.3, p[1] * 1.3, p[2] * 1.3], k) + 0.02 * wave([p[0] * 3.4, p[1] * 3.1, p[2] * 3.7], k + 3), grow = 1 + rough / Math.max(0.4, Math.hypot(...p));
+    pos.push(x + p[0] * grow, Math.max(-0.3, p[1] * grow), z + p[2] * grow); col.push(lerp(0.55, 1, smooth(-0.05, 0.4, p[1])), 0, tone);
+    if (i < nu && j < nv) { const o = j * (nu + 1) + i; idx.push(o, o + nu + 1, o + 1, o + 1, o + nu + 1, o + nu + 2); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const N = g.attributes.normal; for (let j = 0; j <= nv; j++) { const p = j * (nu + 1), q = p + nu, n = unit(N.getX(p) + N.getX(q), N.getY(p) + N.getY(q), N.getZ(p) + N.getZ(q)); N.setXYZ(p, ...n); N.setXYZ(q, ...n); } // No seam where the skin closes
+  for (let i = 0; i <= nu; i++) N.setXYZ(nv * (nu + 1) + i, 0, 1, 0);
+  const face = new THREE.Vector3(N.getX(Math.floor(nv / 3) * (nu + 1)), 0, N.getZ(Math.floor(nv / 3) * (nu + 1))); if (face.x < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; g.setIndex(idx); for (let i = 0; i < N.count - nu - 1; i++) N.setXYZ(i, -N.getX(i), -N.getY(i), -N.getZ(i)); }
+  const paint = g.attributes.color; for (let i = 0; i < N.count; i++) paint.setY(i, smooth(0.70, 0.90, N.getY(i))); // Snow stays on what lies level
+  out(g.toNonIndexed());
+  // The wind comes from one side: a long tail of snow behind, a low sill in front
+  drift(s, x + a * 0.62, z + c * 0.62, a * 0.95, c * 0.95, Math.min(0.5, h * 0.34)); drift(s, x - a * 0.7, z - c * 0.2, a * 0.6, c * 0.9, Math.min(0.28, h * 0.2)); drift(s, x + a * 0.1, z - c * 0.85, a * 0.8, c * 0.45, Math.min(0.22, h * 0.17));
 }
 
 /** Snow lying on a pile of blocks: thick on the level, nothing on the steep, smooth across the cracks. */

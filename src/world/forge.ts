@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { seeded } from './random';
-import { SURF, Sculpt, grid, outward, place, type Place, type Surf, type V3 } from './sculpt';
+import { SURF, Sculpt, grid, outward, place, sides, swell, type Place, type Surf, type V3 } from './sculpt';
 import { JP, LATIN, canvas } from './textures';
 
 /** Tools for big steel things: welded hulls, bent sheet, lattices, chains, painted words. Used by army.ts and powerStation.ts. */
@@ -29,7 +29,7 @@ const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(),
 /** Round bar between two points. */
 export function bar(s: Sculpt, surf: Surf, c: Paint, a: V3, b: V3, r: number, r2 = r, seg = 7) {
   const from = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(from), len = dir.length();
-  s.add(new THREE.CylinderGeometry(r2, r, len, seg), surf, c, new THREE.Matrix4().compose(from.addScaledVector(dir, 0.5), new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()), ONE));
+  s.add(new THREE.CylinderGeometry(r2, r, len, s.plain ? seg : sides(Math.max(r, r2), seg)), surf, c, new THREE.Matrix4().compose(from.addScaledVector(dir, 0.5), new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()), ONE));
 }
 /** Rolled steel between two points: `L` angle iron, `I` beam, or a flat strip. `face` is where its back looks. */
 export function iron(s: Sculpt, surf: Surf, c: Paint, a: V3, b: V3, w: number, kind: 'L' | 'I' | 'flat' = 'L', face: V3 = [0, 0, 1]) {
@@ -77,7 +77,7 @@ export function sheet(f: (u: number, v: number) => V3, nu: number, nv: number, t
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g;
 }
 /** Turned on a lathe round y: [radius, height] from bottom to top. */
-export const spun = (pts: [number, number][], seg = 20) => { const g = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg); g.deleteAttribute('uv'); g.deleteAttribute('normal'); return g; };
+export const spun = (pts: [number, number][], seg = 20) => { const g = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), sides(Math.max(...pts.map((p) => p[0])), seg)); g.deleteAttribute('uv'); g.deleteAttribute('normal'); return g; };
 /** Points an axis of a part along y somewhere else: `spun` and `block` shapes laid along x or z. */
 export const ALONG = { x: { rz: -Math.PI / 2 }, z: { rx: Math.PI / 2 }, back: { rx: -Math.PI / 2 } } as const;
 export const turnTo = (x: number, y: number, z: number, axis: 'x' | 'z' | '-x' | '-z') => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromUnitVectors(UP, C.set(axis === 'x' ? 1 : axis === '-x' ? -1 : 0, 0, axis === 'z' ? 1 : axis === '-z' ? -1 : 0)), ONE);
@@ -101,8 +101,7 @@ export function snowLine(s: Sculpt, a: V3, b: V3, r: number, h: number, seed: nu
 }
 /** Snow blown against the foot of something: a long low swell that runs out into the ground. */
 export function bank(s: Sculpt, x: number, z: number, rx: number, rz: number, h: number, ry = 0) {
-  const n = 22, k = wobble(Math.round(x * 13 + z * 7 + rx * 31)), rows: V3[][] = []; for (let i = 0; i <= 7; i++) { const q = i / 7; rows.push(Array.from({ length: n }, (_, j): V3 => { const a = (j / n) * 6.283, w = 1 + 0.16 * k(Math.cos(a), Math.sin(a)); return [Math.cos(a) * rx * 1.25 * q * w, h * (1 - q * q) ** 2 * (1 + 0.14 * k(q * 2 + a, a)) - 0.02 - q * 0.02, Math.sin(a) * rz * 1.25 * q * w]; })); }
-  s.add(outward(grid(rows, { ring: true }), [0, -9, 0]), SURF.snow, WHITE, { x, z, ry }, 80);
+  const at = place({ x, z, ry }); s.lay(swell(rx, rz, h, Math.round(x * 13 + z * 7 + rx * 31)), s.base ? s.base.clone().multiply(at) : at);
 }
 
 /** A closed belt round a row of wheels [z, y, radius], front wheel first and then along the bottom: places and angles every `pitch` metres or a little more. */
@@ -116,7 +115,7 @@ export function belt(wheels: [number, number, number][], pitch: number): { z: nu
 }
 
 /** A curve through points as a hose, rope or cable. */
-export function rope(s: Sculpt, surf: Surf, c: Paint, pts: V3[], r: number, step = 0.12, seg = 6) { const k = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'centripetal'), g = new THREE.TubeGeometry(k, Math.max(4, Math.round(k.getLength() / step)), r, seg); s.add(g, surf, c); }
+export function rope(s: Sculpt, surf: Surf, c: Paint, pts: V3[], r: number, step = 0.12, seg = 6) { const k = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'centripetal'), g = new THREE.TubeGeometry(k, Math.max(4, Math.round(k.getLength() / step)), r, s.plain ? seg : sides(r, seg)); s.add(g, surf, c); }
 /** Hangs between two points; `sag` metres down in the middle. */
 export function hang(s: Sculpt, surf: Surf, c: Paint, a: V3, b: V3, sag: number, r: number, n = 12, seg = 5) { rope(s, surf, c, Array.from({ length: n + 1 }, (_, i): V3 => { const t = i / n; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; }), r, 99, seg); }
 export function bolts(s: Sculpt, list: V3[], axis: 'x' | 'y' | 'z', r = 0.014, c: Paint = 0x4a4038, surf: Surf = SURF.metal) { for (const [x, y, z] of list) s.rod(surf, c, x, y, z, r, r * 1.1, { axis, seg: 6 }); }

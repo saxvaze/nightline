@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SURF, Sculpt, bevelBox, grid, outward, type Ring, type Surf, type V3 } from '../world/sculpt';
+import { DETAIL } from '../world/detail';
 import { clamp } from '../world/random';
 
 /** Shapes that people and machines of Orison are built from: cloth, shaped plates, straps, pouches, gloves, boots, stencils. */
@@ -43,11 +44,13 @@ export function on(skin: Skin, deg: number, y: number, out = 0, roll = 0): THREE
 export function within(s: Sculpt, m: THREE.Matrix4, f: () => void) { const old = s.base; s.base = old ? old.clone().multiply(m) : m; f(); s.base = old; }
 export const move = (x: number, y: number, z: number) => new THREE.Matrix4().makeTranslation(x, y, z);
 
+/** Sides of a limb or a cord: half as many again on a computer. A phone keeps what is written, its people are small. */
+const rounder = (seg: number) => (DETAIL.lite || seg < 7 ? seg : Math.min(30, Math.round(seg * 1.45)));
 /** Cloth bunched up round a limb: at a height, over a width, by so many metres. `at` is the side it is deepest on. */
 export interface Gather { y: number; w: number; amp: number; step?: number; at?: number }
 /** Trousers, sleeves, jackets: a body with folds where cloth is squeezed, and soft unevenness everywhere else. */
 export function cloth(r: Ring[], o: { seg?: number; rows?: number; square?: number; seed?: number; loose?: number; gathers?: Gather[]; caps?: boolean; /** From, to: heights where a strap or a wrap holds it down, so that no fold comes through. */ tight?: [number, number][] } = {}): THREE.BufferGeometry {
-  const seg = o.seg ?? 18, n = o.rows ?? 16, skin = skinOf(r, o.square ?? 2.2), g = o.gathers ?? [], s = o.seed ?? 0, y0 = r[0][0], y1 = r[r.length - 1][0], loose = o.loose ?? 0.004;
+  const seg = rounder(o.seg ?? 18), n = o.rows ?? 16, skin = skinOf(r, o.square ?? 2.2), g = o.gathers ?? [], s = o.seed ?? 0, y0 = r[0][0], y1 = r[r.length - 1][0], loose = o.loose ?? 0.004;
   // More rows where the folds are
   const busy: number[] = [0]; for (let i = 1; i <= 120; i++) { const y = y0 + ((y1 - y0) * i) / 120; busy.push(busy[i - 1] + 1 + g.reduce((a, k) => a + 2.2 * Math.exp(-(((y - k.y) / k.w) ** 2)), 0)); }
   const ys = Array.from({ length: n + 1 }, (_, i) => { const want = (busy[120] * i) / n; let k = 0; while (k < 119 && busy[k + 1] < want) k++; return y0 + ((y1 - y0) * (k + clamp((want - busy[k]) / (busy[k + 1] - busy[k]), 0, 1))) / 120; });
@@ -104,14 +107,14 @@ export interface Shape {
 const along = (list: number | number[], v: number) => { if (typeof list === 'number') return list; const t = clamp(v, 0, 1) * (list.length - 1), i = Math.min(list.length - 2, Math.floor(t)), k = t - i; return list[i] + (list[i + 1] - list[i]) * k * k * (3 - 2 * k) * 0.5 + (list[i + 1] - list[i]) * k * 0.5; };
 /** A shaped plate that follows a body: rounded rim, round corners, any outline. */
 export function shell(skin: Skin, o: Shape): THREE.BufferGeometry {
-  const [y0, y1] = o.y, H = y1 - y0, thick = o.thick ?? 0.009, bevel = o.bevel ?? 0.005, corner = o.corner ?? 0.014, out = o.out ?? 0, nx = o.nx ?? 5, ny = o.ny ?? 3, per = pace(skin, o.at, (y0 + y1) / 2);
+  const [y0, y1] = o.y, H = y1 - y0, thick = o.thick ?? 0.009, bevel = o.bevel ?? 0.005, corner = o.corner ?? 0.014, out = o.out ?? 0, asked = o.nx ?? 5, wide = 2 * (typeof o.half === 'number' ? o.half : Math.max(...o.half)), nx = DETAIL.lite || asked < 3 ? asked : Math.max(asked, Math.min(14, Math.ceil(wide / 9))), ny = o.ny ?? 3, per = pace(skin, o.at, (y0 + y1) / 2);
   const spot = (u: number, v: number, h: number): V3 => {
     const edge = Math.min(v, 1 - v) * H, cut = edge < corner ? corner - Math.sqrt(Math.max(0, corner * corner - (corner - edge) ** 2)) : 0, half = Math.max(0.5, along(o.half, v) - cut / per);
     return skin(o.at - u * half, y0 + H * v + (o.low?.(u) ?? 0) * (1 - v) + (o.top?.(u) ?? 0) * v, h);
   };
   const W = Math.max(0.01, along(o.half, 0.5) * per), bu = Math.min(0.4, bevel / W), bv = Math.min(0.22, bevel / H), cv = corner / H;
-  const steps = o.fine ? [0.32, 1] : [1], us = [-1, -1, ...steps.map((k) => -1 + bu * k), ...Array.from({ length: nx - 1 }, (_, i) => (-1 + bu) + ((2 - 2 * bu) * (i + 1)) / nx), ...steps.map((k) => 1 - bu * k).reverse(), 1, 1];
-  const round = corner > bevel * 1.6 && cv < 0.45, low = [0, 0, ...steps.map((k) => bv * k), ...(round ? (o.fine ? [Math.max(bv * 1.3, cv * 0.5), cv] : [Math.max(bv * 1.4, cv * 0.6)]) : [])], last = low[low.length - 1];
+  const arc = !DETAIL.lite, steps = o.fine ? [0.32, 1] : [1], us = [-1, -1, ...steps.map((k) => -1 + bu * k), ...Array.from({ length: nx - 1 }, (_, i) => (-1 + bu) + ((2 - 2 * bu) * (i + 1)) / nx), ...steps.map((k) => 1 - bu * k).reverse(), 1, 1];
+  const round = corner > bevel * 1.6 && cv < 0.45, low = [0, 0, ...steps.map((k) => bv * k), ...(round ? (arc ? [0.12, 0.3, 0.58, 1].map((k) => Math.max(bv * (1.15 + k * 0.35), cv * k)) : o.fine ? [Math.max(bv * 1.3, cv * 0.5), cv] : [Math.max(bv * 1.4, cv * 0.6)]) : [])], last = low[low.length - 1];
   const vs = [...low, ...Array.from({ length: ny - 1 }, (_, i) => last + ((1 - 2 * last) * (i + 1)) / ny), ...low.map((v) => 1 - v).reverse()];
   const rim = (i: number, n: number) => i === 0 || i === n - 1, rows = vs.map((v, i) => us.map((u, j) => {
     const d = Math.min((1 - Math.abs(u)) * W, Math.min(v, 1 - v) * H) / bevel, k = d >= 1 ? 1 : 0.3 + 0.7 * Math.sqrt(1 - (1 - d) ** 2);
@@ -129,7 +132,7 @@ export function shell(skin: Skin, o: Shape): THREE.BufferGeometry {
 const soft = (pts: V3[], n: number): V3[] => { if (n < 2 || pts.length < 3) return pts; const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'centripetal'), m = (pts.length - 1) * n; return Array.from({ length: m + 1 }, (_, i) => c.getPoint(i / m).toArray() as V3); };
 /** A soft cord through some points: cables, hoses, fingers. Radii are spread along it. */
 export function cord(pts: V3[], r: number | number[], o: { seg?: number; smooth?: number; across?: V3; flat?: number } = {}): THREE.BufferGeometry {
-  const p = soft(pts, o.smooth ?? 2).map((v) => new THREE.Vector3(...v)), a = new THREE.Vector3(...(o.across ?? [0.31, 0.17, 0.93])), seg = o.seg ?? 7, flat = o.flat ?? 1;
+  const p = soft(pts, o.smooth ?? 2).map((v) => new THREE.Vector3(...v)), a = new THREE.Vector3(...(o.across ?? [0.31, 0.17, 0.93])), seg = DETAIL.lite || (o.seg ?? 7) < 6 ? o.seg ?? 7 : Math.round((o.seg ?? 7) * 1.4), flat = o.flat ?? 1;
   const rows = p.map((c, i) => {
     const t = p[Math.min(p.length - 1, i + 1)].clone().sub(p[Math.max(0, i - 1)]).normalize(), u = a.clone().addScaledVector(t, -a.dot(t)).normalize(), v = t.cross(u), k = along(r, i / (p.length - 1));
     return Array.from({ length: seg }, (_, j) => { const w = (j / seg) * TAU; return c.clone().addScaledVector(u, Math.cos(w) * k * flat).addScaledVector(v, Math.sin(w) * k).toArray() as V3; });
@@ -139,7 +142,7 @@ export function cord(pts: V3[], r: number | number[], o: { seg?: number; smooth?
 
 /** A strap laid over a body through some points [degrees, height]. */
 export function strap(skin: Skin, pts: [number, number][], width: number, o: { out?: number; thick?: number; n?: number } = {}): THREE.BufferGeometry {
-  const n = o.n ?? 4, path = soft(pts.map(([a, y]) => [a * 0.004, y, 0] as V3), n).map((p) => [p[0] / 0.004, p[1]] as const), out = o.out ?? 0, t = o.thick ?? 0.003, at = (i: number, h: number) => new THREE.Vector3(...skin(path[clamp(i, 0, path.length - 1)][0], path[clamp(i, 0, path.length - 1)][1], h));
+  const n = (o.n ?? 4) * (DETAIL.lite ? 1 : 2), path = soft(pts.map(([a, y]) => [a * 0.004, y, 0] as V3), n).map((p) => [p[0] / 0.004, p[1]] as const), out = o.out ?? 0, t = o.thick ?? 0.003, at = (i: number, h: number) => new THREE.Vector3(...skin(path[clamp(i, 0, path.length - 1)][0], path[clamp(i, 0, path.length - 1)][1], h));
   const rows = path.map((_, i) => {
     const c = at(i, out), up = at(i, out + 0.01).sub(c).normalize(), side = at(i + 1, out).sub(at(i - 1, out)).cross(up).normalize().multiplyScalar(width / 2);
     return ([[-1, -0.004], [-0.94, t], [0.94, t], [1, -0.004]] as const).map(([x, h]) => c.clone().addScaledVector(side, x).addScaledVector(up, h).toArray() as V3);

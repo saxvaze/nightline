@@ -268,6 +268,21 @@ export function gateBent(s: Sculpt, x: number, z: number, ry: number, side: 1 | 
     p.set(side * (u - LEAF_W / 2) + 0.25 * side * v, up + out * 0.9, 1.35 - v * 2.75 - fold * 0.05 * out);
   }));
 }
+/** The steel shutter in the north wall, 3 by 3, its middle at 0 and its foot at y 0. It is lifted to open. Both faces are finished. */
+export function northDoor(s: Sculpt) {
+  const P = old(0.22), C = 0x3f5c62;
+  s.box(P, shade(C, 0.8), 0, 1.5, 0, 2.98, 2.98, 0.05, { r: 0.004 });
+  for (const e of [-1, 1]) inside(s, { ry: e > 0 ? 0 : Math.PI }, () => {
+    for (const q of [-1.42, 0, 1.42]) iron(s, P, C, [q, 0.05, 0.05], [q, 2.95, 0.05], 0.13, 'I', [0, 0, 1]); for (const y of [0.1, 1.02, 1.98, 2.9]) s.box(P, C, 0, y, 0.055, 2.9, 0.12, 0.06, { r: 0.01 });
+    for (const y of [1.02, 1.98]) for (let i = 0; i < 13; i++) s.ball(SURF.metal, 0x6c6a63, -1.32 + i * 0.22, y, 0.088, 0.016, 0.016, 0.01, 8);
+    for (const [y0, y1] of [[0.18, 0.95], [1.1, 1.9], [2.06, 2.82]]) for (let i = 0; i < 22; i++) if (Math.abs(i - 10.5) > 0.9) s.add(profile([[0, -0.03], [0.026, -0.016], [0.026, 0.016], [0, 0.03]], y1 - y0, { bevel: 0.003 }).rotateZ(Math.PI / 2), P, shade(C, 0.9 + ((i * 7) % 5) * 0.04), { x: -1.29 + i * 0.123, y: (y0 + y1) / 2, z: 0.026 }, 40);
+    for (let i = 0; i < 12; i++) s.box(SURF.paint, i % 2 ? 0xc99a1e : 0x15161a, -1.32 + i * 0.24, 0.1, 0.087, 0.2, 0.1, 0.004, { rz: 0 });
+    s.box(SURF.metal, 0x1a1d20, 0.72, 1.5, 0.07, 0.5, 0.2, 0.05, { r: 0.02 }); s.box(SURF.glass, 0x0f2028, 0.72, 1.5, 0.09, 0.42, 0.12, 0.02, { r: 0.01 }); // A slot to look through
+    for (const q of [-0.62, -0.3]) s.rod(SURF.metal, 0x8a8f96, q, 0.72, 0.12, 0.014, 0.1, { axis: 'z', seg: 10 }); s.limb(SURF.metal, 0x8a8f96, [-0.64, 0.72, 0.165], [-0.28, 0.72, 0.165], [[0, 0.017, 0.017], [1, 0.017, 0.017]], { seg: 10 });
+    s.box(SURF.paint, 0xd8d2bd, -0.72, 1.5, 0.082, 0.86, 0.42, 0.012, { r: 0.004 }); lettering(s, e > 0 ? '北口' : '発電所', 0.2, 0x1d2a2c, { x: -0.72, y: 1.55, z: 0.092 }, { jp: true, weight: 800 }); lettering(s, e > 0 ? 'NORTH EXIT' : 'POWER STATION', 0.065, 0x1d2a2c, { x: -0.72, y: 1.36, z: 0.092 }, { weight: 700 });
+  });
+  s.bake({ ground: true });
+}
 // ---- 3. Turbine hall -----------------------------------------------------------------------------------------------
 const HW = 19, HD = 23, EAVE = 9.4, RIDGE = 11, THICK = 0.5, BAY = 5.75, FRONTS = [6.45, 10.15, 13.85, 17.3];
 type Gap = [x0: number, x1: number, y0: number, y1: number];
