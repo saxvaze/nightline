@@ -70,7 +70,9 @@ export function farHeight(x: number, z: number): number {
   const hills = smooth(-300, -430, x) * smooth(-620, -470, x) * (24 + m * 120), west = -78 + small + smooth(-430, -700, x) * (70 + n * 430) + hills - 26 * Math.exp(-(((x + 270) / 80) ** 2));
   const east = -40 + small + smooth(70, 380, x) * (60 + n * 330 + m * 60);
   const south = smooth(120, 520, z) * (n * 230 + m * 50), north = smooth(-400, -690, z) * (20 + n * 330) + smooth(-330, -470, z) * smooth(-640, -500, z) * m * 90;
-  return lerp(lerp(west, east, smooth(-60, 90, x)) + south + north, -230, near);
+  // The higher, the more broken: buttresses and notches, or a summit is a cone
+  const all = lerp(west, east, smooth(-60, 90, x)) + south + north, tall = smooth(20, 260, all), notch = 1 - Math.abs(noise(x * 0.021 + 40, z * 0.021) * 2 - 1), tooth = 1 - Math.abs(noise(x * 0.049, z * 0.049 + 40) * 2 - 1);
+  return lerp(all + tall * ((notch - 0.55) * 74 + (tooth - 0.5) * 34), -230, near);
 }
 
 /** Runs of invisible wall that follow the edges, as few as will do. Centre, width and depth of each. */

@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 import type { Box } from '../world/Collision';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DETAIL } from '../world/detail';
 import { PINES, logShape, pineShape, thinFar, treeMaterial } from '../world/forest';
 import { clamp, lerp, seeded, smooth } from '../world/random';
 import { relief, shattered, tiled } from '../world/relief';
 import { canvas, texture } from '../world/textures';
-import { BOOT, LAND, MOON, SKY, swaying, type Air } from './mountainScenery';
+import { Walker, heapMeshes, BOOT, LAND, MOON, SKY, swaying, type Air } from './mountainScenery';
 import { noise, ridge } from './mountainShape';
 import { DOWN, NORTH, PLATFORM, ROAD, STREAM_HALF, TRAIL, YARD, edgesAt, groundAt, inStream, paved, streamZ, type Trunk } from './valleyShape';
 
@@ -78,7 +77,7 @@ function softSnow() {
 
 /** Boot prints, one for each half metre of ground: the patrol's from before, and the player's as they walk. */
 export class Prints {
-  readonly map: THREE.DataTexture; private w = MAP.w * 2; private h = MAP.d * 2; private data = new Uint8Array(this.w * this.h * 4); private last = new THREE.Vector2(1e9, 0); private right = false;
+  readonly map: THREE.DataTexture; private w = MAP.w * 2; private h = MAP.d * 2; private data = new Uint8Array(this.w * this.h * 4); private walker = new Walker();
   constructor() {
     const r = seeded(88);
     for (const line of [TRAIL, DOWN]) for (const lane of [-0.95, -0.35, 0.3, 0.9]) { let k = 0, over = 0; for (let i = 1; i < line.length; i++) { const [ax, az] = line[i - 1], [bx, bz] = line[i], l = Math.hypot(bx - ax, bz - az), fx = (bx - ax) / l, fz = (bz - az) / l; for (let s = over; s < l; s += 0.62 + r() * 0.16, k++) { const side = lane * (1 + 0.4 * Math.sin(k * 0.13 + lane * 7)) + (k % 2 ? 0.11 : -0.11), back = lane > 0.2 && lane < 0.5; if (r() > 0.1) this.put(ax + fx * s - fz * side, az + fz * s + fx * side, Math.atan2(fx, -fz) + (back ? Math.PI : 0) + (r() - 0.5) * 0.3, k % 2 > 0); } over = r() * 0.4; } }
@@ -92,8 +91,7 @@ export class Prints {
   }
   /** Follows somebody walking: `x`, `z` is where they are now. In the air nobody leaves a mark. */
   follow(x: number, z: number, grounded: boolean) {
-    const dx = x - this.last.x, dz = z - this.last.y, d = Math.hypot(dx, dz); if (d < 0.74) return; this.last.set(x, z); if (d > 3 || !grounded) return;
-    this.right = !this.right; const side = this.right ? 0.12 : -0.12; this.put(x - (dz / d) * side, z + (dx / d) * side, Math.atan2(dx, -dz) + side * 0.6, this.right); this.map.needsUpdate = true;
+    if (this.walker.follow(x, z, grounded, (...at) => this.put(...at))) this.map.needsUpdate = true;
   }
 }
 
@@ -175,13 +173,7 @@ export function floorMesh(air: Air, boxes: readonly Box[], trees: readonly Trunk
     const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.receiveShadow = true; m.userData.noShadow = true; out.add(m);
   }
   // Snow blown against things, and the ice along the stream: the same surface, so there is no seam where they meet the ground
-  const heaps = new Map<number, THREE.BufferGeometry[]>();
-  for (const d of [...drifts, ...iceShelves()]) {
-    d.deleteAttribute('uv'); d.deleteAttribute('color'); if (!d.attributes.normal) d.computeVertexNormals(); d.computeBoundingBox(); const p = d.attributes.position, h = new Float32Array(p.count), k = Math.floor(-d.boundingBox!.max.z / 60);
-    for (let i = 0; i < p.count; i++) h[i] = d.attributes.aHeap ? d.attributes.aHeap.getX(i) : smooth(-0.01, 0.15, p.getY(i)); if (!d.attributes.aHeap) { const nn = d.attributes.normal; for (let i = 0; i < p.count; i++) { const w = smooth(-0.01, 0.26, p.getY(i)); v.set(nn.getX(i) * w, nn.getY(i) * w + 1 - w, nn.getZ(i) * w).normalize(); nn.setXYZ(i, v.x, v.y, v.z); } } // Level where it meets the ground, or its outline would show
-    d.setAttribute('aHeap', new THREE.BufferAttribute(h, 1)); (heaps.get(k) ?? heaps.set(k, []).get(k)!).push(d.index ? d.toNonIndexed() : d);
-  }
-  for (const list of heaps.values()) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.receiveShadow = true; m.userData.noShadow = true; m.userData.until = 90; out.add(m); }
+  out.add(...heapMeshes([...drifts, ...iceShelves()], mat, () => 0));
   return out;
 }
 
@@ -236,8 +228,10 @@ export function fallen(list: readonly (readonly [number, number, number, number,
 }
 const swaying2 = (mat: THREE.MeshStandardMaterial, air: Air) => { swaying(mat, air); return mat; };
 
+/** Where things grow: from, to, how wide and how high. */
+export interface Land { south: number; north: number; edgesAt: (z: number) => { west: number; east: number }; groundAt: (x: number, z: number) => number }
 /** Brambles, dead bracken and grass that came through the snow. Flat cards in clumps: one draw call for each block of ground. */
-export function undergrowth(air: Air, keep: (x: number, z: number) => boolean, count: number): THREE.Group {
+export function undergrowth(air: Air, keep: (x: number, z: number) => boolean, count: number, land: Land = { south: SOUTHMOST, north: NORTH, edgesAt, groundAt }): THREE.Group {
   const S = 512, [c, g] = canvas(S, S), r = seeded(17), out = new THREE.Group(); g.lineCap = 'round';
   const frond = (x: number, y: number, a: number, len: number, ink: string, snow: boolean) => { // Bracken: a bent stem with leaflets that shorten towards the tip
     let px = x, py = y; for (let i = 0; i < 22; i++) { const t = i / 22, nx = px + Math.cos(a) * (len / 22), ny = py + Math.sin(a) * (len / 22); g.strokeStyle = ink; g.lineWidth = 3.2 * (1 - t) + 0.8; g.beginPath(); g.moveTo(px, py); g.lineTo(nx, ny); g.stroke();
@@ -264,8 +258,8 @@ export function undergrowth(air: Air, keep: (x: number, z: number) => boolean, c
   }; mat.customProgramCacheKey = () => 'undergrowth'; // Lit from above on both sides, as the ground is
   const blocks = new Map<string, { p: number[]; n: number[]; u: number[]; i: number[]; t: number[] }>();
   for (let i = 0, n = 0; n < count && i < count * 12; i++) {
-    const z = SOUTHMOST - r() * (SOUTHMOST - NORTH), { west, east } = edgesAt(z), x = lerp(west - 7, east + 7, r()); if (!keep(x, z) || noise(x * 0.16 + 5, z * 0.16) < 0.38) continue; n++;
-    const kind = noise(x * 0.07, z * 0.07 + 8) < 0.5 ? (r() < 0.6 ? 0 : 1) : r() < 0.72 ? 2 : 3, w = (kind === 3 ? 0.55 : 0.42) * (0.7 + r() * 0.7), h = w * (kind === 2 ? 1.15 : 1.5), y = groundAt(x, z) - 0.05, a0 = r() * 3.14, key = `${Math.floor(z / 26)},${x > 0 ? 1 : 0}`, b = blocks.get(key) ?? blocks.set(key, { p: [], n: [], u: [], i: [], t: [] }).get(key)!;
+    const z = land.south - r() * (land.south - land.north), { west, east } = land.edgesAt(z), x = lerp(west - 7, east + 7, r()); if (!keep(x, z) || noise(x * 0.16 + 5, z * 0.16) < 0.38) continue; n++;
+    const kind = noise(x * 0.07, z * 0.07 + 8) < 0.5 ? (r() < 0.6 ? 0 : 1) : r() < 0.72 ? 2 : 3, w = (kind === 3 ? 0.55 : 0.42) * (0.7 + r() * 0.7), h = w * (kind === 2 ? 1.15 : 1.5), y = land.groundAt(x, z) - 0.05, a0 = r() * 3.14, key = `${Math.floor(z / 26)},${x > 0 ? 1 : 0}`, b = blocks.get(key) ?? blocks.set(key, { p: [], n: [], u: [], i: [], t: [] }).get(key)!;
     if (kind === 2 && !DETAIL.lite) { // A tussock: some twenty blades, each bent its own way
       const blades = 22 + Math.floor(r() * 20), size = 0.3 + r() * 0.36, lean = a0 * 2, R = 0.07 + r() * 0.13;
       for (let k = 0; k < blades; k++) {

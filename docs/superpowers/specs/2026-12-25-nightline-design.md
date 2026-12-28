@@ -61,6 +61,19 @@ Orison has cut the network, so the proof cannot leave the train. An old radio st
 
 The conductor talks by radio all the way. Paracetamol is only heard at the end, because nothing reaches the city before that.
 
+The second pass (2026-12-29) kept the layout, the solid boxes and the fights, and made again what the player sees:
+
+| What | Now |
+|---|---|
+| Rocks | Broken blocks grown together, with joints and beds, snow on the level parts only. They fill their solid box better than before. |
+| Snow | Drifts run out into the ground, wind banks behind the fences, the player leaves footprints |
+| Lake | No more orange patches on the ice |
+| Peaks | Buttresses and notches instead of cones (also seen behind Treeline) |
+| Things | Snow groomer with real tracks, plank boats, drums, wood piles, mast feet with plates and bolts |
+| Plants | Dry grass and twigs beside the path |
+
+Far blocks are drawn from a coarse copy, drifts and grass end at a distance, and both come nearer at Medium and Low.
+
 ### Treeline
 Whiteout did not end it: Orison comes back for the desk. The player is driven off the terrace, falls into the valley, and finds a better rifle in a wrecked car. Through a wood where patrols listen, past a dead tank, into the power station Orison switched off. Three breakers and the desk bring the light back to District 9; the train picks the player up below. Full design: `2026-12-26-treeline-design.md`.
 

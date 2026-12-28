@@ -4,8 +4,9 @@ import { CollisionWorld, type Box } from '../world/Collision';
 import { LightPool, type Lamp } from '../world/LightPool';
 import { LooseThings, type Put, type ThingName } from '../world/looseThings';
 import { Breakables } from '../world/breakables';
-import { PRINTS, boat, boulder, cable, cableTray, cans, chair, coats, desk, dish, drift, drums, foldedBunk, fuseBox, GENERATOR, generator, groomer, iceSlabs, icicles, lampPole, lockers, logWall, mast, paintFrost, paintPrints, planks, racks, radioSet, rug, shelves, skiRack, relayFront, transmitterDesk, snowCap, snowFence, snowRoof, stake, stove, toolBoard, wallGear, wallParts, woodPile, yagi, SNOW, type Gap } from '../world/alpine';
+import { PRINTS, boat, cable, cableTray, cans, chair, coats, crag, desk, dish, drift, drums, foldedBunk, fuseBox, GENERATOR, generator, groomer, iceSlabs, icicles, lampPole, lockers, logWall, mast, paintFrost, paintPrints, planks, racks, radioSet, rug, shelves, skiRack, relayFront, transmitterDesk, snowCap, snowFence, snowRoof, stake, stove, toolBoard, wallGear, wallParts, woodPile, yagi, SNOW, type Gap } from '../world/alpine';
 import { plantForest } from '../world/forest';
+import { DETAIL } from '../world/detail';
 import { hdr, makeMaterials, neonEnvironment } from '../world/materials';
 import { NavGrid } from '../world/Nav';
 import { PadField } from '../world/pads';
@@ -18,7 +19,8 @@ import { SignAtlas } from '../world/signs';
 import { JP, LATIN, canvas, texture } from '../world/textures';
 import type { GameMap } from './GameMap';
 import { GUST, Eyes, GlowField, Blizzard, MOON, NIGHT, Valley, SnowBed, Spindrift, groundMesh, iceMaterial, makeAir, mountainSky, rockMaterial, swaying, treeSpots, type Glow } from './mountainScenery';
-import { NORTH, SOUTH, edgeWalls, edgesAt, iceEdge } from './mountainShape';
+import { NORTH, SOUTH, edgeWalls, edgesAt, groundAt, iceEdge } from './mountainShape';
+import { undergrowth } from './valleyScenery';
 import { STORM, Storm, haze } from './storm';
 
 /** What the monitors in the control room show. */
@@ -58,11 +60,12 @@ const ROOFS = [HUT, STATION, GALLERY, SHELTER];
 export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
   const r = seeded(1912), scene = new THREE.Scene(), air = makeAir();
   scene.fog = new THREE.FogExp2(NIGHT, 0.005);
+  scene.userData.coarse = 26; // Crates and machines further away than this are drawn from a coarse copy
   scene.environment = neonEnvironment(renderer, 'snow'); scene.environmentIntensity = 0.3;
   const mats = makeMaterials({ wet: 0, rim: 0x1a2c44 }), world = new CollisionWorld(), lights = new LightPool(9);
-  const b = new Batcher(), s = new Sculpt(), signs = new SignAtlas(), glows = new GlowField(), storm = new Storm();
+  const b = new Batcher(), s = new Sculpt(), drifts: THREE.BufferGeometry[] = (s.drifts = []), signs = new SignAtlas(), glows = new GlowField(), storm = new Storm();
   const stone = rockMaterial(air), lakeIce = iceMaterial(air);
-  const hemi = new THREE.HemisphereLight(0x4f74bd, 0x50648c, 0.72), moon = new THREE.DirectionalLight(0xdfe6ff, 1.5);
+  const hemi = new THREE.HemisphereLight(0x4f74bd, 0x6a7fae, 0.76), moon = new THREE.DirectionalLight(0xdfe6ff, 1.5);
   moon.position.copy(MOON).multiplyScalar(100); lights.castMoon(moon, 34);
   const valley = new Valley(air), sky = mountainSky(air);
   scene.add(sky, valley.group, lights.group, hemi, moon);
@@ -90,7 +93,7 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
   const bottles: [number, number, number][] = [], fringe: [x: number, y: number, z: number, k: number][] = [];
 
   // ---- Cover ---------------------------------------------------------------
-  const rock = (x: number, z: number, w: number, h: number, d: number) => { boulder(s, (g) => b.put(stone, g), x, z, w, h, d, Math.round(x * 13 + z * 7)); solid(x, 0, z, w * 0.94, h * 0.72, d * 0.94); solid(x, h * 0.72, z, w * 0.76, h * 0.28, d * 0.76); };
+  const rock = (x: number, z: number, w: number, h: number, d: number) => { crag(s, (g) => b.put(stone, g), x, z, w * 1.07, h * 1.03, d * 1.07, Math.round(x * 13 + z * 7), true); solid(x, 0, z, w * 0.94, h * 0.72, d * 0.94); solid(x, h * 0.72, z, w * 0.76, h * 0.28, d * 0.76); };
   const fence = (x: number, z: number, turned = false) => { snowFence(s, x, z, turned, Math.round(x * 5 + z)); solid(x, 0, z, turned ? 0.4 : 3, 0.95, turned ? 3 : 0.4, 'soft'); world.add(x, 0.95, z, turned ? 0.2 : 3, 0.22, turned ? 3 : 0.2, { kind: 'soft', bulletproof: false }); };
   const ice = (x: number, z: number, w: number, h: number, d: number) => { iceSlabs((g) => b.put(lakeIce, g), x, z, w, h, d, Math.round(x * 11 + z * 3)); solid(x, 0, z, w - 0.1, h * 0.82, d - 0.1, 'glass'); };
   const crate = (x: number, z: number, w: number, h: number, d: number, color = 0x55606f, cap = true) => { crateShape(s, color === 0x7a5230 ? 'wood' : 'case', x, 0, z, w, h, d, color); if (cap) snowCap(s, x, h - 0.02, z, w, d, 0.12, Math.round(x + z)); solid(x, 0, z, w, h, d, 'metal'); };
@@ -264,7 +267,7 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
     signs.place(b, mats.metal, signs.add('ORISON 管理区域', '#cfe6ff', { size: 60, plate: '#0f3a78' }), 4.4, 2.75, sz1 + 0.46, 0.42, 0, 0.05, 0.22);
   }
   const MAST = { x: 16, z: -246, h: 46 };
-  mast(s, MAST.x, MAST.z, MAST.h); for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { s.box(SURF.concrete, 0x6b7280, MAST.x + p * 1.7, 0.3, MAST.z + q * 1.7, 1, 0.7, 1, { r: 0.08 }); solid(MAST.x + p * 1.7, 0, MAST.z + q * 1.7, 1, 2.4, 1); } unseen(MAST.x, 2.4, MAST.z, 4.4, 12, 4.4);
+  mast(s, MAST.x, MAST.z, MAST.h); for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const fx = MAST.x + p * 1.7, fz = MAST.z + q * 1.7; s.box(SURF.concrete, 0x9aa1ad, fx, 0.27, fz, 1, 0.64, 1, { r: 0.05 }); s.box(SURF.metal, 0x59616e, fx, 0.61, fz, 0.5, 0.05, 0.5, { r: 0.012 }); for (const i of [-1, 1]) for (const j of [-1, 1]) { s.rod(SURF.metal, 0x8b93a0, fx + i * 0.18, 0.655, fz + j * 0.18, 0.032, 0.05, { seg: 6 }); s.box(SURF.metal, 0x59616e, fx + (i > 0 ? j * 0.13 : 0), 0.73, fz + (i > 0 ? 0 : j * 0.13), i > 0 ? 0.16 : 0.02, 0.2, i > 0 ? 0.02 : 0.16, { r: 0.004 }); } snowCap(s, fx - p * 0.02, 0.58, fz + 0.3, 0.86, 0.34, 0.1, p + q * 2); drift(s, fx + 0.35, fz + 0.3, 0.7, 0.6, 0.3); solid(MAST.x + p * 1.7, 0, MAST.z + q * 1.7, 1, 2.4, 1); } unseen(MAST.x, 2.4, MAST.z, 4.4, 12, 4.4);
   for (const k of [0.55, 0.78, 1.02]) bulb(MAST.x, MAST.h * k, MAST.z, 'fire', { color: '#ffd9a8', reach: 0, size: 3.4, glow: 1.6 });
   for (const [x, z, t] of [[-7, -215.5, 0], [6.5, -217, 0], [-13.5, -223, 1], [-1.5, -224, 0], [12, -225.5, 1], [-17.6, -238.5, 0], [-3, -254.5, 0], [14.5, -236.5, 0]] as const) shield(x, z, !!t);
   cat(15.4, -217.5, E); crate(-9, -229, 1.7, 1.25, 1.4, 0xb9c1cc); crate(5.4, -229.6, 1.4, 1.2, 1.4, 0x55606f); drums(s, 7.4, -230, [[-0.3, 0, 0xb8322c], [0.35, 0.05, 0x2f5a70]]); solid(7.4, 0, -230, 1.3, 0.95, 0.7, 'metal'); wood(-15, -231.5, 1.1, 1.3, 2.8); crate(3.8, -254, 1.4, 1.2, 1.6, 0x7a5230);
@@ -292,7 +295,13 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
   const PATH: [number, number][] = [[8, 2], [4.6, -6], [-1, -10], [5.6, -17], [-0.5, -24], [5, -32], [6.6, -40], [2, -49], [-1.5, -54], [0.2, -61], [-1, -70], [-3, -79], [-1.8, -85], [-6.5, -95], [-7.6, -101], [0, -109], [1.3, -113], [1.4, -118], [6.9, -122.8], [3, -127], [2.6, -132], [0, -138], [0, -150], [-2, -158], [1, -168], [1, -178], [-1, -190], [-6, -202], [-7.2, -209], [-4, -219], [-4.4, -226], [-1.9, -233], [-4.6, -238], [-1.6, -244]];
   const ROAD: [number, number][] = [[12, 3.4], [11.2, -4], [10.7, -14], [10.5, -21], [9.4, -30], [6.8, -40], [4.4, -50], [3.5, -58], [3.5, -66]], SKIS: [number, number][] = [[-7.5, 1], [-8.2, -8], [-9.8, -18], [-8.6, -30], [-8.4, -42], [-9.6, -54], [-15.6, -66], [-13.4, -76], [-8.6, -84], [-8.4, -96], [-9.6, -106], [-3.6, -111.6]];
   const bed = new SnowBed(world.boxes, { path: PATH, road: ROAD, skis: SKIS, clear: [...pads.list.map((p): [number, number, number] => [p.x, p.z, 1.25]), ...PATH.map(([x, z]): [number, number, number] => [x, z, 0.5])], roofs: ROOFS.map((q) => [q.x0, q.x1, q.z0, q.z1]) });
-  scene.add(b.build(34), padGlow, groundMesh(air, bed), glows.build(air));
+  const land = groundMesh(air, bed, drifts); scene.add(b.build(34), padGlow, land, glows.build(air));
+  // Dry grass and twigs that stand out of the snow where the ground turns to slope, round rocks and at the wood: never on the way, on ice or indoors
+  const besideRock = (x: number, z: number) => world.boxes.some((q) => q.kind === 'concrete' && q.bulletproof && q.maxY > 0.8 && x > q.minX - 0.9 && x < q.maxX + 0.9 && z > q.minZ - 0.9 && z < q.maxZ + 0.9), inBox = (x: number, z: number) => world.boxes.some((q) => q.bulletproof && x > q.minX - 0.1 && x < q.maxX + 0.1 && z > q.minZ - 0.1 && z < q.maxZ + 0.1);
+  const tufts = undergrowth(air, (x, z) => { const { west, east } = edgesAt(z); return iceEdge(x, z) > 1.05 && groundAt(x, z) > -0.4 && groundAt(x, z) < 5 && !ROOFS.some((q) => x > q.x0 - 1.5 && x < q.x1 + 1.5 && z > q.z0 - 1.5 && z < q.z1 + 1.5) && (x > east - 2 || x < west + 1.2 || besideRock(x, z)) && !inBox(x, z) && !pads.list.some((p) => Math.hypot(x - p.x, z - p.z) < 1.8) && !PATH.some((p) => Math.hypot(x - p[0], z - p[1]) < 1.4); }, DETAIL.lite ? 90 : 260, { south: 0, north: NORTH + 2, edgesAt, groundAt: (x, z) => groundAt(x, z) + bed.drawn(x, z) });
+  for (const m of tufts.children) m.userData.until = 40; scene.add(tufts);
+  // Drifts and grass end at a distance
+  const thin = [...land.children, ...tufts.children].filter((o) => o.userData.until).map((o) => { const g = (o as THREE.Mesh).geometry; g.computeBoundingSphere(); return { o, ball: g.boundingSphere!, until: o.userData.until as number }; });
   // Fuel, tools and what the keepers put down on the way in. Next to walls and machines, never on the line somebody runs from cover to cover
   const planked = (x: number, z: number) => { const q = ROOFS.find((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1); return q ? (q === GALLERY ? 0.03 : 0.045) : Math.max(0, bed.drawn(x, z) - 0.02); };
   const loose = new LooseThings(world, planked), PETROL = 0xa8332a, FIELD = 0x6a7048, GAS = 0xd0641c, lie = true;
@@ -381,9 +390,9 @@ export function buildMountain(renderer: THREE.WebGLRenderer): MountainMap {
       let warm = 0; for (const l of bulbs) if (l.level > 0.1 && l.full > 0.9) warm += l.level * Math.max(0, 1 - Math.hypot(l.glow.x - eye.x, l.glow.y - eye.y, l.glow.z - eye.z) / 14) * 0.4;
       tone.copy(night).lerp(white, k).lerp(lampLit, Math.min(0.55, warm) * k); air.uFog.value.copy(tone);
       const fog = scene.fog as THREE.FogExp2; fog.color.copy(tone); fog.density = air.uThick.value; pads.haze.value = 0.012 + k * 0.09;
-      hemi.intensity = 0.72 + k * 0.7; moon.intensity = 1.5 * (1 - k * 0.95);
+      hemi.intensity = 0.76 + k * 0.66; moon.intensity = 1.5 * (1 - k * 0.95);
       for (const t of breakables.list) if (!t.broken && (t.kind === 'pane' || t.kind === 'screen')) t.mesh!.visible = Math.hypot(t.at.x - eye.x, t.at.z - eye.z) < 38; // Each is a draw call of its own
-      sky.position.copy(eye); valley.update(eye); snow.update(dt, eye); spin.update(dt); pads.update(dt, time); for (const p of [starter, sender, ...dials]) p.update(dt, time);
+      sky.position.copy(eye); bed.follow(eye.x, eye.z, eye.y < 1.95 && !under); for (const t of thin) t.o.visible = t.ball.distanceToPoint(eye) < t.until * DETAIL.reach; valley.update(eye); snow.update(dt, eye); spin.update(dt); pads.update(dt, time); for (const p of [starter, sender, ...dials]) p.update(dt, time);
       map.footstep = inRoof(eye.x, eye.z) ? 'metal' : 'snow';
       bulbs.forEach((l, i) => {
         if (l.power && l.level < 0.999 && (l.wait -= dt) <= 0) { l.level = Math.min(1, l.level + dt * 5); }

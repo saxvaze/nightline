@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hdr } from './materials';
 import { DETAIL } from './detail';
-import { clamp, lerp, seeded, smooth } from './random';
+import { lerp, seeded, smooth } from './random';
 import { SURF, Sculpt, grid, outward, place, profile, swell, tube, type Ring, type Surf, type V3 } from './sculpt';
 
 /** Things that stand in the snow on the mountain. Like props.ts: each fills the solid box it is given, `x`/`z` is the middle, `y` 0 the ground. */
@@ -16,6 +15,15 @@ const stand = (s: Sculpt, x: number, z: number, ry: number, f: () => void, y = 0
 /** Snow blown against the foot of something. */
 export function drift(s: Sculpt, x: number, z: number, rx: number, rz: number, h: number, ry = 0) {
   const at = place({ x, z, ry }); s.lay(swell(rx, rz, h, Math.round(x * 13 + z * 7 + rx * 31)), s.base ? s.base.clone().multiply(at) : at);
+}
+/** Snow that a fence has caught: a long back, steep on the side of the boards (+z), running out softly on the other. `half` its length, `h` its height. */
+function ridge(half: number, h: number, seed: number): THREE.BufferGeometry {
+  const n = DETAIL.lite ? 12 : 30, m = DETAIL.lite ? 9 : 18, a = seed * 1.7, rows: V3[][] = [];
+  for (let i = 0; i <= n; i++) {
+    const u = (i / n) * 2 - 1, x = u * half * 1.22, end = (1 - Math.abs(u) ** 3.2) ** 1.4, wave = 1 + 0.07 * Math.sin(x * 2.1 + a) + 0.04 * Math.sin(x * 4.7 + a * 2);
+    rows.push(Array.from({ length: m + 1 }, (_, j): V3 => { const v = (j / m) * 2 - 1, reach = v > 0 ? 0.62 : 1.25, z = v * reach * (0.55 + 0.45 * end); return [x, h * end * wave * Math.max(0, 1 - Math.abs(v) ** (v > 0 ? 2.2 : 1.7)) ** 1.35 - 0.04 * Math.max(Math.abs(u), Math.abs(v)) ** 6, z]; }));
+  }
+  return outward(grid(rows), [0, -9, 0]);
 }
 /** A thick soft layer lying on a flat top. */
 export function snowCap(s: Sculpt, x: number, y: number, z: number, w: number, d: number, h = 0.16, seed = 1) {
@@ -49,90 +57,46 @@ const planesOf = (faces: Face[]): [n: V3, d: number][] => {
   return faces.map((f) => { let n: V3 = [0, 0, 0]; f.forEach((a, i) => { const b = f[(i + 1) % f.length]; n = [n[0] + (a[1] - b[1]) * (a[2] + b[2]), n[1] + (a[2] - b[2]) * (a[0] + b[0]), n[2] + (a[0] - b[0]) * (a[1] + b[1])]; }); n = unit(...n); const d = dot(n, f[0]); return dot(n, mid) > d ? [[-n[0], -n[1], -n[2]], -d] : [n, d]; });
 };
 const wave = (p: V3, k: number) => Math.sin(p[0] * 2.3 + k) * Math.sin(p[1] * 3.1 + k * 1.7 + p[0]) * Math.sin(p[2] * 2.7 + k * 0.6 + p[1] * 0.8) + 0.5 * Math.sin(p[0] * 6.1 + p[2] * 4.3 + k) * Math.sin(p[1] * 7.3 + p[2] * 3.1);
-/** Triangles of a block, none with a side longer than `long`, edges worn, corners knocked about. `hull` is the whole stone, to tell deep cracks. */
-function stoneMesh(faces: Face[], hull: [V3, number][], long: number, k: number, at: V3, tone: number, wear = 0.032): THREE.BufferGeometry {
-  const own = planesOf(faces), pos: number[] = [], shade: number[] = [];
-  const put = (p: V3) => {
-    let [x, y, z] = p; for (const [n, d] of own) { const e = Math.exp(-(d - dot(n, p)) / 0.09) * wear; x -= n[0] * e; y -= n[1] * e; z -= n[2] * e; }
-    const w = wave(p, k) * wear * 0.9, w2 = wave([p[2], p[0], p[1]], k + 4) * wear * 0.9; x += w; z += w2; y += (w + w2) * 0.4;
-    let deep = 9; for (const [n, d] of hull) deep = Math.min(deep, d - dot(n, p));
-    pos.push(at[0] + x, at[1] + y, at[2] + z); shade.push((1 - 0.7 * smooth(0.06, 0.35, deep)) * (0.68 + 0.32 * smooth(-0.1, 0.7, y)), 0, tone);
-  };
-  const cut = (a: V3, b: V3, c: V3) => {
-    const len = (p: V3, q: V3) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), ab = len(a, b), bc = len(b, c), ca = len(c, a), top = Math.max(ab, bc, ca);
-    if (top <= long) { put(a); put(b); put(c); return; }
-    const mid = (p: V3, q: V3): V3 => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
-    if (top === ab) { const m = mid(a, b); cut(a, m, c); cut(m, b, c); } else if (top === bc) { const m = mid(b, c); cut(a, b, m); cut(a, m, c); } else { const m = mid(c, a); cut(a, b, m); cut(m, b, c); }
-  };
-  faces.forEach((f, i) => {
-    const c = [0, 1, 2].map((q) => f.reduce((s, p) => s + p[q], 0) / f.length) as V3, [n] = own[i]; let area = 0;
-    f.forEach((a, j) => { const b = f[(j + 1) % f.length], u: V3 = [a[0] - c[0], a[1] - c[1], a[2] - c[2]], v: V3 = [b[0] - c[0], b[1] - c[1], b[2] - c[2]]; area += dot(n, [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]); });
-    f.forEach((a, j) => { const b = f[(j + 1) % f.length]; if (area > 0) cut(c, a, b); else cut(c, b, a); });
-  });
-  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
-  g = toCreasedNormals(g, 0.6);
-  return g;
-}
-
-/**
- * A boulder that fills its solid box: one stone cut by planes, split along its beds and across them, with snow lying
- * wherever it can hold on. For `rockMaterial`; the icicles go to `s`. Upper beds stick out a little over lower ones.
- */
-export function boulder(s: Sculpt, out: (g: THREE.BufferGeometry) => void, x: number, z: number, w: number, h: number, d: number, seed: number) {
-  const r = seeded(seed * 131 + 7), a = w / 2, c = d / 2, k = r() * 6, tone = r(), big = Math.max(w, d) > 5;
-  // How far the solid part reaches in a direction. No cut may go much deeper, or a bullet would stop in the air.
-  const reach = (n: V3) => { let m = -9; for (const [sx, sy, sz] of [[0.47, 0.72, 0.47], [0.38, 1, 0.38], [0.47, 0, 0.47]]) m = Math.max(m, Math.abs(n[0]) * sx * w + n[1] * sy * h + Math.abs(n[2]) * sz * d); return m; };
-  let block = slab(a + 0.05, -0.25, h, c + 0.05); const trim = (n: V3, less: number) => { block = cleave(block, n, reach(n) - less); };
-  for (let i = 0; i < 4; i++) { const q = i * 1.5708 + (r() - 0.5) * 0.3; trim(unit(Math.cos(q), -0.08 + r() * 0.4, Math.sin(q)), 0.02 + r() * 0.1); }
-  for (let i = 0; i < 4; i++) { const q = Math.atan2(c, a) * (i % 2 ? 1 : -1) + (i > 1 ? Math.PI : 0) + (r() - 0.5) * 0.5; trim(unit(Math.cos(q), -0.1 + r() * 0.75, Math.sin(q)), (0.08 + r() * 0.13) * Math.min(w, d, 3.4)); }
-  for (let i = 0; i < 5; i++) { const q = r() * 6.283; trim(unit(Math.cos(q), 0.5 + r() * 1.1, Math.sin(q)), 0.06 + r() * 0.16 * Math.min(1.8, h)); }
-  trim(unit((r() - 0.5) * 0.4, 1, (r() - 0.5) * 0.4), 0.05 * h);
-  for (let i = 0; i < (big ? 14 : 8); i++) { const q = r() * 6.283; trim(unit(Math.cos(q), r() * 1.5 - 0.5, Math.sin(q)), 0.02 + r() * 0.05 * Math.min(w, d, 3.4)); }
-  const hull = planesOf(block), pieces: Face[][] = [], beds = h > 3 ? 2 + Math.round(r()) : h > 1.6 ? 1 + Math.round(r()) : r() < 0.3 ? 2 : 1, dip = unit((r() - 0.5) * 0.9, 1, (r() - 0.5) * 0.9);
-  let rest = block;
-  for (let i = 0; i < beds; i++) {
-    const y = h * ((i + 1) / beds + (r() - 0.5) * 0.16), last = i === beds - 1; let bed = last ? rest : cleave(rest, dip, y * dip[1]); if (!last) rest = cleave(rest, [-dip[0], -dip[1], -dip[2]], -y * dip[1] - 0.012);
-    // Each bed lies a little further back than the one under it: ledges for the snow, and an outline that is not a box
-    if (i) for (const [n, m] of hull) if (Math.abs(n[1]) < 0.6) bed = cleave(bed, n, m - i * (big ? 0.17 : 0.1) * (0.6 + 0.8 * Math.abs(Math.sin(i * 7 + n[0] * 5 + n[2] * 3))));
-    if (bed.length < 4) continue;
-    // Cracks across the bed, more of them in a long stone
-    const cuts = Math.round(Math.max(w, d) / (big ? 2.8 : 3.4) + (r() - 0.7)); let parts = [bed];
-    for (let q = 0; q < cuts; q++) { const along = w > d ? 0 : 1.5708, n = unit(Math.cos(along + (r() - 0.5) * 1.1), (r() - 0.5) * 0.5, Math.sin(along + (r() - 0.5) * 1.1)), t = ((q + 0.5 + (r() - 0.5) * 0.7) / cuts - 0.5) * Math.max(w, d) * 0.9, off = n[w > d ? 0 : 2] * t, gap = 0.008 + r() * 0.016; parts = parts.flatMap((p) => [cleave(p, n, off - gap), cleave(p, [-n[0], -n[1], -n[2]], -off - gap)].filter((f) => f.length > 3)); }
-    for (let p of parts) {
-      const q = r() * 6.283, n = unit(Math.cos(q), (r() - 0.3) * 0.9, Math.sin(q)), far = Math.max(...p.flat().map((v) => dot(v, n))); p = cleave(p, n, far - 0.05 - r() * 0.2); // One more corner gone
-      const sx = (r() - 0.5) * 0.07, sz = (r() - 0.5) * 0.07; pieces.push(p.map((f) => f.map(([px, py, pz]) => [px + sx, py, pz + sz] as V3)));
-    }
-  }
-  for (const p of pieces) out(stoneMesh(p, hull, big ? 0.62 : 0.5, k, [x, 0, z], tone));
-  let core = block; for (const [n, m] of hull) core = cleave(core, n, m - 0.13 - (beds - 1) * (big ? 0.24 : 0.14)); if (core.length > 3) out(stoneMesh(core, hull, 9, k, [x, 0, z], tone, 0)); // Nobody sees through the cracks
-  out(snowOn(pieces, a, c, h, big ? 0.24 : 0.15, seed, [x, 0, z]));
-  // Rubble at the foot, half buried
-  for (let i = 0; i < (big ? 7 : 4); i++) {
-    const q = r() * 6.283, e = 0.12 + r() * (big ? 0.26 : 0.17), px = Math.cos(q) * (a + 0.1 + r() * 0.35), pz = Math.sin(q) * (c + 0.1 + r() * 0.35); let stone = slab(e, -e, e * 0.8, e * (0.7 + r() * 0.5));
-    for (let j = 0; j < 7; j++) { const n = unit(r() - 0.5, (r() - 0.3) * 0.9, r() - 0.5); stone = cleave(stone, n, e * (0.62 + r() * 0.25)); }
-    if (stone.length > 3) out(stoneMesh(stone, planesOf(stone), 1, k + i, [x + clamp(px, -a - 0.3, a + 0.3), e * 0.25, z + clamp(pz, -c - 0.3, c + 0.3)], tone, 0.015));
-  }
-  if (h > 1.9) for (let n = 0; n < (big ? 3 : 1); n++) { // Ice where water runs over a lip
-    const top = pieces[Math.floor(pieces.length * (0.5 + r() * 0.5))] ?? pieces[0], rim = planesOf(top).map(([m], i) => [m, top[i]] as const).filter(([m]) => Math.abs(m[1]) < 0.45); if (!rim.length) continue;
-    const [m, f] = rim[Math.floor(r() * rim.length)], high = [...f].sort((p, q) => q[1] - p[1]).slice(0, 2); if (high.length < 2) continue;
-    const L = Math.hypot(high[0][0] - high[1][0], high[0][2] - high[1][2]); for (let t = 0.1; t < 0.9; t += (0.07 + r() * 0.12) / Math.max(0.4, L)) { const l = 0.1 + r() ** 2 * 0.5, q = high[0].map((v, i) => v + (high[1][i] - v) * t) as V3; icicle(s, x + q[0] + m[0] * 0.03, q[1] - 0.05, z + q[2] + m[2] * 0.03, l, r); }
-  }
-}
 
 /**
  * A rock that ice and water have worked on: broad faces, blunt edges, here and there a sharp one. One closed skin, for `rockMaterial`,
  * which puts snow on whatever faces up. It keeps to the solid box of 0.86 of its width and depth and 0.92 of its height.
+ * `split` gives it the ledges and open joints of a rock that has come out of the mountain, for big ones.
  */
-export function crag(s: Sculpt, out: (g: THREE.BufferGeometry) => void, x: number, z: number, w: number, h: number, d: number, seed: number) {
-  const r = seeded(seed * 97 + 11), tone = r(), a = w / 2, c = d / 2, planes: [V3, number][] = [], k = r() * 9;
+export function crag(s: Sculpt, out: (g: THREE.BufferGeometry) => void, x: number, z: number, w: number, h: number, d: number, seed: number, split = false) {
+  const r = seeded(seed * 97 + 11), tone = r(), a = w / 2, c = d / 2, planes: [V3, number][] = [], k = r() * 9, huge = split && Math.max(w, d) > 5;
   for (let i = 0; i < 13; i++) { const q = i * 2.4 + r() * 0.7, y = i < 7 ? 0.03 + r() * 0.32 : 0.35 + r() * 0.8, n = unit(Math.cos(q), y, Math.sin(q)); planes.push([n, 0.84 + r() * 0.2]); }
   planes.push([unit((r() - 0.5) * 0.35, 1, (r() - 0.5) * 0.35), 0.9]);
-  const big = Math.max(w, d), nu = DETAIL.lite ? 22 : Math.min(56, 30 + Math.round(big * 7)), nv = DETAIL.lite ? 12 : Math.min(30, 16 + Math.round(big * 4)), pos: number[] = [], col: number[] = [], idx: number[] = [];
+  // A mountain rock is two or three broken blocks grown into one: a wide one with a shoulder, a higher one on it, flakes that lean on a side.
+  // Each holds its part of the solid box, so no bullet stops in the air
+  const blocks: [V3, number][][] = [];
+  if (split) {
+    const block = (hx: number, top: number, hz: number, ox: number, oz: number) => {
+      const list: [V3, number][] = [], touch = (n: V3, cut: number) => list.push([n, Math.max(0.12, Math.abs(n[0]) * hx + Math.abs(n[2]) * hz + n[1] * (n[1] > 0 ? top : 0) + n[0] * ox + n[2] * oz - cut)]);
+      for (let i = 0; i < 4; i++) for (const e of [-1, 1]) { const q = i * 1.5708 + e * (0.05 + r() * 0.16); touch(unit(Math.cos(q), 0.02 + r() * 0.16, Math.sin(q)), 0.02 + r() * 0.05); } // Every side is broken into two faces
+      for (let i = 0; i < 4; i++) { const q = 0.785 + i * 1.5708 + (r() - 0.5) * 0.5; touch(unit(Math.cos(q), r() * 0.3, Math.sin(q)), Math.min(hx, hz) * (0.08 + r() * 0.16)); }
+      for (let i = 0; i < 3; i++) { const q = r() * 6.28; touch(unit(Math.cos(q), 1.1 + r() * 0.8, Math.sin(q)), Math.min(hx, hz, top) * (0.06 + r() * 0.12)); }
+      touch(unit((r() - 0.5) * 0.16, 1, (r() - 0.5) * 0.16), 0); blocks.push(list);
+    }, sx = r() < 0.5 ? -1 : 1, sz = r() < 0.5 ? -1 : 1;
+    block(a * 0.9, h * 0.72, c * 0.9, 0, 0); block(a * 0.74, h * 0.96, c * 0.74, 0, 0); block(a * 0.5, h * (0.84 + r() * 0.06), c * 0.55, sx * a * 0.36, sz * c * 0.3);
+    block(a * (0.24 + r() * 0.1), h * (0.3 + r() * 0.16), c * 0.4, -sx * a * 0.42, sz * c * 0.58);
+  }
+  const skin = (D: V3) => { let far = 0; for (const list of blocks) { let near = 0; for (const [n, m] of list) { const q = dot(n, D) / m; if (q > 0) near += q ** 22; } far += near ** (-28 / 22); } return far ** (1 / 28); };
+  // Joints run through the whole stone, each a little bent; beds lie one on the other, the upper ones further back
+  const joints: [V3, number, number][] = [], beds: [number, number][] = [], lean = (r() - 0.5) * 0.5;
+  if (split) { for (let i = 0; i < Math.round(Math.max(w, d) / 1.5) + 1; i++) { const q = (w > d ? 0 : 1.57) + (r() - 0.5) * 1.3; joints.push([unit(Math.cos(q), (r() - 0.5) * 0.7, Math.sin(q)), (r() - 0.5) * Math.max(w, d) * 0.85, 0.05 + r() * 0.10]); } for (let y = 0.5 + r() * 0.4; y < h * 0.85; y += 0.55 + r() * 0.75) beds.push([y, 0.05 + r() * 0.09]); }
+  const cutIn = ([px, py, pz]: V3) => {
+    let e = 0; const bend = 0.16 * wave([px * 0.9, py * 0.9, pz * 0.9], k + 5);
+    for (const [n, m, deep] of joints) { const q = (px * n[0] + py * n[1] + pz * n[2] - m + bend * 1.3) / 0.13; e += deep * (0.8 * Math.exp(-q * q) + 0.7 * smooth(-0.2, 0.5, q)) * (0.45 + 0.55 * Math.sin(py * 1.3 + m * 5)); }
+    for (const [y, deep] of beds) { const q = (py - y - px * lean * 0.3 + bend) / 0.12; e += deep * (0.55 * smooth(-0.4, 0.5, q) + 0.7 * Math.exp(-q * q)) * (0.6 + 0.4 * Math.sin(px * 1.1 + pz * 1.4 + y * 7)); }
+    return e;
+  };
+  const big = Math.max(w, d), nu = DETAIL.lite ? (huge ? 34 : 22) : huge ? 100 : split ? 38 + Math.round(big * 6) : Math.min(56, 30 + Math.round(big * 7)), nv = DETAIL.lite ? (huge ? 16 : 12) : huge ? 36 : split ? 13 + Math.round(h * 7) : Math.min(30, 16 + Math.round(big * 4)), pos: number[] = [], col: number[] = [], idx: number[] = [];
   for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
     const v = j / nv, t = (1 - v) * 1.95, u = ((i % nu) / nu) * 6.2832, e: V3 = [Math.sin(t) * Math.cos(u), Math.cos(t), Math.sin(t) * Math.sin(u)]; // From a little below the ground up to the top
     // How far out in this direction: the smaller of a rounded box and the broken faces, joined softly
-    let sum = (Math.abs(e[0]) ** 5 + Math.abs(e[1]) ** 5 + Math.abs(e[2]) ** 5) ** (12 / 5); for (const [n, m] of planes) { const q = dot(n, e) / m; if (q > 0) sum += q ** 12; }
-    const R = sum ** (-1 / 12), p: V3 = [e[0] * R * a, e[1] * R * h, e[2] * R * c], rough = 0.045 * wave([p[0] * 1.3, p[1] * 1.3, p[2] * 1.3], k) + 0.02 * wave([p[0] * 3.4, p[1] * 3.1, p[2] * 3.7], k + 3), grow = 1 + rough / Math.max(0.4, Math.hypot(...p));
+    let sum = split ? skin([e[0] * a, e[1] * h, e[2] * c]) ** -12 : (Math.abs(e[0]) ** 5 + Math.abs(e[1]) ** 5 + Math.abs(e[2]) ** 5) ** (12 / 5); if (!split) for (const [n, m] of planes) { const q = dot(n, e) / m; if (q > 0) sum += q ** 12; }
+    const R = sum ** (-1 / 12), p: V3 = [e[0] * R * a, e[1] * R * h, e[2] * R * c], rough = 0.045 * wave([p[0] * 1.3, p[1] * 1.3, p[2] * 1.3], k) + 0.02 * wave([p[0] * 3.4, p[1] * 3.1, p[2] * 3.7], k + 3), grow = 1 + (rough - (split ? Math.min(0.26, cutIn(p)) - 0.06 : 0)) / Math.max(0.4, Math.hypot(...p));
     pos.push(x + p[0] * grow, Math.max(-0.3, p[1] * grow), z + p[2] * grow); col.push(lerp(0.55, 1, smooth(-0.05, 0.4, p[1])), 0, tone);
     if (i < nu && j < nv) { const o = j * (nu + 1) + i; idx.push(o, o + nu + 1, o + 1, o + 1, o + nu + 1, o + nu + 2); }
   }
@@ -140,7 +104,7 @@ export function crag(s: Sculpt, out: (g: THREE.BufferGeometry) => void, x: numbe
   const N = g.attributes.normal; for (let j = 0; j <= nv; j++) { const p = j * (nu + 1), q = p + nu, n = unit(N.getX(p) + N.getX(q), N.getY(p) + N.getY(q), N.getZ(p) + N.getZ(q)); N.setXYZ(p, ...n); N.setXYZ(q, ...n); } // No seam where the skin closes
   for (let i = 0; i <= nu; i++) N.setXYZ(nv * (nu + 1) + i, 0, 1, 0);
   const face = new THREE.Vector3(N.getX(Math.floor(nv / 3) * (nu + 1)), 0, N.getZ(Math.floor(nv / 3) * (nu + 1))); if (face.x < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; g.setIndex(idx); for (let i = 0; i < N.count - nu - 1; i++) N.setXYZ(i, -N.getX(i), -N.getY(i), -N.getZ(i)); }
-  const paint = g.attributes.color; for (let i = 0; i < N.count; i++) paint.setY(i, smooth(0.70, 0.90, N.getY(i))); // Snow stays on what lies level
+  const paint = g.attributes.color; for (let i = 0; i < N.count; i++) paint.setY(i, split ? smooth(0.52, 0.80, N.getY(i)) * smooth(h * 0.35, h * 0.6, g.attributes.position.getY(i)) : smooth(0.70, 0.90, N.getY(i))); // Snow stays on what lies level
   out(g.toNonIndexed());
   // The wind comes from one side: a long tail of snow behind, a low sill in front
   drift(s, x + a * 0.62, z + c * 0.62, a * 0.95, c * 0.95, Math.min(0.5, h * 0.34)); drift(s, x - a * 0.7, z - c * 0.2, a * 0.6, c * 0.9, Math.min(0.28, h * 0.2)); drift(s, x + a * 0.1, z - c * 0.85, a * 0.8, c * 0.45, Math.min(0.22, h * 0.17));
@@ -180,7 +144,7 @@ export function snowFence(s: Sculpt, x: number, z: number, turned: boolean, seed
     for (const e of [-1.35, 0, 1.35]) { s.rod(SURF.metal, 0x59616e, e, 0.62, 0.1, 0.03, 1.3, { seg: 8 }); s.box(SNOW, WHITE, e, 1.28, 0.1, 0.1, 0.05, 0.1, { r: 0.02 }); }
     for (let i = 0; i < 6; i++) s.box(SNOW, WHITE, -1.25 + i * 0.5, 1.19, 0.03, 0.42, 0.05, 0.1, { r: 0.022 });
     // The bank behind it, high enough to stop a bullet
-    s.add(tube([[-1.55, 0.02, 0.05], [-1.35, 0.5, 0.16], [-0.7, 0.86, 0.26], [0, 0.95, 0.3], [0.8, 0.84, 0.25], [1.4, 0.45, 0.14], [1.58, 0.02, 0.05]] as Ring[], { seg: 16, folds: 0.03, seed }), SNOW, WHITE, { rz: -Math.PI / 2, y: 0.02, z: -0.12 }, 80);
+    s.lay(ridge(1.62, 0.95, seed), s.base!.clone().multiply(place({ z: -0.2 })));
   });
 }
 
@@ -214,56 +178,102 @@ export function iceSlabs(out: (g: THREE.BufferGeometry) => void, x: number, z: n
 
 /** Snow groomer in Orison's white and blue. 2.7 wide, 2.4 high, 4.8 long; blade towards -z before `ry`. */
 export function groomer(s: Sculpt, x: number, z: number, ry: number) {
+  // The way a track runs round its wheels, as [z, y], from the front over the bottom to the top
+  const WAY: [number, number][] = [[-2.02, 0.5], [-1.9, 0.26], [-1.62, 0.05], [-0.8, 0.02], [0, 0.02], [0.8, 0.02], [1.62, 0.05], [1.94, 0.26], [2.06, 0.5], [1.98, 0.72], [1.76, 0.86], [0.9, 0.84], [0, 0.83], [-0.9, 0.84], [-1.72, 0.86], [-1.94, 0.72]];
+  const lite = DETAIL.lite, long: number[] = [0]; for (let i = 0; i < WAY.length; i++) { const [a, b] = WAY[i], [c, d] = WAY[(i + 1) % WAY.length]; long.push(long[i] + Math.hypot(c - a, d - b)); }
+  const along = (q: number) => { const at = ((q % 1) + 1) % 1 * long[WAY.length]; let i = 0; while (long[i + 1] < at) i++; const [a, b] = WAY[i], [c, d] = WAY[(i + 1) % WAY.length], k = (at - long[i]) / (long[i + 1] - long[i]), l = long[i + 1] - long[i]; return { z: lerp(a, c, k), y: lerp(b, d, k), nz: -(d - b) / -l, ny: (c - a) / -l }; };
   stand(s, x, z, ry, () => {
+    const cleats = lite ? 30 : 46;
     for (const e of [-1, 1]) {
-      s.add(profile([[-2.05, 0.42], [-1.6, 0.02], [1.6, 0.02], [2.1, 0.45], [1.95, 0.86], [-1.7, 0.86]], 0.72, { bevel: 0.03, round: 0.16 }), SURF.rubber, 0x0c0d10, { x: e * 0.96 });
-      for (let i = 0; i < 17; i++) s.box(SURF.metal, 0x565d69, e * 0.96, 0.03, -1.62 + i * 0.2, 0.78, 0.05, 0.05, { r: 0.01 }); for (let i = 0; i < 17; i++) s.box(SURF.metal, 0x565d69, e * 0.96, 0.88, -1.6 + i * 0.2, 0.78, 0.04, 0.05, { r: 0.01 });
-      for (let i = 0; i < 5; i++) { s.rod(SURF.rubber, 0x17191d, e * 1.31, 0.36, -1.4 + i * 0.7, 0.27, 0.05, { axis: 'x', seg: 18 }); s.rod(SURF.metal, 0x848c99, e * 1.335, 0.36, -1.4 + i * 0.7, 0.13, 0.04, { axis: 'x', seg: 14 }); }
-      s.box(SURF.armour, 0xc9d0db, e * 0.96, 1.0, 0.05, 0.8, 0.1, 3.9, { r: 0.03 }); s.box(SURF.satin, 0x1f55c8, e * 1.36, 1.0, 0.05, 0.012, 0.05, 3.7, { r: 0.004 });
+      // Belt: an open band with bars across it, guides in the middle, wheels to be seen in between
+      const band = Array.from({ length: 49 }, (_, i) => { const p = along(i / 48); return { ...p }; });
+      s.add(outward(grid(band.map((p): V3[] => [[-0.36, p.y, p.z], [0.36, p.y, p.z], [0.36, p.y - p.ny * 0.05, p.z - p.nz * 0.05], [-0.36, p.y - p.ny * 0.05, p.z - p.nz * 0.05]]), { ring: true }), [0, 0.45, 0]), SURF.rubber, 0x1b1d21, { x: e * 0.96 }, 40);
+      for (let i = 0; i < cleats; i++) { const p = along((i + 0.5) / cleats), tilt = Math.atan2(p.nz, p.ny); s.box(SURF.metal, i % 5 ? 0x7d8591 : 0x99a1ad, e * 0.96, p.y + p.ny * 0.025, p.z + p.nz * 0.025, 0.8, 0.055, 0.045, { rx: tilt, r: 0.012 }); if (!lite) s.box(SURF.metal, 0x4d535d, e * 0.96, p.y - p.ny * 0.075, p.z - p.nz * 0.075, 0.07, 0.07, 0.06, { rx: tilt, r: 0.012 }); }
+      for (let i = 0; i < 4; i++) for (const o of [0.2, -0.2]) { const wz = -1.17 + i * 0.78, wx = e * (0.96 + o); s.rod(SURF.rubber, 0x15171a, wx, 0.375, wz, 0.3, 0.12, { axis: 'x', seg: 20 }); s.rod(SURF.satin, 0xc3cad5, wx + e * 0.055, 0.375, wz, 0.2, 0.03, { axis: 'x', seg: 18 }); s.rod(SURF.metal, 0x6a727e, wx + e * 0.08, 0.375, wz, 0.075, 0.05, { axis: 'x', seg: 12 }); }
+      for (const f of [-1, 1]) { const wz = f * 1.72 + 0.02; s.rod(SURF.metal, 0x5d6571, e * 0.96, 0.47, wz, 0.24, 0.5, { axis: 'x', seg: 18 }); s.rod(SURF.metal, 0x8b93a0, e * 1.24, 0.47, wz, 0.13, 0.06, { axis: 'x', seg: 14 }); if (!lite) for (let k = 0; k < 9; k++) { const a = (k / 9) * 6.283; s.box(SURF.metal, 0x737b88, e * 1.22, 0.47 + Math.sin(a) * 0.25, wz + Math.cos(a) * 0.25, 0.05, 0.07, 0.07, { rx: -a, r: 0.012 }); } }
+      s.box(SURF.metal, 0x3a4049, e * 0.7, 0.45, 0, 0.08, 0.2, 3, { r: 0.02 });
+      // Mudguard with a turned-down edge and a tread plate to climb in by
+      s.add(profile([[-2.1, 0.86], [-1.95, 0.99], [2.0, 0.99], [2.16, 0.84], [2.16, 0.9], [2.03, 1.06], [-1.98, 1.06], [-2.14, 0.92]], 0.84, { bevel: 0.012, round: 0.03 }), SURF.armour, 0xc9d0db, { x: e * 0.96 }); s.box(SURF.satin, 0x1f55c8, e * 1.386, 1.02, 0.02, 0.012, 0.045, 3.9, { r: 0.004 });
+      s.box(SURF.metal, 0x59616e, e * 1.12, 1.07, -0.35, 0.42, 0.016, 0.9, { r: 0.006 }); if (!lite) for (let k = 0; k < 7; k++) s.box(SURF.metal, 0x8b93a0, e * 1.12, 1.08, -0.68 + k * 0.11, 0.38, 0.012, 0.02, { r: 0.004 });
+      s.box(SURF.metal, 0x59616e, e * 1.43, 0.58, -0.35, 0.05, 0.04, 0.5, { r: 0.012 }); for (const f of [-0.22, 0.22]) s.limb(SURF.metal, 0x59616e, [e * 1.43, 0.58, -0.35 + f], [e * 1.36, 0.98, -0.35 + f], [[0, 0.013, 0.013], [1, 0.013, 0.013]], { seg: 6, smooth: 1 });
+      s.box(SURF.glow, hdr('#ff2a1c', 0.9), e * 1.2, 0.95, 2.168, 0.2, 0.05, 0.02, { r: 0.006 });
     }
-    s.box(SURF.satin, 0x1b1e24, 0, 0.75, 0.1, 1.3, 0.7, 3.9, { r: 0.05 });
-    // Cab, leaning glass, roof with lamps
-    s.add(profile([[-1.5, 1.05], [0.35, 1.05], [0.4, 2.2], [-0.95, 2.24], [-1.5, 1.5]], 1.7, { bevel: 0.05, round: 0.1 }), SURF.armour, 0xd3d9e3);
-    s.add(profile([[-1.47, 1.52], [-0.95, 2.14], [-0.9, 2.12], [-1.4, 1.5]], 1.46, { bevel: 0.01, round: 0.02 }), SURF.glass, 0x0b1824, { z: -0.045, y: 0.01 });
-    for (const e of [-1, 1]) { s.add(profile([[-1.22, 1.5], [0.12, 1.5], [0.16, 2.08], [-0.86, 2.08]], 0.03, { bevel: 0.006, round: 0.06 }), SURF.glass, 0x0b1824, { x: e * 0.855 }); s.box(SURF.satin, 0x15171c, e * 0.862, 1.79, -0.36, 0.03, 0.6, 0.05, { r: 0.008 }); s.box(SURF.satin, 0x1f55c8, e * 0.86, 1.27, -0.5, 0.012, 0.16, 1.5, { r: 0.004 }); s.box(SURF.chrome, 0xaab2be, e * 0.875, 1.4, 0.18, 0.03, 0.03, 0.16, { r: 0.01 }); s.limb(SURF.metal, 0x2a2e36, [e * 0.85, 1.9, -1.0], [e * 1.12, 1.95, -1.15], [[0, 0.014, 0.014], [1, 0.014, 0.014]], { seg: 6, smooth: 1 }); s.box(SURF.satin, 0x15171c, e * 1.14, 1.9, -1.15, 0.05, 0.26, 0.15, { r: 0.02 }); }
-    s.box(SURF.satin, 0x23272f, 0, 2.27, -0.3, 1.5, 0.08, 1.3, { r: 0.03 }); for (let i = 0; i < 4; i++) { s.box(SURF.satin, 0x15171c, -0.54 + i * 0.36, 2.33, -0.95, 0.24, 0.13, 0.1, { r: 0.03 }); s.box(SURF.glow, hdr('#a8d4ff', i % 3 ? 2.6 : 1.4), -0.54 + i * 0.36, 2.33, -1.004, 0.19, 0.08, 0.012, { r: 0.004 }); }
-    // Engine deck, exhaust, blade on two arms
-    s.box(SURF.armour, 0xbcc4d0, 0, 1.32, 1.2, 1.6, 0.52, 1.55, { r: 0.08 }); for (let i = 0; i < 6; i++) s.box(SURF.rubber, 0x0c0e12, 0, 1.585, 0.72 + i * 0.17, 1.2, 0.02, 0.07, { r: 0.006 }); s.rod(SURF.metal, 0x5a5148, 0.62, 1.85, 0.6, 0.055, 0.7, { seg: 12 });
-    s.add(profile([[-2.42, 0.05], [-2.3, 0.02], [-2.2, 0.5], [-2.28, 1.0], [-2.44, 1.02], [-2.34, 0.5]], 2.7, { bevel: 0.015, round: 0.04 }), SURF.satin, 0xd39a22); for (const e of [-1, 1]) s.limb(SURF.metal, 0x59606d, [e * 0.5, 0.5, -1.3], [e * 0.5, 0.45, -2.25], [[0, 0.06, 0.07], [1, 0.06, 0.07]], { seg: 8, smooth: 1 });
-    snowCap(s, 0, 1.58, 1.35, 1.4, 1.1, 0.14, 3); snowCap(s, 0, 2.3, -0.1, 1.3, 0.8, 0.1, 5);
+    s.box(SURF.satin, 0x23272e, 0, 0.72, 0.1, 1.16, 0.62, 3.9, { r: 0.06 });
+    // Cab: leaning glass in rubber, doors with seams, roof with lamps and a beacon
+    s.add(profile([[-1.5, 1.05], [0.35, 1.05], [0.42, 1.5], [0.36, 2.2], [-0.95, 2.24], [-1.5, 1.5]], 1.7, { bevel: 0.07, round: 0.12 }), SURF.armour, 0xd3d9e3);
+    s.add(profile([[-1.5, 1.49], [-0.94, 2.17], [-0.9, 2.14], [-1.44, 1.47]], 1.54, { bevel: 0.01, round: 0.03 }), SURF.rubber, 0x101216, { z: -0.038, y: 0.008 }); s.add(profile([[-1.47, 1.52], [-0.95, 2.14], [-0.9, 2.12], [-1.4, 1.5]], 1.44, { bevel: 0.01, round: 0.02 }), SURF.glass, 0x0b1824, { z: -0.055, y: 0.015 });
+    for (const e of [-0.36, 0.36]) s.limb(SURF.rubber, 0x0c0d10, [e, 1.52, -1.545], [e + 0.24, 1.94, -1.2], [[0, 0.014, 0.01], [1, 0.008, 0.01]], { seg: 5, smooth: 1 });
+    for (const e of [-1, 1]) {
+      s.add(profile([[-1.27, 1.46], [0.17, 1.46], [0.21, 2.12], [-0.88, 2.12]], 0.02, { bevel: 0.006, round: 0.08 }), SURF.rubber, 0x101216, { x: e * 0.852 }); s.add(profile([[-1.22, 1.5], [0.12, 1.5], [0.16, 2.08], [-0.86, 2.08]], 0.03, { bevel: 0.006, round: 0.06 }), SURF.glass, 0x0b1824, { x: e * 0.856 });
+      s.box(SURF.satin, 0x15171c, e * 0.865, 1.79, -0.36, 0.03, 0.62, 0.05, { r: 0.008 }); for (const f of [-1.02, 0.24]) s.box(SURF.rubber, 0x15171c, e * 0.854, 1.27, f, 0.012, 0.36, 0.014, { r: 0.003 }); s.box(SURF.satin, 0x1f55c8, e * 0.86, 1.24, -0.42, 0.012, 0.13, 1.5, { r: 0.004 });
+      s.box(SURF.chrome, 0xaab2be, e * 0.885, 1.4, 0.12, 0.03, 0.035, 0.17, { r: 0.012 }); s.limb(SURF.metal, 0x59616e, [e * 0.92, 1.5, 0.3], [e * 0.92, 2.1, 0.3], [[0, 0.016, 0.016], [1, 0.016, 0.016]], { seg: 8, smooth: 1 }); for (const y of [1.5, 2.1]) s.box(SURF.metal, 0x59616e, e * 0.885, y, 0.3, 0.08, 0.03, 0.03, { r: 0.01 });
+      s.limb(SURF.metal, 0x2a2e36, [e * 0.85, 1.9, -1.0], [e * 1.12, 1.95, -1.15], [[0, 0.014, 0.014], [1, 0.014, 0.014]], { seg: 6, smooth: 1 }); s.box(SURF.satin, 0x15171c, e * 1.14, 1.9, -1.15, 0.05, 0.28, 0.16, { r: 0.024 }); s.box(SURF.chrome, 0x9aa6b6, e * 1.14, 1.9, -1.066, 0.034, 0.24, 0.012, { r: 0.004 });
+    }
+    s.box(SURF.satin, 0x23272f, 0, 2.27, -0.3, 1.56, 0.09, 1.36, { r: 0.04 }); s.box(SURF.metal, 0x3a404a, 0, 2.36, -0.95, 1.5, 0.03, 0.04, { r: 0.012 });
+    for (let i = 0; i < 4; i++) { const lx = -0.54 + i * 0.36; s.box(SURF.satin, 0x15171c, lx, 2.38, -0.95, 0.25, 0.15, 0.12, { r: 0.045 }); s.box(SURF.glow, hdr('#a8d4ff', i % 3 ? 2.6 : 1.4), lx, 2.38, -1.014, 0.19, 0.09, 0.012, { r: 0.004 }); }
+    s.rod(SURF.satin, 0x15171c, 0.5, 2.36, 0.2, 0.075, 0.05, { seg: 14 }); s.rod(SURF.glass, 0x8a4a10, 0.5, 2.43, 0.2, 0.058, 0.1, { top: 0.045, seg: 14 }); s.limb(SURF.metal, 0x2a2e36, [-0.6, 2.3, 0.26], [-0.62, 3.0, 0.4], [[0, 0.01, 0.01], [1, 0.004, 0.004]], { seg: 5, smooth: 1 });
+    // Engine under a hood with louvres, exhaust with a rain flap
+    s.add(profile([[0.42, 1.06], [2.0, 1.06], [2.02, 1.42], [1.84, 1.58], [0.42, 1.6]], 1.6, { bevel: 0.05, round: 0.09 }), SURF.armour, 0xbcc4d0); s.box(SURF.rubber, 0x15171c, 0, 1.33, 1.2, 1.612, 0.014, 1.5, { r: 0.003 });
+    for (const e of [-1, 1]) { for (let i = 0; i < (lite ? 4 : 7); i++) s.box(SURF.rubber, 0x0e1014, e * 0.805, 1.2, 0.72 + i * 0.09, 0.014, 0.17, 0.045, { r: 0.005, rx: 0.25 }); s.box(SURF.metal, 0x8b93a0, e * 0.812, 1.45, 1.6, 0.02, 0.05, 0.12, { r: 0.01 }); }
+    s.box(SURF.rubber, 0x0c0e12, 0, 1.3, 2.025, 1.1, 0.26, 0.02, { r: 0.008 }); for (let i = 0; i < 5; i++) s.box(SURF.metal, 0x59616e, 0, 1.21 + i * 0.045, 2.04, 1.06, 0.012, 0.02, { r: 0.003 });
+    s.rod(SURF.metal, 0x5a5148, 0.62, 1.82, 0.6, 0.07, 0.42, { seg: 14 }); s.rod(SURF.metal, 0x7a6a58, 0.62, 2.08, 0.6, 0.05, 0.24, { seg: 14 }); s.box(SURF.metal, 0x5a5148, 0.62, 2.215, 0.63, 0.1, 0.012, 0.12, { r: 0.004, rx: 0.5 });
+    // Blade: curved, ribbed behind, with ears at both ends, on two arms and two rams
+    const face: [number, number][] = [[-2.44, 0.03], [-2.33, 0.2], [-2.29, 0.45], [-2.32, 0.72], [-2.43, 1.02], [-2.37, 1.04], [-2.25, 0.74], [-2.21, 0.45], [-2.25, 0.18], [-2.36, 0.01]];
+    s.add(profile(face, 2.62, { bevel: 0.012, round: 0.03 }), SURF.satin, 0xd39a22); s.box(SURF.metal, 0x8b93a0, 0, 0.055, -2.425, 2.6, 0.1, 0.03, { r: 0.008, rx: 0.5 });
+    for (const e of [-1, 1]) {
+      s.add(profile([[-2.62, 0.05], [-2.2, 0.02], [-2.18, 0.98], [-2.56, 1.0]], 0.05, { bevel: 0.01, round: 0.05 }), SURF.satin, 0xd39a22, { x: e * 1.32 }); for (const o of [0.42, 0.95]) s.box(SURF.satin, 0xb07f18, e * o, 0.5, -2.19, 0.05, 0.8, 0.08, { r: 0.014 });
+      s.limb(SURF.metal, 0x59606d, [e * 0.42, 0.55, -1.7], [e * 0.42, 0.34, -2.2], [[0, 0.06, 0.07], [1, 0.06, 0.07]], { seg: 10, smooth: 1 }); s.limb(SURF.satin, 0x2a2e36, [e * 0.3, 0.92, -1.72], [e * 0.3, 0.84, -2.0], [[0, 0.045, 0.045], [1, 0.045, 0.045]], { seg: 10, smooth: 1 }); s.limb(SURF.chrome, 0xc7cfda, [e * 0.3, 0.84, -2.0], [e * 0.3, 0.78, -2.24], [[0, 0.022, 0.022], [1, 0.022, 0.022]], { seg: 8, smooth: 1 });
+    }
+    // The comb behind, which leaves the pattern in the snow
+    s.rod(SURF.metal, 0x4d535d, 0, 0.3, 2.22, 0.09, 2.3, { axis: 'x', seg: 12 }); s.box(SURF.rubber, 0x17191d, 0, 0.13, 2.36, 2.4, 0.2, 0.04, { r: 0.014, rx: -0.5 });
+    snowCap(s, 0, 1.59, 1.25, 1.3, 1.05, 0.13, 3); snowCap(s, -0.1, 2.31, -0.1, 1.1, 0.7, 0.09, 5); for (const e of [-1, 1]) snowCap(s, e * 1.02, 1.06, 1.2, 0.5, 1.4, 0.08, 7 + e);
   });
 }
 
 /** Stacked firewood with a snow lid. */
 export function woodPile(s: Sculpt, x: number, z: number, w: number, h: number, d: number, seed: number) {
-  const r = seeded(seed + 9), turned = d > w, L = turned ? d : w, D = turned ? w : d, q = 0.125, rows = Math.floor((h - 0.1) / (q * 1.76)), cols = Math.floor(L / (q * 2));
+  const r = seeded(seed + 9), turned = d > w, L = turned ? d : w, D = turned ? w : d, q = 0.125, rows = Math.round((h - 0.2) / (q * 1.76)), cols = Math.floor(L / (q * 2));
   stand(s, x, z, turned ? Math.PI / 2 : 0, () => {
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-      const lx = (i - (cols - 1) / 2) * q * 2 + (j % 2 ? q * 0.5 : -q * 0.5), y = q + j * q * 1.76, k = q * (0.86 + r() * 0.13), long = D - 0.04 - r() * 0.1;
-      s.rod(SURF.wood, new THREE.Color(0x4a3426).multiplyScalar(0.7 + r() * 0.6), lx, y, 0, k, long, { axis: 'z', seg: 9 });
-      for (const e of [-1, 1]) s.rod(SURF.wood, new THREE.Color(0xb08a5a).multiplyScalar(0.7 + r() * 0.5), lx, y, e * long * 0.5, k * 0.86, 0.012, { axis: 'z', seg: 9 });
+      const lx = (i - (cols - 1) / 2) * q * 2 + (j % 2 ? q * 0.5 : -q * 0.5), y = q + 0.1 + j * q * 1.76, k = q * (0.80 + r() * 0.20), long = D - 0.04 - r() * 0.1;
+      s.rod(SURF.wood, new THREE.Color(0x4a3426).multiplyScalar(0.7 + r() * 0.6), lx, y, 0, k, long, { axis: 'z', seg: 12 });
+      for (const e of [-1, 1]) { const c = 0.7 + r() * 0.5; s.rod(SURF.wood, new THREE.Color(0xb08a5a).multiplyScalar(c), lx, y, e * long * 0.5, k * 0.88, 0.012, { axis: 'z', seg: 12 }); if (!DETAIL.lite) s.rod(SURF.wood, new THREE.Color(0x8a6238).multiplyScalar(c), lx + (r() - 0.5) * 0.03, y + (r() - 0.5) * 0.03, e * (long * 0.5 + 0.004), k * 0.4, 0.012, { axis: 'z', seg: 10 }); } // Cut ends, darker at the heart
     }
     for (const e of [-1, 1]) s.box(SURF.wood, 0x3a281d, e * (L / 2 + 0.02), h / 2, 0, 0.08, h, 0.1, { r: 0.012 });
-    snowCap(s, 0, h - 0.12, 0, L + 0.06, D + 0.04, 0.2, seed);
+    snowCap(s, 0, h - 0.12, 0, L + 0.06, D + 0.04, 0.2, seed); for (const e of [-1, 1]) { s.box(SURF.wood, 0x2f2119, e * L * 0.32, 0.05, 0, 0.14, 0.12, D * 0.96, { r: 0.02 }); drift(s, 0, e * D * 0.55, L * 0.42, 0.3, 0.17); }
   });
 }
 
 /** Steel fuel drums, standing. */
 export function drums(s: Sculpt, x: number, z: number, list: [number, number, RGB][]) {
+  const seg = DETAIL.lite ? 16 : 36, turn = (pts: [number, number][]) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+  // Rolled hoops and rims in one line from the bottom up to the lid
+  const hoop = (y: number): [number, number][] => [[0.29, y - 0.035], [0.302, y - 0.02], [0.308, y], [0.302, y + 0.02], [0.29, y + 0.035]], side: [number, number][] = [[0, 0.02], [0.27, 0.02], [0.28, 0], [0.303, 0.005], [0.305, 0.03], [0.29, 0.045], ...hoop(0.3), ...hoop(0.58), [0.29, 0.84], [0.305, 0.855], [0.303, 0.885], [0.28, 0.89], [0.272, 0.865], [0, 0.862]];
   stand(s, x, z, 0, () => list.forEach(([lx, lz, c], i) => {
-    s.rod(SURF.satin, c, lx, 0.44, lz, 0.29, 0.88, { seg: 20 }); for (const y of [0.02, 0.3, 0.58, 0.87]) s.rod(SURF.satin, new THREE.Color(c).multiplyScalar(0.75), lx, y, lz, 0.303, 0.03, { seg: 20 });
-    s.rod(SNOW, WHITE, lx, 0.93, lz, 0.27, 0.1, { top: 0.2, seg: 16 }); s.box(SURF.satin, 0xd9dde4, lx, 0.46, lz + 0.285, 0.2, 0.14, 0.02, { r: 0.004 }); s.box(SURF.satin, 0xc2372e, lx, 0.44, lz + 0.297, 0.12, 0.05, 0.006, { r: 0.002, rz: i }); drift(s, lx + 0.2, lz + 0.2, 0.36, 0.3, 0.16);
+    s.add(turn(side), SURF.satin, c, { x: lx, z: lz, ry: i * 1.3 }); s.rod(SURF.metal, 0x8b93a0, lx + 0.17, 0.872, lz + 0.05, 0.035, 0.03, { seg: 12 });
+    s.add(turn([[0.262, 0.862], [0.268, 0.885], [0.25, 0.925], [0.2, 0.955], [0.11, 0.978], [0, 0.985]]), SNOW, WHITE, { x: lx - 0.008, z: lz - 0.01, ry: i }, 80);
+    // The label follows the round of the drum
+    const label = (w: number, h: number, y: number, off: number) => outward(grid([y - h / 2, y + h / 2].map((q) => Array.from({ length: 9 }, (_, k): V3 => { const a = (k / 8 - 0.5) * (w / 0.29); return [Math.sin(a) * (0.29 + off), q, Math.cos(a) * (0.29 + off)]; }))), [0, y, 0]);
+    s.add(label(0.22, 0.15, 0.44, 0.003), SURF.satin, 0xd9dde4, { x: lx, z: lz, ry: i * 0.5 - 0.3 }); s.add(label(0.14, 0.05, 0.445, 0.006), SURF.satin, 0xc2372e, { x: lx, z: lz, ry: i * 0.5 - 0.3 }); drift(s, lx + 0.2, lz + 0.2, 0.36, 0.3, 0.16);
   }));
 }
 
 /** Rowing boat left upside down when the lake froze. 1.5 wide, 0.95 high, 4 long. */
 export function boat(s: Sculpt, x: number, z: number, ry: number) {
   stand(s, x, z, ry, () => {
-    const ribs: V3[][] = []; for (let i = 0; i <= 12; i++) { const t = i / 12, k = Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, t * 0.9 + 0.08))) ** 0.6; ribs.push(Array.from({ length: 9 }, (_, j) => { const a = (j / 8) * Math.PI; return [Math.cos(a) * 0.74 * k, Math.sin(a) ** 0.75 * 0.9 * (0.72 + 0.28 * k), (t - 0.5) * 4] as V3; })); }
-    s.add(outward(grid(ribs), [0, 0, 0]), SURF.wood, 0x2f5a5c, {}, 30);
-    for (let j = 1; j < 8; j += 1) { const a = (j / 8) * Math.PI; s.limb(SURF.wood, j % 2 ? 0x254749 : 0x3a6c6e, [Math.cos(a) * 0.745, Math.sin(a) ** 0.75 * 0.91, -1.5], [Math.cos(a) * 0.745, Math.sin(a) ** 0.75 * 0.91, 1.5], [[0, 0.012, 0.012], [1, 0.012, 0.012]], { seg: 5, smooth: 1 }); }
-    s.box(SURF.wood, 0x6b4a34, 0, 0.93, 0, 0.07, 0.07, 3.7, { r: 0.02 });
-    s.add(tube([[-1.7, 0.02, 0.02], [-1.3, 0.34, 0.1], [0, 0.5, 0.13], [1.2, 0.36, 0.1], [1.65, 0.02, 0.02]] as Ring[], { seg: 14, folds: 0.03 }), SNOW, WHITE, { rx: Math.PI / 2, y: 0.9 }, 80); for (const e of [-1, 1]) drift(s, e * 0.7, 0, 0.45, 1.9, 0.3);
+    // Clinker-built: each plank laps over the one below. A pointed bow, a flat stern, the keel along the top
+    const N = DETAIL.lite ? 12 : 26, L = 4, planks = 6, half = (t: number) => 0.76 * Math.min(1, Math.sin(Math.PI * Math.min(0.5, t * 0.62 + 0.003)) ** 0.8) * (1 - 0.12 * smooth(0.75, 1, t)), tall = (t: number) => 0.84 + 0.06 * smooth(0.4, 0, t);
+    const at = (t: number, q: number, off: number, e: number): V3 => { const a = Math.min(1, q) * 1.5707, w = half(t); return [e * (Math.cos(a) ** 0.8 * w + off * Math.cos(a)), Math.sin(a) ** 0.72 * tall(t) + off * Math.sin(a), (t - 0.5) * L]; };
+    for (const e of [-1, 1]) for (let p = 0; p < planks; p++) {
+      const q0 = p / planks, q1 = (p + 1) / planks + 0.012, rows = Array.from({ length: N + 1 }, (_, i) => { const t = i / N; return [at(t, q0, 0.03, e), at(t, (q0 + q1) / 2, 0.02, e), at(t, Math.min(1, q1), 0.004, e), at(t, Math.min(1, q1), -0.02, e), at(t, q0, 0.004, e)]; });
+      s.add(outward(grid(rows, { ring: true, caps: true }), [e * 0.1, 0.1, 0]), SURF.wood, new THREE.Color(p === 0 ? 0xc3b48e : 0x3b6d70).multiplyScalar(0.86 + ((p * 7 + 3) % 5) * 0.06), {}, 34);
+    }
+    const stern = Array.from({ length: 13 }, (_, j) => { const [px, py] = at(1, Math.min(1, j < 7 ? j / 6 : (12 - j) / 6), 0, j < 7 ? 1 : -1); return new THREE.Vector2(px, py); }), board = new THREE.ExtrudeGeometry(new THREE.Shape(stern), { depth: 0.05, bevelEnabled: false }); s.add(board, SURF.wood, 0x6b4a34, { z: L / 2 - 0.05 });
+    s.limb(SURF.wood, 0x6b4a34, [0, -0.02, -L / 2 - 0.02], [0, 0.95, -L / 2 - 0.01], [[0, 0.05, 0.07], [1, 0.045, 0.06]], { seg: 10, smooth: 1 }); // The stem the planks run into
+    const keel = Array.from({ length: 9 }, (_, i): Ring => [(i / 8 - 0.5) * L * 0.99, 0.028, 0.045]); s.add(tube(keel, { seg: 8, square: 5 }), SURF.wood, 0x6b4a34, { rx: Math.PI / 2, y: 0.88 });
+    // Snow lies over the back of it and thins out down the planks
+    const rows = Array.from({ length: 17 }, (_, i) => { const t = 0.05 + (i / 16) * 0.9, end = Math.sin((i / 16) * Math.PI) ** 0.4, wob = Math.sin(t * 19) * 0.03 + Math.sin(t * 43) * 0.015; return Array.from({ length: 13 }, (_, j): V3 => { const v = (j / 12) * 2 - 1, e = Math.sign(v) || 1, q = 1 - Math.abs(v) * (0.36 + wob), thick = Math.abs(v) > 0.99 ? -0.02 : 0.045 + 0.10 * (1 - v * v) ** 0.6 * end * (1 + wob * 4); return at(t, q, thick, e); }); });
+    for (const i of [0, 16]) for (const p of rows[i]) p[1] -= 0.09; s.add(outward(grid(rows), [0, 0, 0]), SNOW, WHITE, {}, 80); for (const e of [-1, 1]) drift(s, e * 0.72, 0.1, 0.42, 1.8, 0.27);
   });
 }
 
