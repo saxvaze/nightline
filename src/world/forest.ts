@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { DETAIL } from './detail';
 import { clamp, lerp, seeded, smooth } from './random';
+import { relief, shattered, tiled } from './relief';
 import { canvas } from './textures';
 
 /**
@@ -73,9 +75,9 @@ export function boughSheet(): THREE.DataTexture {
     needles(list, 8, 0); lumps(snow, [-0.3, -1.1, 0]); }
   g.restore();
   // Bark: long cracked plates, with snow blown into one side
-  { const r = seeded(4); g.fillStyle = '#4a4039'; g.fillRect(BARK.x - 8, BARK.y - 6, BARK.w + 16, BARK.h + 12);
-    for (let i = 0; i < 420; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '18,14,13' : '128,112,100'},${0.12 + r() * 0.3})`; g.fillRect(BARK.x - 8 + r() * (BARK.w + 12), BARK.y - 6 + r() * BARK.h, 2 + r() * 6, 14 + r() * 60); }
-    for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(205,220,242,${0.25 + r() * 0.5})`; g.beginPath(); g.ellipse(BARK.x + BARK.w * (0.5 + (r() - 0.5) * r() * 0.62), BARK.y + r() * BARK.h, 2 + r() * 9, 4 + r() * 16, 0, 0, 7); g.fill(); } }
+  // Only its colour, and what a tree far away shows: the plates and cracks are a relief of their own, see `barkRelief`
+  { const r = seeded(4); g.fillStyle = '#544840'; g.fillRect(BARK.x - 8, BARK.y - 6, BARK.w + 16, BARK.h + 12);
+    for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '30,24,21' : '122,104,90'},${0.06 + r() * 0.16})`; g.fillRect(BARK.x - 8 + r() * (BARK.w + 12), BARK.y - 6 + r() * BARK.h, 1 + r() * 4, 10 + r() * 46); } }
   g.fillStyle = '#e6eefa'; g.fillRect(WHITE.x - 14, WHITE.y - 14, WHITE.w + 28, WHITE.h + 28);
   // Empty pixels get the colour of needles, or every edge would carry a dark or pale line
   const d = g.getImageData(0, 0, SHEET, SHEET).data, out = new Uint8Array(d.length);
@@ -89,10 +91,10 @@ class Shape {
   pos: number[] = []; nor: number[] = []; uv: number[] = []; col: number[] = []; idx: number[] = []; low: number[] = [];
   vert(p: P, n: P, x: number, y: number, shade: number) { const l = Math.hypot(...n) || 1; this.pos.push(...p); this.nor.push(n[0] / l, n[1] / l, n[2] / l); this.uv.push(x / SHEET, y / SHEET); this.col.push(shade, shade, shade); return this.pos.length / 3 - 1; }
   /** Joins `rows` rows of `n` points each, counted from `from`. */
-  weave(from: number, rows: number, n: number, low = 1, round = false) { // `low`: the far version takes every so many rows, 0 leaves the piece out. `round`: a tube, which has to face outwards
+  weave(from: number, rows: number, n: number, low = 1, round = false, skip = 1) { // `low` and `skip`: the far version takes every so many rows and columns, `low` 0 leaves the piece out. `round`: a tube, which has to face outwards
     const put = (to: number[], a: number, b: number, c: number, d: number) => { if (round) to.push(a, c, b, b, c, d); else to.push(a, b, c, b, d, c); };
     for (let i = 0; i < rows - 1; i++) for (let j = 0; j < n - 1; j++) { const a = from + i * n + j; put(this.idx, a, a + 1, a + n, a + n + 1); }
-    if (low) for (let i = 0; i + low < rows; i += low) for (let j = 0; j < n - 1; j++) { const a = from + i * n + j; put(this.low, a, a + 1, a + n * low, a + n * low + 1); }
+    if (low) for (let i = 0; i + low < rows; i += low) for (let j = 0; j + skip < n; j += skip) { const a = from + i * n + j; put(this.low, a, a + skip, a + n * low, a + n * low + skip); }
   }
   /** With `both`, the triangles of the far version follow those of the near one: `parts` says how many of each. */
   done(both = false): THREE.BufferGeometry {
@@ -102,10 +104,56 @@ class Shape {
 }
 
 /** Round tapering stem through a list of points: trunk, bare limb, stump. */
-function stem(s: Shape, pts: P[], radius: (t: number) => number, seg: number, shade = 1) {
+function stem(s: Shape, pts: P[], radius: (t: number) => number, seg: number, shade = 1, low = 1) {
   const from = s.pos.length / 3;
-  pts.forEach((p, i) => { const t = i / (pts.length - 1), q = radius(t); for (let j = 0; j <= seg; j++) { const a = (j / seg) * Math.PI * 2, c = Math.cos(a), k = Math.sin(a); s.vert([p[0] + c * q, p[1], p[2] + k * q], [c, 0.05, k], BARK.x + (j / seg) * BARK.w, BARK.y + BARK.h * (1 - ((t * 2.2) % 1) * 0.98), shade * lerp(0.75, 1, t)); } });
-  s.weave(from, pts.length, seg + 1, 1, true);
+  pts.forEach((p, i) => { const t = i / (pts.length - 1), q = radius(t); for (let j = 0; j <= seg; j++) { const a = (j / seg) * Math.PI * 2, c = Math.cos(a), k = Math.sin(a); s.vert([p[0] + c * q, p[1], p[2] + k * q], [c, 0.05, k], BARK.x + (j / seg) * BARK.w, BARK.y + BARK.h * clamp(1 - t, 0.01, 0.99), shade * lerp(0.75, 1, t)); } });
+  s.weave(from, pts.length, seg + 1, low, true);
+}
+
+/**
+ * The trunk of a tree somebody walks past: round, thick where it stands, spreading into roots that go under the snow,
+ * with the stubs of dead branches below the crown.
+ */
+function bole(s: Shape, axis: (y: number) => P, h: number, crown: number, r: () => number) {
+  const seg = DETAIL.lite ? 10 : 20, ys = DETAIL.lite ? [-0.35, 0.06, 0.3, 1, h * 0.3, h * 0.62, h * 0.97] : [-0.35, 0, 0.07, 0.16, 0.3, 0.55, 1.1, 2.4, h * 0.3, h * 0.46, h * 0.62, h * 0.8, h * 0.97], from = s.pos.length / 3, turn = r() * 6.28, roots = 4 + Math.floor(r() * 3);
+  const girth = (y: number) => h * 0.0172 * Math.max(0.05, 1 - y / h) ** 0.85, flare = (y: number, a: number) => h * 0.0082 * Math.exp(-Math.max(-0.05, y) / 0.26) * (0.45 + 0.9 * (0.5 + 0.5 * Math.cos(a * roots + turn + 0.7 * Math.sin(a * 2 + turn))) ** 1.25);
+  ys.forEach((y) => { const p = axis(Math.max(0, y)); for (let j = 0; j <= seg; j++) {
+    const a = (j / seg) * Math.PI * 2, c = Math.cos(a), k = Math.sin(a), q = girth(Math.max(0, y)) + flare(y, a), e = 0.05, out = (flare(y, a) - flare(y + e, a)) / e, side = (flare(y, a + 0.05) - flare(y, a - 0.05)) / 0.1 / q; // How it leans out towards the ground, and round each root
+    s.vert([p[0] + c * q, y, p[2] + k * q], [c + k * side, 0.04 + Math.min(1.6, out), k - c * side], BARK.x + (j / seg) * BARK.w, BARK.y + BARK.h * clamp(1 - y / h, 0.01, 0.99), lerp(0.42, 1, smooth(-0.05, 0.75, y)) * (1 - 0.35 * smooth(0.5, 0, y) * smooth(0.5, 0, flare(y, a) / (h * 0.011))));
+  } });
+  s.weave(from, ys.length, seg + 1, DETAIL.lite ? 2 : 3, true, 2);
+  if (!DETAIL.lite) for (let i = 0; i < 9; i++) { const y = lerp(1.9, crown - 0.2, r()), a = r() * 6.28, l = 0.16 + r() * r() * 0.75, p = axis(y), q = girth(y) * 0.8, up = -0.15 + r() * 0.5; stem(s, [0, 0.5, 1].map((t): P => [p[0] + Math.cos(a + t * 0.12) * (q + l * t), y + l * t * up - t * t * 0.05, p[2] + Math.sin(a + t * 0.12) * (q + l * t)]), (t) => 0.026 * (1 - t * 0.72), 5, 0.75, 0); }
+}
+
+/** A limb that may run any way at all, unlike `stem`, whose rings always lie level. */
+function rod(s: Shape, pts: P[], radius: (t: number) => number, seg: number, shade: (t: number) => number) {
+  const from = s.pos.length / 3, along = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(), n = pts.length - 1; let run = 0;
+  pts.forEach((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n, i + 1)], t = i / n, q = radius(t); along.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+    if (i) side.addScaledVector(along, -side.dot(along)).normalize(); else side.set(0, 1, 0).cross(along).lengthSq() > 0.02 ? side.normalize() : side.set(1, 0, 0); up.crossVectors(along, side);
+    if (i) run += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1], p[2] - pts[i - 1][2]);
+    for (let j = 0; j <= seg; j++) { const w = (j / seg) * Math.PI * 2, c = Math.cos(w), k = Math.sin(w), x = side.x * c - up.x * k, y = side.y * c - up.y * k, z = side.z * c - up.z * k; s.vert([p[0] + x * q, p[1] + y * q, p[2] + z * q], [x, y, z], BARK.x + (j / seg) * BARK.w, BARK.y + BARK.h * clamp(1 - run / 14, 0.01, 0.99), shade(t)); }
+  });
+  s.weave(from, pts.length, seg + 1, 0, true);
+}
+
+/**
+ * A fallen pine, 6 m long and 0.34 m thick, standing on its butt: the map lays it down. The root plate came up with it,
+ * a disc of frozen earth with the roots torn out of the ground all round.
+ */
+export function logShape(): THREE.BufferGeometry {
+  const r = seeded(612), s = new Shape(), L = 6, R = 0.34, seg = DETAIL.lite ? 12 : 26, rows = DETAIL.lite ? 7 : 18, at = (t: number): P => [Math.sin(t * 5) * 0.03, t * L, Math.cos(t * 4) * 0.02];
+  rod(s, Array.from({ length: rows + 1 }, (_, i) => at(i / rows)), (t) => R * (1.0 - t * 0.27 + 0.32 * Math.exp(-t * 26)) * (1 + 0.02 * Math.sin(t * 31)), seg, () => 1);
+  { const a = s.pos.length / 3, end = at(1); for (let i = 0; i < 4; i++) for (let j = 0; j <= seg; j++) { const w = (j / seg) * 6.2832, q = R * 0.73 * [1, 0.92, 0.5, 0][i] * (1 + (i === 1 ? 0.05 * Math.sin(w * 7) : 0)); s.vert([end[0] + Math.cos(w) * q, L + [0, 0.05, 0.09, 0.02][i] * (0.6 + 0.8 * Math.abs(Math.sin(w * 3.5))), end[2] + Math.sin(w) * q], [Math.cos(w) * 0.3, 1, Math.sin(w) * 0.3], BARK.x + (j / seg) * BARK.w, BARK.y + BARK.h * (0.2 + i * 0.05), 1.5); } s.weave(a, 4, seg + 1, 0, true); } // Broken off, not sawn
+  { const a = s.pos.length / 3, n = DETAIL.lite ? 14 : 40, m = 6; for (let i = 0; i <= m; i++) for (let j = 0; j <= n; j++) { const w = (j / n) * 6.2832, q = [0.3, 0.62, 0.8, 0.74, 0.5, 0.24, 0][i] * (1 + 0.13 * Math.sin(w * 3 + 1) + 0.045 * Math.sin(w * 7 + i * 0.6)), y = [0.34, 0.2, 0, -0.16, -0.26, -0.31, -0.33][i] + 0.05 * Math.sin(w * 4 + i) + 0.03 * Math.sin(w * 9 + i * 1.5); s.vert([Math.cos(w) * q, y, Math.sin(w) * q], [Math.cos(w) * [0.4, 0.7, 1, 0.8, 0.4, 0.2, 0][i], [1, 0.8, 0, -0.6, -1, -1, -1][i], Math.sin(w) * [0.4, 0.7, 1, 0.8, 0.4, 0.2, 0][i]], BARK.x + (j / n) * BARK.w, BARK.y + BARK.h * (0.3 + i * 0.022), 0.6); } const f = s.pos.length / 3; for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) { const c = a + i * (n + 1) + j, d = c + n + 1; s.idx.push(c, c + 1, d, d, c + 1, d + 1); } void f; }
+  for (let i = 0; i < (DETAIL.lite ? 8 : 15); i++) {
+    const w = i * 2.4 + r() * 0.5, len = 0.55 + r() * 0.75, thick = 0.085 - r() * 0.045, pts: P[] = []; let a = w, x = Math.cos(w) * 0.4, y = 0.1 - r() * 0.3, z = Math.sin(w) * 0.4, dip = (r() - 0.6) * 0.5;
+    for (let k = 0; k <= 6; k++) { pts.push([x, y, z]); a += (r() - 0.5) * 0.7; dip += (r() - 0.5) * 0.5; x += Math.cos(a) * len / 6; z += Math.sin(a) * len / 6; y += dip * len / 6; }
+    rod(s, pts, (t) => thick * (1 - t) ** 0.8 + 0.006, DETAIL.lite ? 5 : 8, (t) => lerp(0.5, 0.85, t));
+    if (!DETAIL.lite) for (const k of [2, 4]) { const q = pts[k], b = a + (r() - 0.5) * 2.4, l = 0.16 + r() * 0.3; rod(s, [0, 1, 2, 3].map((e): P => [q[0] + Math.cos(b + e * 0.2) * l * e / 3, q[1] + (r() - 0.6) * 0.08 * e, q[2] + Math.sin(b + e * 0.2) * l * e / 3]), (t) => 0.02 * (1 - t) + 0.004, 5, () => 0.6); }
+  }
+  for (let i = 0; i < (DETAIL.lite ? 6 : 13); i++) { const t = 0.22 + (i / 13) * 0.72, w = r() * 6.28, l = 0.14 + r() * r() * 0.95, c = at(t), q = R * 0.75, lean = 0.2 + r() * 0.5; rod(s, [0, 1, 2, 3].map((k): P => { const e = q + (l * k) / 3, b = w + k * 0.1; return [c[0] + Math.cos(b) * e, c[1] + lean * (l * k) / 3 + 0.02 * k * k, c[2] + Math.sin(b) * e]; }), (e) => 0.034 * (1 - e * 0.75), 6, () => 0.8); }
+  return s.done();
 }
 
 interface Bough { y: number; a: number; len: number; wide: number; from: number; to: number; root: P; shade: number; fine: number }
@@ -118,17 +166,17 @@ function bough(s: Shape, b: Bough) {
     const w = (u * b.wide) / 2, sag = Math.abs(u) ** 1.4 * b.wide * 0.2, shade = b.shade * lerp(0.34, 1, smooth(0, 0.65, t)); // Dark towards the trunk
     s.vert([p[0] + sx * w, p[1] - sag, p[2] + sz * w], [up[0] + sx * u * 0.55 + dx * 0.35, up[1] * 0.9 + 0.15, up[2] + sz * u * 0.55 + dz * 0.35], TOP.x + TOP.w * (0.5 + u * 0.49), lerp(505, 8, t), shade);
   } });
-  s.weave(a0, n + 1, cols.length, n / 2);
+  s.weave(a0, n + 1, cols.length, n / 2, false, b.fine > 1 ? 2 : 1);
   const a1 = s.pos.length / 3, deep = b.len * 0.36;
   line.forEach(({ p }, i) => { const t = i / n; for (const v of [0, 1]) s.vert([p[0], p[1] + deep * 0.17 - v * deep * (1 - 0.3 * t), p[2]], [dx * 0.8 + sx * 0.2, 0.55 - v * 0.5, dz * 0.8 + sz * 0.2], SIDE.x + SIDE.w * (0.004 + t * 0.985), SIDE.y + SIDE.h * (0.012 + v * 0.97), b.shade * lerp(0.45, 0.95, t)); });
   s.weave(a1, n + 1, 2, 0);
 }
 
-interface Recipe { h: number; spread: number; first: number; gap: number; dense: number; lean: number; load: number; missing: number }
+interface Recipe { /** Somebody walks past it: a trunk with roots. */ close?: boolean; h: number; spread: number; first: number; gap: number; dense: number; lean: number; load: number; missing: number }
 /** A living conifer. Everything is a little irregular: lengths, gaps, height of each bough, lean of the trunk. */
 function conifer(seed: number, o: Recipe, fine: number, both = false): THREE.BufferGeometry {
   const r = seeded(seed * 97 + 5), s = new Shape(), bend = r() * 6.28, axis = (y: number): P => { const k = o.lean * (Math.max(0, y) / o.h) ** 1.6 * o.h; return [Math.cos(bend) * k, y, Math.sin(bend) * k]; };
-  stem(s, [-0.6, 0, 0.35, o.h * 0.3, o.h * 0.65, o.h * 0.97].map((y) => { const p = axis(Math.max(0, y)); return [p[0], y, p[2]] as P; }), (t) => o.h * 0.021 * (1 - t * 0.93) * (t < 0.15 ? 1.35 : 1), fine > 1 ? 9 : 6, 0.8);
+  if (o.close) bole(s, axis, o.h, o.first, r); else stem(s, [-0.6, 0, 0.35, o.h * 0.3, o.h * 0.65, o.h * 0.97].map((y) => { const p = axis(Math.max(0, y)); return [p[0], y, p[2]] as P; }), (t) => o.h * 0.021 * (1 - t * 0.93) * (t < 0.15 ? 1.35 : 1), fine > 1 ? 9 : 6, 0.8);
   // Dark heart, so the sky does not show between the whorls
   { const a = s.pos.length / 3, n = 8, rows = 7; for (let i = 0; i <= rows; i++) { const t = i / rows, y = lerp(o.first + 0.3, o.h * 0.96, t), c = axis(y); for (let j = 0; j <= n; j++) { const w = (j / n) * 6.2832 + i * 0.4, q = o.spread * 0.3 * (1 - t) ** 0.85 * smooth(-0.12, 0.3, t) * (0.6 + 0.8 * r()) + 0.02; s.vert([c[0] + Math.cos(w) * q, y - 0.25 * (j % 2), c[2] + Math.sin(w) * q], [Math.cos(w), 0.2, Math.sin(w)], 512 + 150 + (j / n) * 200, 420 - (i % 2) * 180, 0.4); } } s.weave(a, rows + 1, n + 1, 1, true); }
   const side = r() * 6.28; // The side that lost its boughs to the wind
@@ -183,14 +231,14 @@ export const PINES = 3;
 /** Draws a block of pines with a third of the triangles from `metres` away, and always in shadows. */
 export function thinFar(mesh: THREE.InstancedMesh, metres: number) {
   const g = mesh.geometry, [near, far] = g.userData.parts as [number, number], eye = new THREE.Vector3(); mesh.computeBoundingSphere(); const ball = mesh.boundingSphere!;
-  mesh.onBeforeRender = (_r, _s, camera) => { if (ball.distanceToPoint(eye.setFromMatrixPosition(camera.matrixWorld)) > metres) g.setDrawRange(near, far); else g.setDrawRange(0, near); };
+  mesh.onBeforeRender = (_r, _s, camera) => { if (ball.distanceToPoint(eye.setFromMatrixPosition(camera.matrixWorld)) > metres * DETAIL.reach) g.setDrawRange(near, far); else g.setDrawRange(0, near); };
   mesh.onBeforeShadow = () => g.setDrawRange(near, far);
 }
 export function pineShape(i: number, fine: 1 | 2 = 1): THREE.BufferGeometry {
   const k = `pine${i}${fine}`; let g = shapes.get(k);
   if (!g) {
     const o = [{ h: 15, spread: 2.7, first: 5.2, gap: 0.95, dense: 7, lean: 0.03, load: 0.9, missing: 0.22 }, { h: 17, spread: 2.3, first: 6.6, gap: 0.9, dense: 6, lean: 0.045, load: 1.05, missing: 0.3 }, { h: 12.5, spread: 3.1, first: 4.4, gap: 0.9, dense: 7, lean: 0.06, load: 0.85, missing: 0.26 }][i % PINES];
-    shapes.set(k, (g = conifer(21 + i, o, fine, true)));
+    shapes.set(k, (g = conifer(21 + i, { ...o, close: true }, fine, true)));
   }
   return g.clone();
 }
@@ -265,9 +313,50 @@ export const FAR_PIXEL = `
 
 // ---- Ordinary maps ------------------------------------------------------------------------------------------------
 /** Lit like everything else on a map, and takes part in its shadows. */
+let bark: THREE.Texture | null = null;
+/** Pine bark: long plates with deep cracks between them, flaking in layers. One repeat is about a metre wide and two and a half high. */
+function barkRelief(): THREE.Texture {
+  if (bark) return bark;
+  const r = seeded(77), plates = shattered(7, r), flakes = shattered(13, r), warp = tiled(4, 5, r), warp2 = tiled(23, 9, r), warp3 = tiled(61, 23, r), fibre = tiled(110, 9, r), grain = tiled(120, 90, r), tone = new Float32Array(1021).map(() => r());
+  // Twice as many plates across as along, so each is a hand high and three fingers wide; nothing about their edges is straight
+  bark = relief(DETAIL.lite ? 256 : 512, 1.3, 0.07, (u, v) => {
+    const wob = warp2(u, v) * 0.010 + warp3(u, v) * 0.0045, a = u + warp(u, v) * 0.03 + wob, b = v + warp(v, u) * 0.05 + warp2(v, u) * 0.02, [e, id] = plates(a * 2, b), [e2, id2] = flakes(a * 2, b + 0.3), k = tone[id % 1021], k2 = tone[(id2 + 300) % 1021];
+    const deep = 0.6 + 0.4 * smooth(-0.3, 0.3, warp(v + 0.2, u)), plate = 1 - (1 - smooth(-0.02, 0.34, e + warp3(u, v) * 0.05)) * deep, layer = smooth(0.0, 0.16, e2);
+    return [plate * (0.016 + k * 0.008) + layer * plate * (0.002 + k2 * 0.006) + fibre(u, v) * 0.003 * plate + grain(u, v) * 0.0014 - 0.018, clamp(plate * (0.3 + 0.3 * k + 0.25 * k2 + fibre(u, v) * 0.35), 0, 1)];
+  });
+  return bark;
+}
+/** Where the snow blew from: the same side of every trunk. */
+const BLOWN = 'vec3(0.62, 0.0, 0.78)';
+/** Lit like everything else on a map, and takes part in its shadows. Bark has its own relief; needles let some of the moon through. */
 export function treeMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map: boughSheet(), vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true, envMapIntensity: 0.4 });
-  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${BOUGH}`).replace('#include <map_fragment>', 'diffuseColor *= boughTexel(map, vMapUv, gl_FrontFacing);'); };
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uBark = { value: barkRelief() };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D uBark; vec4 gBark; float gWood, gLain; ${BOUGH}`)
+      .replace('#include <map_fragment>', `diffuseColor *= boughTexel(map, vMapUv, gl_FrontFacing);
+        gWood = step(${((BARK.x - 6) / SHEET).toFixed(4)}, vMapUv.x) * step(${((BARK.y - 6) / SHEET).toFixed(4)}, vMapUv.y); gBark = vec4(0.5); gLain = 0.0;
+        vec2 round = vec2((vMapUv.x * ${SHEET}.0 - ${BARK.x}.0) / ${BARK.w}.0, (1.0 - (vMapUv.y * ${SHEET}.0 - ${BARK.y}.0) / ${BARK.h}.0) * 14.0); // Once round the trunk is 0 to 1
+        vec4 barkA = texture2D(uBark, round * vec2(2.0, 0.42)), barkB = texture2D(uBark, round * vec2(1.0, 0.055) + 0.3);`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (gWood > 0.5) { gBark = barkA; diffuseColor.a = 1.0;
+          vec3 plate = mix(vec3(0.085, 0.066, 0.056), vec3(0.265, 0.205, 0.165), gBark.a); plate = mix(plate, plate * vec3(0.72, 0.86, 0.62), smoothstep(0.45, 0.8, barkB.b) * 0.6);
+          diffuseColor.rgb = plate * (0.35 + 0.8 * smoothstep(0.2, 0.62, gBark.b)) * vColor.rgb; }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (gWood > 0.5) {
+          vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), rim = normalize(cross(normal, up) + 1e-5), tall = cross(rim, normal), out3 = inverseTransformDirection(normal, viewMatrix);
+          // Snow the wind has pressed into the cracks on one side, and heaped where the roots begin
+          float grip = (barkB.a - 0.4) * 0.7 + (0.52 - gBark.b) * 0.8;
+          gLain = smoothstep(0.62, 0.86, dot(out3, ${BLOWN}) * 0.60 + grip * 1.25) * 0.72; gLain = max(gLain, smoothstep(0.42, 0.72, out3.y + grip * 0.35)); // What lies on top of a root or a fallen trunk
+          float near = 1.0 - smoothstep(10.0, 30.0, length(vViewPosition)); vec2 lean = (gBark.rg - 0.5) * 2.8 * (0.25 + 0.75 * near) * (1.0 - 0.7 * gLain);
+          normal = normalize(normal - rim * lean.x - tall * lean.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.71, 0.84), gLain);
+        }`)
+      .replace('#include <opaque_fragment>', `
+        #if NUM_DIR_LIGHTS > 0
+        outgoingLight += diffuseColor.rgb * directionalLights[0].color * pow(max(0.0, dot(-normalize(vViewPosition), directionalLights[0].direction)), 4.0) * 0.22 * (1.0 - gWood);
+        #endif
+        #include <opaque_fragment>`);
+  };
   m.customProgramCacheKey = () => 'bough';
   return m;
 }

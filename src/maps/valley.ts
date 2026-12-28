@@ -5,7 +5,7 @@ import { CollisionWorld, type Box } from '../world/Collision';
 import { LightPool, type Lamp } from '../world/LightPool';
 import { LooseThings, type Put, type ThingName } from '../world/looseThings';
 import { Breakables } from '../world/breakables';
-import { boulder, drift, snowCap } from '../world/alpine';
+import { crag, drift, snowCap } from '../world/alpine';
 import { plantForest } from '../world/forest';
 import { lettering, spot, type Solid } from '../world/forge';
 import { DETAIL } from '../world/detail';
@@ -21,7 +21,7 @@ import { TouchPanel, panelCase, type PanelSpec } from '../world/touchPanel';
 import { weaponModel } from '../entities/weapons';
 import type { GameMap } from './GameMap';
 import { Blizzard, GlowField, MOON, Valley, makeAir, mountainSky, rockMaterial, swaying, type Glow } from './mountainScenery';
-import { DUSK, Mist, cliffShape, floorMesh, mistSpots, pines, streamMesh, undergrowth, wadesAt } from './valleyScenery';
+import { DUSK, Mist, Prints, STONES, cliffShape, fallen, floorMesh, mistSpots, pines, streamMesh, streamStone, undergrowth, wadesAt } from './valleyScenery';
 import { DOWN, NORTH, ROAD, SOUTH, TRAIL, away, edgeWalls, edgesAt, paved, slopeTrees, streamZ, trunks } from './valleyShape';
 
 export interface ValleyMap extends GameMap {
@@ -60,10 +60,10 @@ const KEEP: [number, number, number][] = [[0, 0, 5], [-7, -17, 5], [5, -112, 7],
 export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
   const r = seeded(505), scene = new THREE.Scene(), air = makeAir(); air.uFog = { value: new THREE.Color(DUSK) }; air.uThick = { value: 0.019 }; air.uAurora = { value: 0.75 };
   scene.fog = new THREE.FogExp2(DUSK, 0.019);
-  scene.environment = neonEnvironment(renderer, 'snow'); scene.environmentIntensity = 0.26;
-  const mats = makeMaterials({ wet: 0.12, rim: 0x1c3440 }), world = new CollisionWorld(), lights = new LightPool(9), breakables = new Breakables();
-  const b = new Batcher(), s = new Sculpt(), glows = new GlowField(), stone = rockMaterial(air);
-  const hemi = new THREE.HemisphereLight(0x56809e, 0x647a88, 0.95), moon = new THREE.DirectionalLight(0xd4e4ff, 1.75); moon.position.copy(MOON).multiplyScalar(100); lights.castMoon(moon, 34);
+  scene.environment = neonEnvironment(renderer, 'snow'); scene.environmentIntensity = 0.3;
+  const mats = makeMaterials({ wet: 0.12, rim: 0x2c4b5a }), world = new CollisionWorld(), lights = new LightPool(9), breakables = new Breakables();
+  const b = new Batcher(), s = new Sculpt(), prints = new Prints(), drifts: THREE.BufferGeometry[] = (s.drifts = []), glows = new GlowField(), stone = rockMaterial(air);
+  const hemi = new THREE.HemisphereLight(0x51799a, 0x8ba5b4, 1.05), moon = new THREE.DirectionalLight(0xd4e4ff, 1.75); moon.position.copy(MOON).multiplyScalar(100); lights.castMoon(moon, 34);
   const far = new Valley(air), sky = mountainSky(air); far.group.position.y = 24; far.group.position.z = -90;
   scene.add(sky, far.group, lights.group, hemi, moon);
 
@@ -74,14 +74,14 @@ export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
     const color = o.color ?? '#ffb566', lamp = o.reach === 0 ? null : lights.add({ x, y: y - (o.drop ?? 0.25), z, color, power: o.power ?? 26, range: o.reach ?? 13, flicker: o.flicker, on: true });
     const q: Bulb = { glow: glows.add({ x, y, z, color, size: o.size ?? 0.75, power: 0 }), lamp, group, level: 1, power: 1, wait: 0, shine: 1, full: o.glow ?? 1.1, color: hdr(color, 4.5) }; bulbs.push(q); return q;
   };
-  const rock = (x: number, z: number, w: number, h: number, d: number, seed = Math.round(x * 31 + z * 7)) => { boulder(s, (g) => b.put(stone, g), x, z, w, h, d, seed); solid(x, 0, z, w * 0.86, h * 0.92, d * 0.86); };
+  const rock = (x: number, z: number, w: number, h: number, d: number, seed = Math.round(x * 31 + z * 7)) => { crag(s, (g) => b.put(stone, g), x, z, w, h, d, seed); solid(x, 0, z, w * 0.86, h * 0.92, d * 0.86); };
 
   // ---- 1: the foot of the cliff --------------------------------------------------------------------
   { // From the far end of the valley the cliff still shows rock and snow, or it would be a black wall across the sky
     const face = stone.clone(), was = stone.onBeforeCompile.bind(stone); face.onBeforeCompile = (q, r) => { was(q, r); q.fragmentShader = q.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, min(0.62, 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth)));'); }; face.customProgramCacheKey = () => 'cliff';
     const cliff = new THREE.Mesh(cliffShape(), face); cliff.userData.noShadow = true; scene.add(cliff);
-    drift(s, 1.5, 3.4, 6.5, 3.4, 0.85, 0.2); drift(s, -5.5, 4.6, 5, 3, 1.1, -0.3); drift(s, 7.5, 4.8, 4.5, 2.6, 0.9, 0.4); // What came down with them
-    for (let i = 0; i < 24; i++) { const x = (r() - 0.5) * 17, z = 5.4 - r() ** 1.5 * 6, k = 0.25 + r() * 0.8; if (Math.hypot(x, z) < 1.6) continue; s.box(SURF.snow, 0xb9cbe6, x, k * 0.18, z, k * 1.3, k * 0.45, k, { r: k * 0.12, ry: r() * 3, rx: (r() - 0.5) * 0.7, rz: (r() - 0.5) * 0.7 } as never); }
+    drift(s, 0.8, 6.7, 5.6, 2.3, 1.15); drift(s, -6.4, 5, 3, 2.6, 1.1, -0.3); drift(s, 7.6, 5, 3.4, 2.4, 0.95, 0.4); // What came down with them. Clear of where the player wakes: whoever dies there must not lie under it
+    for (let i = 0; i < 24; i++) { const x = (r() - 0.5) * 17, z = 5.4 - r() ** 1.5 * 6, k = 0.25 + r() * 0.8; if (Math.hypot(x, z) < 1.6) continue; const ry = r() * 3, w = 0.8 + r() * 0.5, h = 0.4 + r() * 0.35; if (Math.hypot(x, z - 1) > 2.5) drift(s, x, z, k * 0.62, k * 0.5 * w, k * h, ry); }
     for (const y of [0.05, 0.5]) s.limb(SURF.metal, 0x767e8d, [2.4, 0.3 + y, 2.2], [5.4, 0.9 + y * 0.8, 3.5], [[0, 0.028, 0.028], [1, 0.028, 0.028]], { seg: 8 }); for (const t of [0.1, 0.5, 0.9]) s.limb(SURF.metal, 0x59616e, [2.4 + t * 3, 0.1 + t * 0.6, 2.2 + t * 1.3], [2.5 + t * 3, 1.1 + t * 0.55, 2.1 + t * 1.3], [[0, 0.035, 0.035], [1, 0.035, 0.035]], { seg: 8 });
     // The relay, a hundred metres up, still sending
     for (const [x, y, z, k] of [[14, 118, 52, 5], [14, 130, 52, 4], [14, 141, 52, 4], [-6, 112, 46, 2.4]]) glows.add({ x, y, z, color: '#ffd9a8', size: k * 1.7, power: 1.6 }); }
@@ -92,14 +92,11 @@ export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
   { const slope = slopeTrees(DETAIL_TREES), near = (x: number, z: number) => { const e = edgesAt(z); return x > e.west - 9 && x < e.east + 9; };
     for (const [from, to] of [[40, -45], [-45, -110], [-110, -200], [-200, -280], [-280, -420]]) for (const side of [-1, 1]) { const wood = plantForest(renderer, slope.filter((t) => t.z <= from && t.z > to && t.x * side >= 0), { near, thin: 12, seed: Math.abs(from) + side, kind: (_, t) => [0, 1, 2, 3, 7, 4][Math.min(5, Math.floor(t * 6))] }); for (const m of new Set(wood.children.filter((c) => c instanceof THREE.InstancedMesh).map((c) => (c as THREE.Mesh).material))) swaying(m as THREE.MeshStandardMaterial, air); scene.add(wood); } }
   for (const [x, z, w, h, d] of [[-10, -9, 2.6, 1.5, 2.2], [9.5, -12, 3, 2.1, 2.6], [-13.5, -30, 2.4, 1.3, 2], [11, -27, 2.2, 1.1, 1.8], [-3.5, -37.5, 2.6, 1.25, 1.8], [14, -46, 3.4, 1.9, 2.8], [-9, -49, 2.2, 1, 1.6], [9.2, -61, 2.8, 1.4, 2], [-13, -70, 3, 1.7, 2.4], [3.5, -73, 2.4, 1.15, 1.7], [-18.5, -112, 3.2, 1.9, 2.6], [-12, -285, 2.8, 1.5, 2.2], [11, -281, 2.4, 1.2, 2], [-9.5, -301, 3, 1.7, 2.2], [9, -311, 2.8, 1.4, 2.4]] as const) rock(x, z, w, h, d);
-  // Fallen trunks: cover to lie behind, with the root plate still standing
-  for (const [x, z, len, ry, k] of [[4.5, -21, 6, 0, 0.36], [-9.5, -41, 7, 1, 0.34], [9.5, -36, 5, 1, 0.3], [-9, -60.5, 6.5, 0, 0.36], [11, -70, 5.5, 0, 0.32], [6, -292, 6, 0, 0.34], [-7, -276, 5.5, 0, 0.32], [-9, -315, 6, 0, 0.34]] as const) {
-    const a: [number, number, number] = ry ? [x, k * 0.92, z + len / 2] : [x + len / 2, k * 0.92, z], c: [number, number, number] = ry ? [x, k * 0.8, z - len / 2] : [x - len / 2, k * 0.8, z];
-    s.limb(SURF.bark, 0x4a3a30, a, c, [[0, k * 1.12, k * 1.12], [0.2, k, k], [0.7, k * 0.86, k * 0.86], [1, k * 0.74, k * 0.74]], { seg: 14 }); snowCap(s, x, k * 1.72, z, ry ? k * 1.1 : len * 0.86, ry ? len * 0.86 : k * 1.1, 0.1, Math.round(x * 7));
-    for (let i = 0; i < 9; i++) { const w = i * 0.698 + r() * 0.4, l = 0.6 + r() * 0.75, y = a[1] + Math.sin(w) * l; s.limb(SURF.bark, 0x2e231c, [a[0], a[1], a[2]], ry ? [x + Math.cos(w) * l, Math.max(0.02, y), a[2] + 0.25 + r() * 0.3] : [a[0] + 0.25 + r() * 0.3, Math.max(0.02, y), z + Math.cos(w) * l], [[0, k * 0.5, k * 0.5], [0.5, 0.075, 0.075], [1, 0.02, 0.02]], { seg: 6 }); }
-    for (let i = 0; i < 4; i++) { const t = 0.3 + i * 0.17, px = a[0] + (c[0] - a[0]) * t, pz = a[2] + (c[2] - a[2]) * t; s.limb(SURF.bark, 0x3a2d25, [px, k * 1.4, pz], [px + (r() - 0.5) * 0.7, k * 1.4 + 0.4 + r() * 0.6, pz + (r() - 0.5) * 0.7], [[0, 0.05, 0.05], [1, 0.012, 0.012]], { seg: 6 }); }
-    solid(x, 0, z, ry ? k * 1.9 : len, k * 1.9, ry ? len : k * 1.9, 'soft'); s.bake();
-  }
+  // Fallen trunks: cover to lie behind, with the root plate still standing. Snow has blown in under them
+  const logs = [[4.5, -21, 6, 0, 0.36], [-9.5, -41, 7, 1, 0.34], [9.5, -36, 5, 1, 0.3], [-9, -60.5, 6.5, 0, 0.36], [11, -70, 5.5, 0, 0.32], [6, -292, 6, 0, 0.34], [-7, -276, 5.5, 0, 0.32], [-9, -315, 6, 0, 0.34]] as const;
+  const lying = fallen(logs); scene.add(lying);
+  for (const [x, z, len, ry, k] of logs) { solid(x, 0, z, ry ? k * 1.9 : len, k * 1.9, ry ? len : k * 1.9, 'soft'); for (const [t, e, w] of [[-0.18, -1, 0.55], [0.22, 1, 0.5], [0.46, 0, 0.42]] as const) drift(s, ry ? x + e * k * 1.1 : x + t * len, ry ? z + t * len : z + e * k * 1.1, ry ? 0.55 : len * w, ry ? len * w : 0.55, k * 0.72); }
+  for (const [x, q, k] of STONES) b.put(stone, streamStone(x, q, k));
   // The log bridge
   { const z = streamZ(3); for (const e of [-0.62, -0.2, 0.22, 0.64]) s.limb(SURF.bark, 0x51402f, [3 + e, 0.05, z + 2.9], [3 + e, 0.05, z - 2.9], [[0, 0.17, 0.17], [1, 0.15, 0.15]], { seg: 10 }); for (let i = 0; i < 17; i++) s.box(SURF.wood, [0x5d4a38, 0x4c3c2e, 0x6b5642][i % 3], 3 + (r() - 0.5) * 0.12, 0.215, z - 2.6 + i * 0.325, 1.6 + r() * 0.2, 0.06, 0.27, { r: 0.012, ry: (r() - 0.5) * 0.07 }); for (const q of [-1, 1]) { for (const e of [-2.4, 0, 2.4]) s.limb(SURF.bark, 0x4a3a2c, [3 + q * 0.86, 0, z + e], [3 + q * 0.9, 1.05, z + e], [[0, 0.055, 0.055], [1, 0.045, 0.045]], { seg: 8 }); s.limb(SURF.cloth, 0xb09a6a, [3 + q * 0.9, 0.95, z + 2.4], [3 + q * 0.92, 0.78, z], [[0, 0.018, 0.018], [1, 0.018, 0.018]], { seg: 6 }); s.limb(SURF.cloth, 0xb09a6a, [3 + q * 0.92, 0.78, z], [3 + q * 0.9, 0.95, z - 2.4], [[0, 0.018, 0.018], [1, 0.018, 0.018]], { seg: 6 }); } s.bake(); solid(3, 0, z, 1.7, 0.24, 5.4, 'soft'); }
 
@@ -169,7 +166,7 @@ export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
   { const { p } = power.HALL.plate; s.box(SURF.paint, 0xe9eef4, 0, p[1], p[2] - 239 + 0.03, 7.2, 1.26, 0.05, { r: 0.02 }); lettering(s, 'ORISON', 0.46, 0x1d56b4, { x: -2.2, y: p[1] + 0.02, z: p[2] - 239 + 0.062 }, { weight: 800 }); lettering(s, '節電にご協力ください', 0.32, 0x1d56b4, { x: 1.25, y: p[1] + 0.2, z: p[2] - 239 + 0.062 }, { jp: true, weight: 700 }); lettering(s, 'THANK YOU FOR SAVING POWER', 0.17, 0x55657a, { x: 1.25, y: p[1] - 0.24, z: p[2] - 239 + 0.062 }); s.bake(); }
   for (const e of [-1, 1]) for (const z of [HALL.z0 - 0.3, HALL.z1 + 0.3]) { power.wallRun(s, e * 23.1, z, 0, 8, { sign: false }); boxes(power.wallSolids(8).map(([x, y, , w, h, d]): Solid => [x + e * 23.1, y, z, w, h, d]), 'concrete'); unseen(e * 23.1, 3.6, z, 8, 8, 0.4); }
   for (const [x, y, z] of power.HALL.outside) bulb(x, y, z - 239 + Math.sign(z) * 0.3, 'yard', { color: '#ffb866', power: 26, reach: 13, size: 0.5 });
-  const door = new THREE.Group(), leaf = new Batcher(); leaf.box(mats.metal, 0, 0, 0, 3, 3, 0.14, { color: 0x36505a }); door.add(leaf.build()); door.position.set(0, 0, HALL.z1); scene.add(door); const doorBox = solid(0, 0, HALL.z1, 3, 3, 0.5, 'metal'); let doorUp = 0;
+  const door = new THREE.Group(); { const q = new Sculpt(); power.northDoor(q); door.add(q.build(mats.model)); } door.position.set(0, 0, HALL.z1); scene.add(door); const doorBox = solid(0, 0, HALL.z1, 3, 3, 0.5, 'metal'); let doorUp = 0;
   obj('turbineSet', -8, -232, E); obj('turbineSet', 8, -246, E); for (const [x, z] of [[1, -226], [-2, -243], [-9, -250]]) obj('cabinetRow', x, z); obj('drumRow', 2.5, -236); obj('drumRow', 10, -229.5);
   const PANELS: [number, number, number][] = [[-17.9, -224.5, -E], [17.9, -230.4, E], [-10.5, -260.9, Math.PI]], breakers = PANELS.map(([x, z, ry]) => new THREE.Vector3(x + (Math.abs(ry) > 1 ? Math.sign(-x) * 1.2 : 0), 0, z + (ry === Math.PI ? 1.2 : 0)));
   PANELS.forEach(([x, z, ry], i) => obj('switchboard', x, z, ry, { no: i + 1 })); const levers = PANELS.map(([x, z, ry]) => { const hub = new THREE.Group(), arm = loose((q) => power.lever(q)); hub.add(arm); hub.position.copy(spot(power.LEVER.pivot, x, z, ry)); hub.rotation.y = ry; scene.add(hub); return { arm, to: 0 }; }); obj('controlDesk', 7, -257.5, Math.PI);
@@ -211,8 +208,8 @@ export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
   const snow = new Blizzard(air, 3200, [[-19, 19, -262, -216], [18, 24, -135.2, -130.8]], HALL.h);
   // Beyond this the fog has swallowed everything anyway
   const FAR = DETAIL.lite ? 70 : 100, blocks = b.build(34), thin: { o: THREE.Object3D; ball: THREE.Sphere }[] = []; for (const g of [blocks, woods, brush]) for (const o of g.children) { const m = o as THREE.Mesh, i = o as THREE.InstancedMesh; o.userData.until = FAR; if (i.isInstancedMesh) i.computeBoundingSphere(); else if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); thin.push({ o, ball: (i.isInstancedMesh ? i.boundingSphere : m.geometry.boundingSphere)! }); }
-  scene.userData.coarse = 42; // Machines and wrecks further away than this are drawn from a coarse copy
-  scene.add(blocks, padGlow, floorMesh(air, world.boxes, trees), streamMesh(air), brush, glows.build(air), new Mist(air, mistSpots(90, 34)).mesh, snow.mesh);
+  scene.userData.coarse = 26; // Machines and wrecks further away than this are drawn from a coarse copy
+  scene.add(blocks, padGlow, floorMesh(air, world.boxes, trees, prints, drifts), streamMesh(air), brush, glows.build(air), new Mist(air, mistSpots(90, 34)).mesh, snow.mesh);
   // What an army left where it stopped. Beside wrecks and sandbags, where somebody last put it down
   const litter = new LooseThings(world), PETROL = 0xa8332a, FIELD = 0x7a8058, lie = true;
   for (const [name, x, z, ry = 0, o] of [
@@ -246,7 +243,7 @@ export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
     update(dt, time, eye) {
       for (const [i, q] of beacons.entries()) if (!q.dead) q.full = 0.25 + 1.3 * Math.max(0, Math.sin(time * 5.2 + i * 2)) ** 2; // Turns, slowly
       air.uTime.value = time % 5000; pads.haze.value = 0.02;
-      sky.position.copy(eye); snow.update(dt, eye); pads.update(dt, time);
+      sky.position.copy(eye); prints.follow(eye.x, eye.z, eye.y < 1.95 && map.footstep === 'snow'); snow.update(dt, eye); pads.update(dt, time);
       map.footstep = eye.z < -152 && eye.z > -263 ? 'metal' : wadesAt(eye.x, eye.z) ? 'wet' : 'snow';
       if (coming > 0 || here) { // Brakes evenly, so it is still moving slowly when its doors reach the lamp
         coming = Math.max(0, coming - dt); if (coming <= 0) here = true; const k = coming / far0; train.position.x = -230 * k * k; head.glow.x = train.position.x + 38.9; if (head.lamp) { head.lamp.x = head.glow.x + 2; head.lamp.z = -340.5; }

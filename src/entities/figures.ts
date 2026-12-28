@@ -2,6 +2,7 @@ import { Lean } from './stride';
 import * as THREE from 'three';
 import { bendsTo, dropArm, holdArm, holdLeg, keepMomentum, strain, type Strain, type Trunk } from './joints';
 import { hdr, type Materials } from '../world/materials';
+import { DETAIL } from '../world/detail';
 import { clamp, damp, lerp, smooth } from '../world/random';
 import { SURF, Sculpt, bevelBox, grid, outward, tube, type Ring, type Surf, type V3 } from '../world/sculpt';
 import { boot, buckle, cloth, complexion, cord, cuff, cut, faceShape, glove, magazine, move, noise, on, pipes, pouch, rodAt, shell, skinOf, stencil, strap, within, type RGB, type Shape, type Skin } from './foeParts';
@@ -398,7 +399,7 @@ function officer(suit: Suit) {
   // Slick white plate over it, badge and number
   plate(w, { at: -90, half: [44, 48, 46, 30], y: [1.13, 1.432], out: 0.005, thick: 0.01, nx: 6, ny: 3, corner: 0.02, top: (u) => -0.034 * (1 - u * u) }, D, SURF.ripstop); plate(w, { at: 90, half: [44, 48, 46, 34], y: [1.13, 1.44], out: 0.005, thick: 0.01, nx: 6, ny: 3, corner: 0.02 }, D, SURF.ripstop);
   plate(c, { at: -90, half: [24, 39, 41, 25], y: [1.17, 1.422], out: 0.014, thick: 0.014, bevel: 0.007, nx: 8, ny: 4, fine: true, corner: 0.024, top: (u) => -0.03 * (1 - u * u), lift: (u, v) => 0.01 * (1 - u * u) * (1 - v * v * 0.6) }, W); plate(c, { at: 90, half: [30, 40, 42, 28], y: [1.19, 1.42], out: 0.014, thick: 0.013, bevel: 0.006, nx: 6, ny: 3, corner: 0.024 }, W);
-  plate(c, { at: -90, half: [23, 38], y: [1.2, 1.222], out: 0.0335, thick: 0.002, bevel: 0.001, corner: 0.001, nx: 8, ny: 1 }, l.blue, SURF.satin); c.add(stencil('ORISON', 0.02, torso, -90, 1.352, (d) => 0.0292 + 0.01 * (1 - ((d + 90) / 40) ** 2)), SURF.satin, 0x262b33); c.add(stencil('ORISON', 0.034, torso, 90, 1.36, 0.0285), SURF.satin, 0x262b33);
+  plate(c, { at: -90, half: [23, 38], y: [1.2, 1.222], out: 0.0288, thick: 0.002, bevel: 0.001, corner: 0.001, nx: 12, ny: 1, lift: (u) => 0.0086 * (1 - u * u * 0.9) }, l.blue, SURF.satin); c.add(stencil('ORISON', 0.02, torso, -90, 1.352, (d) => 0.0292 + 0.01 * (1 - ((d + 90) / 40) ** 2)), SURF.satin, 0x262b33); c.add(stencil('ORISON', 0.034, torso, 90, 1.36, 0.0285), SURF.satin, 0x262b33);
   for (const e of [-1, 1]) {
     plate(w, { at: outer(e), half: 40, y: [1.15, 1.23], out: 0.004, thick: 0.007, nx: 5, ny: 1, corner: 0.006 }, D, SURF.webbing); within(w, on(torso, outer(e, -14), 1.19, 0.012), () => buckle(w, 0.04, 0.03));
     c.add(strap(torso, [[-90 + e * 24, 1.4], [-90 + e * 34, 1.446], [-90 + e * 64, 1.473], [-90 + e * 116, 1.473], [-90 + e * 146, 1.448], [-90 + e * 154, 1.4]], 0.046, { out: 0.006, thick: 0.008, n: 2 }), SURF.webbing, D);
@@ -602,10 +603,16 @@ function bend(from: THREE.Vector3, to: THREE.Vector3, pole: THREE.Vector3, la: n
 }
 
 /** The skin of a look, built once and shared by everybody who wears it. */
-const skins = new Map<Look, { geo: THREE.BufferGeometry; inverses: THREE.Matrix4[] }>();
+const skins = new Map<Look, { geo: THREE.BufferGeometry; /** For somebody far away: the way a phone builds them. */ far: THREE.BufferGeometry; inverses: THREE.Matrix4[] }>();
+/** Metres from the camera at which the other version comes, and at which the fine one is back. */
+const AWAY = [17, 15];
 function skinOfLook(l: Look) {
   let k = skins.get(l);
-  if (!k) { const suit = new Suit(l); MAKE[l.id](suit); k = { geo: suit.finish(), inverses: NAMES.map((n) => suit.bind[n].clone().invert()) }; skins.set(l, k); }
+  if (!k) {
+    const suit = new Suit(l), make = (s: Suit) => { MAKE[l.id](s); return s.finish(); }, geo = make(suit); let far = geo;
+    if (!DETAIL.lite) { DETAIL.lite = true; try { far = make(new Suit(l)); } finally { DETAIL.lite = false; } }
+    k = { geo, far, inverses: NAMES.map((n) => suit.bind[n].clone().invert()) }; skins.set(l, k);
+  }
   return k;
 }
 
@@ -613,13 +620,17 @@ export class Body {
   readonly root = new THREE.Group();
   readonly bones: Record<BoneName, THREE.Bone>;
   private skeleton: THREE.Skeleton;
+  private mesh: THREE.SkinnedMesh;
 
   constructor(m: Materials, readonly look: Look) {
     const { geo, inverses } = skinOfLook(look), list = NAMES.map((n) => { const b = new THREE.Bone(); b.name = n; return b; }), mesh = new THREE.SkinnedMesh(geo, m.model);
     this.bones = Object.fromEntries(NAMES.map((n, i) => [n, list[i]])) as Record<BoneName, THREE.Bone>;
     this.skeleton = new THREE.Skeleton(list, inverses); mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.1); mesh.matrixAutoUpdate = false;
-    this.root.add(mesh, ...list); mesh.bind(this.skeleton, new THREE.Matrix4());
+    this.root.add(mesh, ...list); mesh.bind(this.skeleton, new THREE.Matrix4()); this.mesh = mesh;
   }
+
+  /** Picks the version that suits the distance from the camera, which is not always where the player stands. */
+  seenFrom(eye: THREE.Vector3) { const { geo, far } = skinOfLook(this.look), away = this.root.position.distanceTo(eye); if (away > AWAY[0] * DETAIL.reach) this.mesh.geometry = far; else if (away < AWAY[1] * DETAIL.reach) this.mesh.geometry = geo; }
 
   /** Feet are given as ankles in the space of the body: place, turn, and how far the toes point up. */
   pose(p: Pose, feet: { at: THREE.Vector3; yaw: number; pitch: number }[] = [p.left, p.right].map(([x, z, yaw]) => ({ at: new THREE.Vector3(x, ANKLE_Y, z), yaw, pitch: 0 }))) {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { DETAIL } from '../world/detail';
 import type { Box } from '../world/Collision';
 import { seeded, smooth } from '../world/random';
+import { STEEP, chiselled, relief, shattered, tiled } from '../world/relief';
 import { canvas, noiseTexture, texture } from '../world/textures';
 import { NORTH, climb, edgesAt, farHeight, groundAt, iceEdge, noise } from './mountainShape';
 
@@ -19,50 +20,8 @@ export interface Air {
   uSnow: { value: THREE.Texture }; uRock: { value: THREE.Texture }; uCracks: { value: THREE.Texture };
 }
 
-/** Noise that repeats after `nu` by `nv` cells, for pictures that must tile. About -1 to 1. */
-function tiled(nu: number, nv: number, r: () => number) {
-  const g = new Float32Array(nu * nv * 2); for (let i = 0; i < nu * nv; i++) { const a = r() * 6.2832; g[i * 2] = Math.cos(a); g[i * 2 + 1] = Math.sin(a); }
-  return (u: number, v: number) => {
-    const x = u * nu, y = v * nv, ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, s = fx * fx * (3 - 2 * fx), t = fy * fy * (3 - 2 * fy);
-    const i0 = ((ix % nu) + nu) % nu, i1 = (i0 + 1) % nu, j0 = (((iy % nv) + nv) % nv) * nu, j1 = ((((iy + 1) % nv) + nv) % nv) * nu;
-    const a = g[(j0 + i0) * 2] * fx + g[(j0 + i0) * 2 + 1] * fy, b = g[(j0 + i1) * 2] * (fx - 1) + g[(j0 + i1) * 2 + 1] * fy, c = g[(j1 + i0) * 2] * fx + g[(j1 + i0) * 2 + 1] * (fy - 1), d = g[(j1 + i1) * 2] * (fx - 1) + g[(j1 + i1) * 2 + 1] * (fy - 1);
-    return (a + (b - a) * s + (c + (d - c) * s - a - (b - a) * s) * t) * 1.45;
-  };
-}
-/** Broken into angular cells: distance to the nearest edge, and which cell. Repeats after `n` cells. */
-function shattered(n: number, r: () => number) {
-  const p = new Float32Array(n * n * 2).map(() => 0.12 + r() * 0.76);
-  return (u: number, v: number): [edge: number, id: number, dx: number, dy: number] => {
-    const x = u * n, y = v * n, ix = Math.floor(x), iy = Math.floor(y); let f1 = 9, f2 = 9, id = 0, ax = 0, ay = 0;
-    for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const k = (((iy + j) % n + n) % n) * n + ((ix + i) % n + n) % n, dx = ix + i + p[k * 2] - x, dy = iy + j + p[k * 2 + 1] - y, d = Math.hypot(dx, dy); if (d < f1) { f2 = f1; f1 = d; id = k; ax = dx; ay = dy; } else if (d < f2) f2 = d; }
-    return [f2 - f1, id, ax, ay];
-  };
-}
-/** Flat faces that meet in sharp creases, as when stone breaks. Height of the face in cells, and which one. */
-function chiselled(nu: number, nv: number, steep: number, r: () => number, R = 2) {
-  const p = new Float32Array(nu * nv * 5).map((_, i) => (i % 5 < 2 ? 0.1 + r() * 0.8 : i % 5 === 2 ? r() * 0.5 : (r() - 0.5) * steep));
-  return (u: number, v: number): [high: number, id: number] => {
-    const x = u * nu, y = v * nv, ix = Math.floor(x), iy = Math.floor(y); let best = -9, id = 0;
-    for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const k = (((iy + j) % nv + nv) % nv) * nu + ((ix + i) % nu + nu) % nu, o = k * 5, dx = x - ix - i - p[o], dy = y - iy - j - p[o + 1], h = p[o + 2] + dx * p[o + 3] + dy * p[o + 4] - (dx * dx + dy * dy) * 0.42; if (h > best) { best = h; id = k; } }
-    return [best, id];
-  };
-}
-/** Slopes are stored up to this steep. */
-const STEEP = 1.4;
-/** Turns heights in metres into a tiling relief picture, so distance blurs it cleanly instead of making it crawl. */
-function relief(size: number, metres: number, high: number, f: (u: number, v: number) => [height: number, mask: number], edges = 0): THREE.DataTexture {
-  const h = new Float32Array(size * size), data = new Uint8Array(size * size * 4), k = size / metres / 2, m = size - 1, pack = (v: number) => Math.min(255, Math.max(0, Math.round((v / STEEP / 2 + 0.5) * 255)));
-  for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) { const [a, b] = f(x / size, y / size); h[i] = a; data[i * 4 + 3] = Math.min(255, Math.max(0, b * 255)); }
-  for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) {
-    data[i * 4] = pack((h[y * size + ((x + 1) & m)] - h[y * size + ((x - 1) & m)]) * k); data[i * 4 + 1] = pack((h[((y + 1) & m) * size + x] - h[((y - 1) & m) * size + x]) * k); data[i * 4 + 2] = Math.min(255, Math.max(0, (h[i] / high + 0.5) * 255));
-  }
-  // Edges stand out pale and hollows go dark, by the difference to the height round about: it reads even where no lamp shines
-  if (edges) { let soft = h.slice(); for (const step of [1, size]) { const from = soft, to = new Float32Array(size * size), R = 7; for (let i = 0; i < size * size; i++) { const base = step === 1 ? i - (i & m) : i & m, at = step === 1 ? i & m : i >> Math.log2(size); let sum = 0; for (let q = -R; q <= R; q++) sum += from[base + ((at + q) & m) * step]; to[i] = sum / (R * 2 + 1); } soft = to; } for (let i = 0; i < size * size; i++) data[i * 4 + 3] = Math.min(255, Math.max(0, data[i * 4 + 3] + (h[i] - soft[i]) * edges * 255)); }
-  const t = new THREE.DataTexture(data, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
-  return t;
-}
 /** Metres covered by one repeat of each. */
-const SNOW_TILE = 6, ROCK_TILE = 5, ICE_TILE = 7;
+export const SNOW_TILE = 6, ROCK_TILE = 5, ICE_TILE = 7;
 /** Made once and kept: starting a mission again should not wait for them. */
 let land: { snow: THREE.Texture; rock: THREE.Texture; cracks: THREE.Texture } | null = null;
 function landTextures() {
@@ -331,6 +290,16 @@ export class SnowBed {
   }
 }
 
+/** GLSL: the mark a boot leaves in snow. */
+export const BOOT = `
+        // Sole of a boot, y forwards: how deep, in metres, with the rim it pushed up.
+        float boot(vec2 q, float side) {
+          q.x -= side * 0.10 * q.y * q.y * 4.0;
+          float d = min((length(vec2(q.x / 0.056, (q.y - 0.068) / 0.090)) - 1.0) * 0.060, (length(vec2(q.x / 0.043, (q.y + 0.092) / 0.056)) - 1.0) * 0.046); d = min(d, max(abs(q.x + side * 0.004) - 0.041, abs(q.y) - 0.10)) + 0.004;
+          float in_ = smoothstep(0.014, -0.012, d), rim = d - 0.024;
+          return in_ * (-0.050 + 0.0035 * smoothstep(-0.2, 0.6, sin(q.y * 210.0 + abs(q.x) * 60.0))) + 0.006 * exp(-rim * rim * 2600.0);
+        }`;
+
 /** Snow, rock and their glitter as functions: the ground, the cliffs and every boulder are the same stuff. */
 export const LAND = /* glsl */`
   uniform sampler2D uSnow, uRock, uCracks;
@@ -378,13 +347,7 @@ function groundMaterial(air: Air, bed: SnowBed): THREE.MeshStandardMaterial {
         varying vec3 vG, vGN; uniform sampler2D uMarks, uLay, uLanes, uPrints; float gIce, gClear, gRock, gWhite; vec3 gN;
         ${SKY(7)} ${LAND}
         vec2 onMapUv(vec2 p) { return vec2((p.x - ${MAP.x0.toFixed(1)}) / ${MAP.w.toFixed(1)}, (${MAP.z0.toFixed(1)} - p.y) / ${MAP.d.toFixed(1)}); }
-        // Sole of a boot, y forwards: how deep, in metres, with the rim it pushed up.
-        float boot(vec2 q, float side) {
-          q.x -= side * 0.10 * q.y * q.y * 4.0;
-          float d = min((length(vec2(q.x / 0.056, (q.y - 0.068) / 0.090)) - 1.0) * 0.060, (length(vec2(q.x / 0.043, (q.y + 0.092) / 0.056)) - 1.0) * 0.046); d = min(d, max(abs(q.x + side * 0.004) - 0.041, abs(q.y) - 0.10)) + 0.004;
-          float in_ = smoothstep(0.014, -0.012, d), rim = d - 0.024;
-          return in_ * (-0.050 + 0.0035 * smoothstep(-0.2, 0.6, sin(q.y * 210.0 + abs(q.x) * 60.0))) + 0.006 * exp(-rim * rim * 2600.0);
-        }`)
+${BOOT}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 gp = vG.xz; float far = length(vViewPosition), near = 1.0 - smoothstep(8.0, 20.0, far); vec3 eye = normalize(cameraPosition - vG);
         bool onMap = gp.x > -33.5 && gp.x < 29.5 && gp.y < 7.5 && gp.y > -263.5; vec2 mapUv = onMapUv(gp);

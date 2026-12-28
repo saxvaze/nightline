@@ -244,6 +244,18 @@ export function outward(g: THREE.BufferGeometry, from: V3): THREE.BufferGeometry
   return g;
 }
 
+/**
+ * How many sides a round part of radius `r` needs before its outline reads as a circle: the flat of a side may stray from
+ * the true curve by half a millimetre on the barrel of a gun and by two on a wheel. `seg` is what the model asks for and the
+ * least it gets, so a wire stays cheap and a drum is round. Six sides or fewer on something thin are meant: bolts, nuts.
+ * Phones keep what the model asks for.
+ */
+export function sides(r: number, seg: number): number {
+  if (DETAIL.lite || seg < 5 || (seg < 7 && r < 0.03) || r <= 0) return seg;
+  const need = Math.ceil(Math.PI / Math.acos(1 - Math.min(0.9, (0.0005 + 0.004 * r) / r)));
+  return Math.max(seg, Math.min(need, seg * 2 + 4, 44));
+}
+
 /** Height, half width, half depth, and optional shift in x and z. */
 export type Ring = [y: number, rx: number, rz: number, x?: number, z?: number];
 
@@ -291,6 +303,22 @@ export function plate(rings: Ring[], mid: number, spread: [number, number], thic
   });
   return outward(grid(rows), [rings[0][3] ?? 0, (y0 + y1) / 2, rings[0][4] ?? 0]);
 }
+
+/**
+ * A swell of snow blown against something, its middle at 0: full on the side the wind comes from, falling off on the other,
+ * and running out level so nobody sees where it ends. Every point round the middle has the same height there, or it would pucker.
+ */
+export function swell(rx: number, rz: number, h: number, seed: number): THREE.BufferGeometry {
+  const big = Math.min(2.4, Math.max(rx, rz)), n = DETAIL.lite ? 16 : Math.round(16 + big * 6), m = DETAIL.lite ? 5 : Math.round(6 + big * 1.5), a0 = Math.sin(seed * 12.9) * 9, a1 = Math.sin(seed * 78.2) * 9, rows: V3[][] = [];
+  const lump = (x: number, z: number) => Math.sin(x * 2.3 + a0) * Math.sin(z * 2.9 + a1) * 0.6 + Math.sin(x * 5.1 - z * 3.7 + a1) * 0.4;
+  for (let i = 0; i <= m; i++) { const q = i / m; rows.push(Array.from({ length: n }, (_, j): V3 => {
+    const a = (j / n) * Math.PI * 2, c = Math.cos(a), k = Math.sin(a), wide = 1 + 0.13 * Math.sin(a * 2 + a0) + 0.08 * Math.sin(a * 3 + a1), x = c * rx * 1.3 * q * wide, z = k * rz * 1.3 * q * wide;
+    const lean = q * (1 - q) * 0.35 * Math.cos(a - a0), body = (1 - q * q) ** 2 + lean * (1 - q);
+    return [x, h * Math.max(0, body) * (1 + 0.2 * q * lump(x, z)) - 0.035 * smoothEnd(q), z];
+  })); }
+  return outward(grid(rows, { ring: true }), [0, -9, 0]);
+}
+const smoothEnd = (q: number) => q * q * (3 - 2 * q);
 
 /** Box with rounded-looking edges for only 44 triangles. */
 export function bevelBox(w: number, h: number, d: number, r: number): THREE.BufferGeometry {
@@ -423,6 +451,13 @@ export class Sculpt {
     return this;
   }
 
+  /** Snow blown against things. A map whose ground can draw it sets `drifts` and gets the bare shapes, so that no seam shows between the two. */
+  drifts: THREE.BufferGeometry[] | null = null;
+  lay(g: THREE.BufferGeometry, at: THREE.Matrix4): this {
+    if (!this.drifts) return this.add(g, SURF.snow, 0xdde6f5, this.base && at ? this.base.clone().invert().multiply(at) : at, 80);
+    this.drifts.push(g.applyMatrix4(at)); return this;
+  }
+
   /** Changes the colour of the part added last, point by point: worn edges, wet hems, dark folds. */
   tint(f: (x: number, y: number, z: number, c: THREE.Color) => void): this {
     const g = this.parts[this.parts.length - 1], p = g.attributes.position.array, q = g.attributes.color.array as Float32Array;
@@ -437,19 +472,21 @@ export class Sculpt {
 
   /** Cylinder along an axis. */
   rod(surf: Surf, color: THREE.ColorRepresentation, x: number, y: number, z: number, r: number, len: number, o: { axis?: 'x' | 'y' | 'z'; top?: number; seg?: number } = {}) {
-    const g = new THREE.CylinderGeometry(o.top ?? r, r, len, o.seg ?? 12);
+    const g = new THREE.CylinderGeometry(o.top ?? r, r, len, this.plain ? o.seg ?? 12 : sides(Math.max(r, o.top ?? r), o.seg ?? 12));
     if (o.axis === 'x') g.rotateZ(-Math.PI / 2); else if (o.axis === 'z') g.rotateX(Math.PI / 2);
     return this.add(g, surf, color, { x, y, z });
   }
 
   ball(surf: Surf, color: THREE.ColorRepresentation, x: number, y: number, z: number, rx: number, ry = rx, rz = rx, seg = 12) {
+    if (!this.plain && !this.exact) seg = sides(Math.max(rx, ry, rz), seg);
     return this.add(new THREE.SphereGeometry(1, seg, Math.ceil(seg * 0.7)).scale(rx, ry, rz), surf, color, { x, y, z });
   }
 
   /** A limb between two joints. Ring heights run from 0 at `a` to 1 at `b`. */
   limb(surf: Surf, color: THREE.ColorRepresentation, a: V3, b: V3, rings: Ring[], o: Parameters<typeof tube>[1] = {}) {
     const from = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(from), len = dir.length();
-    const g = tube(rings.map(([y, ...rest]) => [y * len, ...rest] as Ring), o);
+    // Shapes that blend with one another must keep the same points, whatever their size at the moment
+    const wide = Math.max(...rings.map((q) => Math.max(q[1], q[2]))), seg = this.exact || this.plain || wide < 0.012 ? o.seg : sides(wide, Math.max(o.seg ?? 12, (o.seg ?? 12) > 4 ? 7 : 0)), g = tube(rings.map(([y, ...rest]) => [y * len, ...rest] as Ring), { ...o, seg });
     return this.add(g, surf, color, m4.clone().compose(from, new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()), one), 60);
   }
 

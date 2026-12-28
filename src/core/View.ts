@@ -31,6 +31,8 @@ const QUALITY: Record<Quality, Level> = {
   medium: { ratio: [1, 1.25], pixels: 9e9, mirror: 0.34, smooth: true, shadows: true, field: true, shade: 0.9, every: 2, lamps: 7 },
   high: { ratio: [1.5, 1.75], pixels: 9e9, mirror: 0.42, smooth: true, shadows: true, field: true, shade: 1, every: 1, lamps: 8 },
 };
+/** How near things on a computer show their coarser version: a share of the usual distance. See `DETAIL.reach`. */
+const REACH: Record<Quality, number> = { low: 0.45, medium: 0.75, high: 1 };
 /** The same names on a phone or tablet. Their screens are small and very dense, so the number of pixels decides and not the ratio. */
 const PHONE: Record<Quality, Level> = {
   low: { ratio: [1, 1.5], pixels: 0.6e6, mirror: 0.25, smooth: true, shadows: false, field: false, shade: 0, every: 1, lamps: 99 },
@@ -130,6 +132,7 @@ export class View {
 
   private assemble() {
     const { smooth, shadows, field, shade, lamps } = this.level; LAMPS.most = lamps;
+    if (!DETAIL.lite) DETAIL.reach = REACH[this.quality];
     SHADOWS.on = shadows; FIELD.on = field; this.renderer.shadowMap.needsUpdate = true;
     this.bloom.share = DETAIL.lite || this.quality !== 'high' ? 0.5 : 1; this.occlusion.strength = shade; this.smoothing.enabled = smooth;
     if (!this.composer) {
