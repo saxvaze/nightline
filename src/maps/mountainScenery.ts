@@ -3,6 +3,7 @@ import { DETAIL } from '../world/detail';
 import type { Box } from '../world/Collision';
 import { seeded, smooth } from '../world/random';
 import { STEEP, chiselled, relief, shattered, tiled } from '../world/relief';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvas, noiseTexture, texture } from '../world/textures';
 import { NORTH, climb, edgesAt, farHeight, groundAt, iceEdge, noise } from './mountainShape';
 
@@ -36,7 +37,7 @@ function landTextures() {
   // Rock: broken faces in three sizes, a few long straight cracks, and level bedding.
   const q = seeded(302), big = chiselled(4, 5, 1.7, q), mid = chiselled(9, 12, 1.7, q), small = chiselled(24, 30, 1.5, q, 1), warp = tiled(5, 5, q), warp2 = tiled(23, 23, q), joint = shattered(3, q), bed = tiled(2, 13, q), pit = tiled(60, 60, q), rough = tiled(128, 128, q), shadeOf = new Float32Array(977).map(() => q() - 0.5);
   const rock = relief(512, ROCK_TILE, 1.1, (u, v) => {
-    const a = u + warp(u, v) * 0.012 + warp2(u, v) * 0.002, b = v + warp(v, u) * 0.012 + warp2(v, u) * 0.002, [h, id] = big(a, b), [h2, id2] = mid(a + 0.13, b + 0.4), [h3] = small(a, b + 0.2), [e] = joint(a * 1, b), crack = smooth(0.03, 0.004, e) * smooth(-0.12, 0.2, warp(u + 0.3, v)), step = smooth(0.0, 0.05, bed(a + b * 0.0, b)) * smooth(-0.1, 0.3, warp(v + 0.2, u));
+    const a = u + warp(u, v) * 0.012 + warp2(u, v) * 0.002, b = v + warp(v, u) * 0.012 + warp2(v, u) * 0.002, [h, id] = big(a, b), [h2, id2] = mid(a + 0.13, b + 0.4), [h3] = small(a, b + 0.2), [e] = joint(a + warp(u + 0.6, v) * 0.055 + warp2(u, v + 0.4) * 0.012, b + warp(v + 0.7, u) * 0.055 + warp2(v, u + 0.4) * 0.012), crack = smooth(0.03, 0.004, e) * smooth(0.0, 0.34, warp(u + 0.3, v)), step = smooth(0.0, 0.05, bed(a + b * 0.0, b)) * smooth(-0.1, 0.3, warp(v + 0.2, u));
     return [h * 0.62 + h2 * 0.24 + h3 * 0.055 - crack * 0.05 + step * 0.022 + pit(u, v) * 0.004 + rough(u, v) * 0.002 - 0.42, 0.5 + shadeOf[id * 7 % 977] * 0.3 + shadeOf[(id2 * 3 + 50) % 977] * 0.26 - crack * 0.4 + warp2(u, v) * 0.1];
   }, 3.2);
   // Ice: white fracture lines (red), the milky sheets that hang from them (green), bubbles (blue), clouded patches (alpha).
@@ -221,6 +222,11 @@ export class SnowBed {
     this.prints = this.walk(path);
   }
 
+  private put: (x: number, z: number, yaw: number, right: boolean) => void = () => {};
+  private walker = new Walker();
+  /** The player's own trail: `x`, `z` is where they are now. */
+  follow(x: number, z: number, grounded: boolean) { if (this.walker.follow(x, z, grounded, this.put)) this.prints.needsUpdate = true; }
+
   private data(d: Uint8Array, w: number, h: number, filter: THREE.MagnificationTextureFilter) { const t = new THREE.DataTexture(d as Uint8Array<ArrayBuffer>, w, h); t.magFilter = filter; t.minFilter = filter; t.needsUpdate = true; return t; }
 
   /** Height of the snow to draw. Under a roof it dips below the floor, so a bank outside never shows through the foot of a wall. */
@@ -276,7 +282,7 @@ export class SnowBed {
   /** Boots: place inside the cell, which way they point, left or right. */
   private walk(path: THREE.CatmullRomCurve3) {
     const w = MAP.w * 2, h = MAP.d * 2, out = new Uint8Array(w * h * 4), r = seeded(5), L = path.getLength();
-    const put = (x: number, z: number, a: number, right: boolean) => { const i = (x - MAP.x0) * 2, j = (MAP.z0 - z) * 2; if (i < 0 || j < 0 || i >= w || j >= h) return; out.set([(i % 1) * 255, (j % 1) * 255, (((a / 6.2832) % 1) + 1) % 1 * 255, right ? 255 : 130], (Math.floor(j) * w + Math.floor(i)) * 4); };
+    const put = this.put = (x: number, z: number, a: number, right: boolean) => { const i = (x - MAP.x0) * 2, j = (MAP.z0 - z) * 2; if (i < 0 || j < 0 || i >= w || j >= h) return; out.set([(i % 1) * 255, (j % 1) * 255, (((a / 6.2832) % 1) + 1) % 1 * 255, right ? 255 : 130], (Math.floor(j) * w + Math.floor(i)) * 4); };
     for (const lane of [-0.62, 0.02, 0.7]) for (let s = r(), k = 0; s < L; s += 0.6 + r() * 0.16, k++) {
       const p = path.getPointAt(s / L), t = path.getTangentAt(s / L), side = lane + Math.sin(s * 0.23 + lane * 5) * 0.22 + (k % 2 ? 0.12 : -0.12) + (r() - 0.5) * 0.05;
       if (r() < 0.06) continue; put(p.x - t.z * side, p.z + t.x * side, Math.atan2(t.x, -t.z) + (r() - 0.5) * 0.22 + (k % 2 ? 0.12 : -0.12), k % 2 > 0);
@@ -288,6 +294,34 @@ export class SnowBed {
     }
     return this.data(out, w, h, THREE.NearestFilter);
   }
+}
+
+/** Somebody walking: tells `put` where each boot comes down. In the air nobody leaves a mark. */
+export class Walker {
+  private x = 1e9; private z = 0; private right = false;
+  /** True when a boot has just come down. */
+  follow(x: number, z: number, grounded: boolean, put: (x: number, z: number, yaw: number, right: boolean) => void): boolean {
+    const dx = x - this.x, dz = z - this.z, d = Math.hypot(dx, dz); if (d < 0.74) return false; this.x = x; this.z = z; if (d > 3 || !grounded) return false;
+    this.right = !this.right; const side = this.right ? 0.12 : -0.12; put(x - (dz / d) * side, z + (dx / d) * side, Math.atan2(dx, -dz) + side * 0.6, this.right); return true;
+  }
+}
+
+/**
+ * Snow blown against things, as part of the ground: the same material, so no seam shows where the two meet. `level` is the height of the ground.
+ * `aHeap` says how far a point stands out of it. A shape that brings its own keeps it, and its normals.
+ */
+export function heapMeshes(list: readonly THREE.BufferGeometry[], mat: THREE.Material, level: (x: number, z: number) => number): THREE.Mesh[] {
+  const blocks = new Map<number, THREE.BufferGeometry[]>(), v = new THREE.Vector3();
+  for (const d of list) {
+    d.deleteAttribute('uv'); d.deleteAttribute('color'); if (!d.attributes.normal) d.computeVertexNormals(); d.computeBoundingBox(); const k = Math.floor(-d.boundingBox!.max.z / 60);
+    if (!d.attributes.aHeap) {
+      const p = d.attributes.position, nn = d.attributes.normal, h = new Float32Array(p.count);
+      for (let i = 0; i < p.count; i++) { const y = p.getY(i) - level(p.getX(i), p.getZ(i)), w = smooth(-0.01, 0.26, y); h[i] = smooth(-0.01, 0.15, y); v.set(nn.getX(i) * w, nn.getY(i) * w + 1 - w, nn.getZ(i) * w).normalize(); nn.setXYZ(i, v.x, v.y, v.z); } // Level where it meets the ground, or its outline would show
+      d.setAttribute('aHeap', new THREE.BufferAttribute(h, 1));
+    }
+    (blocks.get(k) ?? blocks.set(k, []).get(k)!).push(d.index ? d.toNonIndexed() : d);
+  }
+  return [...blocks.values()].map((g) => { const m = new THREE.Mesh(mergeGeometries(g), mat); m.receiveShadow = true; m.userData.noShadow = true; m.userData.until = 90; return m; });
 }
 
 /** GLSL: the mark a boot leaves in snow. */
@@ -337,14 +371,15 @@ export const LAND = /* glsl */`
   }`;
 
 /** Snow, rock and ice in one surface. Lit by the lamps like everything else; the ice also carries the sky. */
-function groundMaterial(air: Air, bed: SnowBed): THREE.MeshStandardMaterial {
+/** `heap`: for the drifts that lie on it, which are snow however steep they are. */
+function groundMaterial(air: Air, bed: SnowBed, heap = false): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, envMapIntensity: 0.6 });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, air, { uMarks: { value: bed.marks }, uLay: { value: bed.lay }, uLanes: { value: bed.lanes }, uPrints: { value: bed.prints } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vG, vGN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position; vGN = normal;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vG, vGN; ${heap ? 'attribute float aHeap; varying float vHeap;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvG = position; vGN = normal; ${heap ? 'vHeap = aHeap;' : ''}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vG, vGN; uniform sampler2D uMarks, uLay, uLanes, uPrints; float gIce, gClear, gRock, gWhite; vec3 gN;
+        ${heap ? 'varying float vHeap;' : 'const float vHeap = 0.0;'} varying vec3 vG, vGN; uniform sampler2D uMarks, uLay, uLanes, uPrints; float gIce, gClear, gRock, gWhite; vec3 gN;
         ${SKY(7)} ${LAND}
         vec2 onMapUv(vec2 p) { return vec2((p.x - ${MAP.x0.toFixed(1)}) / ${MAP.w.toFixed(1)}, (${MAP.z0.toFixed(1)} - p.y) / ${MAP.d.toFixed(1)}); }
 ${BOOT}`)
@@ -352,6 +387,7 @@ ${BOOT}`)
         vec2 gp = vG.xz; float far = length(vViewPosition), near = 1.0 - smoothstep(8.0, 20.0, far); vec3 eye = normalize(cameraPosition - vG);
         bool onMap = gp.x > -33.5 && gp.x < 29.5 && gp.y < 7.5 && gp.y > -263.5; vec2 mapUv = onMapUv(gp);
         vec3 marks = onMap ? texture2D(uMarks, mapUv).rgb : vec3(0.0); vec4 lay = onMap ? texture2D(uLay, mapUv) : vec4(0.5, 0.5, 0.0, 0.0), lanes = onMap ? texture2D(uLanes, mapUv) : vec4(0.0);
+        lanes.ba *= 1.0 - vHeap; marks.g *= 1.0 - vHeap; lay.b *= 1.0 - 0.25 * vHeap;
         vec2 slope; float high, crust, big = texture2D(uNoise, gp * 0.017).r; snowAt(gp, near, slope, high, crust);
         float tread = marks.g * (1.0 - smoothstep(0.45, 0.6, marks.b)), bank = smoothstep(0.04, 0.3, lay.a), dent = 0.0, sunk = 0.0;
         slope *= mix(1.0, 0.45, max(bank, tread));
@@ -371,19 +407,20 @@ ${BOOT}`)
             slope = mix(slope, slope * 0.3, smoothstep(0.0, -0.02, h0)) + (sd * (hx - h0) + f * (hy - h0)) / 0.006 * near * 0.55; sunk += smoothstep(0.0, -0.03, h0) * 1.15 * near;
           }
         }
-        slope += slopeOf(lay) * 1.0;
+        slope += slopeOf(lay) * (1.0 - vHeap);
         vec3 gn = normalize(vGN), rg; float rh = 0.5, rt = 0.5; gRock = 0.0; gWhite = 1.0;
-        gN = normalize(gn - vec3(slope.x, 0.0, slope.y) * gn.y);
+        // Where a slope begins the snow is blown smooth. Lit by the triangles below, its edge would be a row of teeth
+        vec3 soft = normalize(mix(gn, vec3(0.0, 1.0, 0.0), onMap ? 0.8 * smoothstep(1.7, 0.2, vG.y) * smoothstep(-1.2, -0.2, vG.y) * (1.0 - vHeap) : 0.0)); gN = normalize(soft - vec3(slope.x, 0.0, slope.y) * soft.y);
         vec3 snow = mix(vec3(0.70, 0.79, 0.93), vec3(0.90, 0.93, 0.98), clamp(high * 0.8 + big * 0.35, 0.0, 1.0)) * (0.96 + 0.06 * crust);
         // Hollows see less of the sky, and the side away from the moon keeps only blue
         float toMoon = texture2D(uSnow, (gp + uMoon.xz * 0.09) / ${SNOW_TILE.toFixed(1)}).b - high; snow *= mix(vec3(1.0), vec3(0.62, 0.72, 0.90), clamp(toMoon * 2.2, 0.0, 1.0) * (1.0 - tread) * 0.8);
         snow = mix(snow, vec3(0.40, 0.51, 0.70), clamp(sunk, 0.0, 1.0) * 0.8); snow = mix(snow, vec3(0.62, 0.71, 0.86), tread * 0.5);
-        if (gn.y < 0.93) { // Slopes and cliffs
-          rockAt(vG, gn, rg, rh, rt); float lies = smoothstep(0.52, 0.70, gn.y + (0.5 - rh) * 0.55 + (big - 0.5) * 0.35 - dot(rg, vec3(0.0, 0.10, 0.0))); gRock = 1.0 - lies;
+        ${heap ? 'if (false)' : 'if (gn.y < 0.93)'} { // Slopes and cliffs
+          rockAt(vG, gn, rg, rh, rt); float lies = smoothstep(0.52, 0.70, gn.y + (0.5 - rh) * 0.55 + (big - 0.5) * 0.35 - dot(rg, vec3(0.0, 0.10, 0.0))); if (onMap) lies = max(lies, smoothstep(2.1, 0.5, vG.y + (rh - 0.5) * 1.6 + (texture2D(uNoise, vec2(gp.x + gp.y, vG.y * 1.4) * 0.05).r - 0.5) * 1.8)); gRock = 1.0 - lies; // Blown against the foot, or its edge would follow the triangles
           gN = normalize(mix(gN, normalize(gn - (rg - gn * dot(rg, gn)) * 1.0), gRock));
         }
         // Ice, swept clear in long patches
-        gIce = smoothstep(0.42, 0.58, marks.b + (texture2D(uNoise, gp * 0.31).r - 0.5) * 0.5); vec3 ice = vec3(0.0); gClear = 0.0;
+        gIce = smoothstep(0.42, 0.58, marks.b + (texture2D(uNoise, gp * 0.31).r - 0.5) * 0.5) * step(vHeap, 0.02); vec3 ice = vec3(0.0); gClear = 0.0;
         if (gIce > 0.0) {
           vec3 down = refract(-eye, vec3(0.0, 1.0, 0.0), 0.76); vec2 go = down.xz / max(-down.y, 0.3); const float K = 1.0 / ${ICE_TILE.toFixed(1)};
           vec4 top = texture2D(uCracks, gp * K); float sheet = 0.0, bead = 0.0, white = top.r;
@@ -403,6 +440,8 @@ ${BOOT}`)
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.26, 0.34, 0.50), min(1.0, painted)) * mix(vec3(1.0), vec3(0.42, 0.50, 0.66), lay.b);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.82 - crust * 0.22, 0.93, gRock), 0.24 + 0.3 * texture2D(uSnow, gp / 2.3).a, gClear);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);')
+      // The ice mirrors the sky by itself, further down. The general picture has lamps in it, which lay on the lake as orange patches
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 1.0 - gClear;')
       .replace('#include <opaque_fragment>', `
         {
           float light = dot(outgoingLight, vec3(0.33)); outgoingLight += vec3(0.85, 0.93, 1.0) * glitter(gp, eye, far) * (1.0 - gClear) * (1.0 - gRock) * (0.15 + 5.0 * light) * step(0.7, far);
@@ -415,7 +454,7 @@ ${BOOT}`)
         }
         #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'mountain-ground';
+  mat.customProgramCacheKey = () => (heap ? 'mountain-heap' : 'mountain-ground');
   return Object.assign(mat, { held: [bed.marks, bed.lay, bed.lanes, bed.prints] });
 }
 
@@ -443,9 +482,10 @@ export function rockMaterial(air: Air): THREE.MeshStandardMaterial {
         float lies = smoothstep(0.62, 0.80, rn.y * 0.7 + gn.y * 0.3 + (0.5 - rh) * 0.5), frost = smoothstep(0.55, 0.85, rh + rn.y * 0.35) * smoothstep(-0.3, 0.5, gn.y) * 0.22;
         // Blown snow sticks in the pits and lies against the foot
         lies = max(lies, smoothstep(0.22, 0.0, vG.y - 0.24 - (rh - 0.5) * 1.1) * 0.95); lies = max(lies, beside * smoothstep(0.62, 0.42, grit + rh * 0.35) * smoothstep(-0.05, 0.45, rn.y) * 0.8);
-        gSnow = max(lies, vColor.g); gN = normalize(mix(rn, sn, gSnow));
-        vec3 snow = mix(vec3(0.70, 0.79, 0.93), vec3(0.90, 0.93, 0.98), high) * mix(0.82, 1.0, smoothstep(-0.2, 0.6, gn.y));
-        diffuseColor.rgb = mix(mix(stone(rh, rt + (vColor.b - 0.5) * 0.5, vG), vec3(0.62, 0.70, 0.82), frost), snow, gSnow) * vColor.r;
+        gSnow = max(lies, vColor.g); float foot = smoothstep(0.42, 0.02, vG.y); // Snow at the foot belongs to the ground: lit from above as it is
+        sn = normalize(mix(sn, vec3(0.0, 1.0, 0.0), foot * 0.65)); gN = normalize(mix(rn, sn, gSnow));
+        vec3 snow = mix(vec3(0.70, 0.79, 0.93), vec3(0.90, 0.93, 0.98), high) * mix(0.82, 1.0, max(foot, smoothstep(-0.2, 0.6, gn.y)));
+        diffuseColor.rgb = mix(mix(stone(rh, rt + (vColor.b - 0.5) * 0.5, vG), vec3(0.62, 0.70, 0.82), frost), snow, gSnow) * mix(vColor.r, 0.86, foot * gSnow * 0.8);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.20, 0.215, 0.15), vec3(0.42, 0.44, 0.36), grit), lichen * 0.5 * (1.0 - gSnow)); diffuseColor.rgb *= 1.0 + beside * (1.0 - gSnow) * ((grit - 0.5) * 2.4 + 0.12 - 0.5 * (1.0 - smoothstep(0.0, 0.1, bed)) * (1.0 - abs(gn.y)));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.93 - 0.2 * smoothstep(0.6, 0.9, rh), 0.8, gSnow);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);')
@@ -456,7 +496,7 @@ export function rockMaterial(air: Air): THREE.MeshStandardMaterial {
 }
 
 /** The ground near the path, out to where the slope or the drop takes over. In strips, so what is behind the player is not drawn. */
-export function groundMesh(air: Air, bed: SnowBed): THREE.Group {
+export function groundMesh(air: Air, bed: SnowBed, drifts: readonly THREE.BufferGeometry[]): THREE.Group {
   const xs: number[] = [], out = new THREE.Group(), mat = groundMaterial(air, bed), v = new THREE.Vector3();
   for (let x = -92; x < -34; x += 3) xs.push(x); const wide = DETAIL.lite ? 1 : 0.5, rows = DETAIL.lite ? 36 : 60; for (let x = -34; x < 26; x += wide) xs.push(x); for (let x = 26; x <= 98; x += 1.8) xs.push(x);
   const strips: number[][] = [[]]; for (let z = 70; z > 14; z -= 4) strips[0].push(z); strips[0].push(14);
@@ -472,6 +512,7 @@ export function groundMesh(air: Air, bed: SnowBed): THREE.Group {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
     const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.receiveShadow = true; m.userData.noShadow = true; out.add(m); // Takes shadows; casting its own would only cost
   }
+  if (drifts.length) out.add(...heapMeshes(drifts, groundMaterial(air, bed, true), (x, z) => bed.drawn(x, z)));
   return out;
 }
 

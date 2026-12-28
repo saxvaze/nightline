@@ -85,6 +85,8 @@ export function weld(g: THREE.BufferGeometry): THREE.BufferGeometry {
 
 /** From this many metres on, a block of small things is drawn from its coarse copy. */
 const FAR = 18, COARSE = 0.1;
+/** With or without an index: only phones share the points of their blocks. */
+const corners = (g: THREE.BufferGeometry) => (g.index ?? g.attributes.position).count;
 /** Two versions of every heavy block of a map, and the one that suits the distance. */
 export class Blocks {
   private pairs: { near: THREE.Mesh; far: THREE.Mesh; ball: THREE.Sphere; until: number }[] = [];
@@ -94,11 +96,11 @@ export class Blocks {
   constructor(scene: THREE.Object3D) {
     const own = scene.userData.coarse as number | undefined; if (!DETAIL.lite && !own) return; // A computer needs this only on a map that asks for it
     if (!DETAIL.lite) this.from = own!; const cell = DETAIL.lite ? COARSE : COARSE * 0.7;
-    const list: THREE.Mesh[] = []; scene.traverse((o) => { if (o instanceof THREE.Mesh && o.type === 'Mesh' && !(o instanceof THREE.InstancedMesh) && !(o instanceof THREE.SkinnedMesh) && !Array.isArray(o.material) && o.material.userData.dull && o.geometry.index && o.geometry.index.count > 9000) list.push(o); });
+    const list: THREE.Mesh[] = []; scene.traverse((o) => { if (o instanceof THREE.Mesh && o.type === 'Mesh' && !(o instanceof THREE.InstancedMesh) && !(o instanceof THREE.SkinnedMesh) && !Array.isArray(o.material) && o.material.userData.dull && corners(o.geometry) > 9000) list.push(o); });
     for (const near of list) {
       const g = near.geometry.clone(); if (!simplify(g, cell)) { g.dispose(); continue; }
-      if (g.attributes.position.count > near.geometry.index!.count * 0.7) { g.dispose(); continue; }
-      const far = new THREE.Mesh(weld(g), near.material); far.matrixAutoUpdate = near.matrixAutoUpdate; far.matrix.copy(near.matrix); far.layers.mask = near.layers.mask; far.receiveShadow = near.receiveShadow; far.castShadow = DETAIL.lite && near.castShadow; /* on a computer it is only seen from far beyond any lamp */ far.userData = { coarse: true, noShadow: near.userData.noShadow }; far.visible = false;
+      if (corners(g) > corners(near.geometry) * 0.7) { g.dispose(); continue; }
+      const far = new THREE.Mesh(weld(g), near.material); far.matrixAutoUpdate = near.matrixAutoUpdate; far.matrix.copy(near.matrix); far.layers.mask = near.layers.mask; far.receiveShadow = near.receiveShadow; far.castShadow = near.castShadow; far.userData = { coarse: true, noShadow: near.userData.noShadow }; far.visible = false;
       if (!near.geometry.boundingSphere) near.geometry.computeBoundingSphere();
       near.parent!.add(far); this.pairs.push({ near, far, ball: near.geometry.boundingSphere!, until: near.userData.until ?? Infinity });
     }
