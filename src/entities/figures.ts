@@ -1,6 +1,6 @@
 import { Lean } from './stride';
 import * as THREE from 'three';
-import { bendsTo, holdArm, holdLeg, strain, type Strain, type Trunk } from './joints';
+import { bendsTo, dropArm, holdArm, holdLeg, keepMomentum, strain, type Strain, type Trunk } from './joints';
 import { hdr, type Materials } from '../world/materials';
 import { clamp, damp, lerp, smooth } from '../world/random';
 import { SURF, Sculpt, bevelBox, grid, outward, tube, type Ring, type Surf, type V3 } from '../world/sculpt';
@@ -818,6 +818,10 @@ export class Carriage {
 
 /** Points of a falling body, in this order, and how thick it is round each. */
 const HL = 0, HR = 1, SL = 2, SR = 3, TOP = 4, EL = 5, ER = 6, WL = 7, WR = 8, KL = 9, KR = 10, AL = 11, AR = 12, ROUND = [0.115, 0.115, 0.1, 0.1, 0.105, 0.05, 0.05, 0.045, 0.045, 0.066, 0.066, 0.062, 0.062];
+/** Weight of each point, in kilos: the arms follow the trunk, never the other way round. */
+const HEFTY = [13, 13, 13, 13, 6, 2.4, 2.4, 1.6, 1.6, 7, 7, 3.5, 3.5], LIGHT = HEFTY.map((m) => 1 / m);
+/** Which point each part of a limb hangs from, and how quickly it stops moving against it: joints are not oiled hinges. */
+const HANGS: [number, number, number][] = [[EL, SL, 7], [ER, SR, 7], [WL, EL, 7], [WR, ER, 7], [KL, HL, 1], [KR, HR, 1], [AL, KL, 1.5], [AR, KR, 1.5]];
 /** How far the gear on the back stands out, for lying on it. */
 const BACK: Record<Look['id'], number> = { breacher: 0.085, marksman: 0.06, officer: 0.03, heavy: 0.2, courier: 0.1, runner: 0.035 };
 
@@ -827,7 +831,7 @@ const BACK: Record<Look['id'], number> = { breacher: 0.085, marksman: 0.06, offi
  */
 const STEP = 1 / 90;
 export class Fall {
-  /** Time not yet stepped, and where the points were one step ago: a thrown body is seen in slow motion, and always moves in whole steps. */
+  /** Time not yet stepped, and where the points were one step ago: deaths are seen in slow motion, so a body always moves in whole steps. */
   private owed = 0; private before: THREE.Vector3[] = [];
   private p: THREE.Vector3[]; private o: THREE.Vector3[];
   private rods: [number, number, number][]; private hold: [number, number, number][];
@@ -836,26 +840,29 @@ export class Fall {
   private gun: { v: THREE.Vector3; spin: THREE.Vector3; flat: THREE.Quaternion | null };
   private toes = [-0.3, -0.3];
   private under = ROUND.map(() => 0); private underGun = 0;
-  /** Length of the last step. Frames differ, and slow motion makes them very short: what moves must keep its speed. */
-  private was = 1 / 60;
+  /** How far each forearm lies across the belly when it drops. */
+  private drop = [Math.random(), Math.random()];
+  /** Where the hips were last with nothing solid in the way, and which points are now behind something. */
+  private safe = new THREE.Vector3(0, -1, 0); private shut: boolean[] = [];
+  private held = ROUND.map(() => new THREE.Vector3());
   private facing: Trunk = { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
 
   constructor(readonly body: Body, vel: { x: number; z: number; y?: number }, push: { x: number; z: number }, at: { x: number; y: number }, power: number, private thrown = false) {
-    if (thrown) this.was = STEP;
     const b = body.bones, l = body.look, joint = (e: number) => new THREE.Vector3(e * l.hip, 0, 0).applyQuaternion(b.hips.quaternion).add(b.hips.position), heavy = l.id === 'heavy';
     this.p = [joint(-1), joint(1), b.armL.position.clone(), b.armR.position.clone(), new THREE.Vector3(0, 0.1, 0).applyQuaternion(b.head.quaternion).add(b.head.position), ...(['foreL', 'foreR', 'handL', 'handR', 'shinL', 'shinR', 'footL', 'footR'] as const).map((n) => b[n].position.clone())];
     this.start = Object.fromEntries(NAMES.map((n) => [n, b[n].quaternion.clone()]));
     const w = l.hip * 2, s = l.shoulder * 2, tall = SHOULDER_Y - HIP_Y, across = Math.hypot(tall, l.hip + l.shoulder), down = Math.hypot(tall, l.shoulder - l.hip), neck = Math.hypot(0.225, l.shoulder);
     this.rods = [[HL, HR, w], [SL, SR, s], [HL, SL, down], [HR, SR, down], [HL, SR, across], [HR, SL, across], [TOP, SL, neck], [TOP, SR, neck], [SL, EL, UPPER], [SR, ER, UPPER], [EL, WL, FORE], [ER, WR, FORE], [HL, KL, THIGH], [HR, KR, THIGH], [KL, AL, SHIN], [KR, AR, SHIN]];
-    // For a moment the muscles still hold: the shape they died in gives way, instead of dropping like a rag
-    this.hold = ([[SL, KL], [SR, KR], [HL, AL], [HR, AR], [SL, WL], [SR, WR], [WL, WR]] as const).map(([a, c]) => [a, c, this.p[a].distanceTo(this.p[c])]);
+    // For a moment the legs still hold: they give way, instead of dropping like a rag
+    this.hold = ([[SL, KL], [SR, KR], [HL, AL], [HR, AR]] as const).map(([a, c]) => [a, c, this.p[a].distanceTo(this.p[c])]);
     const give = Math.random() < 0.5 ? KL : KR, k = (heavy ? 0.5 : 1) * power;
     this.o = this.p.map((q, i) => {
       const close = Math.exp(-(((q.y - at.y) / 0.42) ** 2)) * (1 + clamp((q.x * Math.sign(at.x) + 0.05) * Math.abs(at.x) * 12, -0.4, 1)), v = new THREE.Vector3(vel.x * 0.8 + push.x * k * (0.5 + 2.6 * close), 0.25 * close * k + (vel.y ?? 0), vel.z * 0.8 + push.z * k * (0.5 + 2.6 * close));
       if (i === give) v.z -= 1.3; else if (i === KL || i === KR) v.z -= 0.5; if (i === AL || i === AR) v.multiplyScalar(at.y < 0.7 ? 1 : 0.15);
+      if (i >= EL && i <= WR) v.set(vel.x * 0.8 + push.x * k * 2.3, vel.y ?? 0, vel.z * 0.8 + push.z * k * 2.3); // It is the trunk that is hit, the arms only come along
       // Thrown: the whole body goes at once, legs first into the air, so that it comes down on its back
       if (thrown) { const u = (q.y - 0.9) / 0.9; v.set(vel.x * (1 + 0.72 * u), (vel.y ?? 0) * (1 - 0.32 * u), vel.z * (1 + 0.72 * u)); if (i === give) v.y *= 1.35; if (i >= EL && i <= WR) v.multiplyScalar(0.8); }
-      return q.clone().addScaledVector(v, -1 / 90);
+      return q.clone().addScaledVector(v, -STEP);
     });
     this.gun = { v: new THREE.Vector3(vel.x + push.x * 0.6 + (Math.random() - 0.5) * 0.8, 0.5, vel.z + push.z * 0.6 - 0.5), spin: new THREE.Vector3((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 4, -2 - Math.random() * 3), flat: null };
   }
@@ -863,35 +870,44 @@ export class Fall {
   /** `clear` tells whether nothing solid is between two points of the body's space, `floor` how high the ground is under one. Without it the ground is flat, at 0. */
   update(dt: number, clear: (a: THREE.Vector3, b: THREE.Vector3) => boolean, floor?: (p: THREE.Vector3) => number) {
     if (this.calm > 0.4 || dt <= 0) return;
-    if (floor) { this.p.forEach((q, i) => { this.under[i] = floor(q); }); this.underGun = floor(this.body.bones.gun.position); }
-    let n = Math.max(1, Math.ceil(dt * 90 - 0.01)), h = dt / n; this.t += dt;
-    if (this.thrown) { this.owed += dt; h = STEP; n = Math.floor(this.owed / h); this.owed -= n * h; }
-    for (let i = 0; i < n; i++) { if (this.thrown) this.before = this.p.map((q) => q.clone()); this.tick(h); }
+    // Ground is only looked for where a part of the body can be seen from its middle: inside a wall, the top of the wall would count as ground
+    if (floor) { this.p.forEach((q, i) => { if (!this.t || !this.shut[i]) this.under[i] = floor(q); }); this.underGun = floor(this.body.bones.gun.position); }
+    this.t += dt; this.owed += dt; const h = STEP, n = Math.floor(this.owed / h + 1e-6); this.owed -= n * h;
+    for (let i = 0; i < n; i++) { this.before = this.p.map((q) => q.clone()); this.tick(h); }
     if (!n) { this.between(dt); return; }
-    const { p, o } = this, mid = p[HL].clone().add(p[HR]).multiplyScalar(0.5); mid.y = Math.max(mid.y, 0.2 + this.under[HL]);
-    for (let i = SL; i < p.length; i++) if (!clear(mid, p[i])) { const y = p[i].y; p[i].lerp(mid, 0.12); p[i].y = y; o[i].copy(p[i]); }
+    const { p, o } = this, mid = p[HL].clone().add(p[HR]).multiplyScalar(0.5), { safe } = this; mid.y = Math.max(mid.y, 0.2 + this.under[HL]);
+    // The trunk goes through no wall, and it takes the limbs along
+    if (safe.y < 0 || clear(safe, mid)) safe.copy(mid); else { const x = safe.x - mid.x, z = safe.z - mid.z; p.forEach((q, i) => { q.x += x; q.z += z; o[i].x += x; o[i].z += z; if (i <= TOP) { o[i].x = q.x; o[i].z = q.z; } }); mid.copy(safe); }
+    p.forEach((q, i) => { this.shut[i] = !clear(mid, q); if (i >= SL && this.shut[i]) { const { y } = q; q.lerp(mid, 0.2); q.y = y; o[i].copy(q); } });
     let fast = 0; p.forEach((q, i) => { fast = Math.max(fast, q.distanceTo(o[i]) / h); }); this.calm = this.t > 0.8 && (fast < 0.12 || this.t > 4) ? this.calm + dt : 0;
     this.between(dt);
   }
   /** Shows the body where it is between two steps. */
   private between(dt: number) {
-    const { p, before } = this; if (!this.thrown || !before.length) { this.show(dt); return; }
+    const { p, before } = this; if (!before.length) { this.show(dt); return; }
     this.p = p.map((q, i) => before[i].clone().lerp(q, this.owed / STEP)); this.show(dt); this.p = p;
   }
 
   private tick(h: number) {
-    const { p, o } = this, g = 9.8 * h * h, tone = clamp(1 - this.t / 0.42, 0, 1), heavy = this.body.look.id === 'heavy', v = new THREE.Vector3(), keep = Math.pow(0.45, h);
-    p.forEach((q, i) => { v.subVectors(q, o[i]).multiplyScalar(keep * h / this.was); const most = Math.max(7.2, 10.8 * Math.min(1, 1 / (90 * h))) * h; if (v.length() > most) v.setLength(most); o[i].copy(q); q.add(v); q.y -= g; });
-    this.was = h;
+    const { p, o } = this, g = 9.8 * h * h, tone = clamp(1 - this.t / 0.42, 0, 1), heavy = this.body.look.id === 'heavy', v = new THREE.Vector3(), keep = Math.pow(lerp(0.45, 0.02, smooth(1.4, 2, this.t)), h);
+    p.forEach((q, i) => { v.subVectors(q, o[i]).multiplyScalar(keep); const most = 10.8 * h; if (v.length() > most) v.setLength(most); o[i].copy(q); q.add(v); q.y -= g; });
+    const last = 1 + 7 * smooth(1.2, 1.8, this.t); for (const [i, j, k] of HANGS) { v.subVectors(p[j], o[j]).sub(p[i]).add(o[i]).multiplyScalar(1 - Math.exp(-k * last * h)); p[i].add(v); }
+    // The arms lose the gun and drop while the trunk is still upright. On the ground they stay where they fell.
+    const slack = smooth(0.04, 0.2, this.t) * clamp(this.trunk().y.y * 1.6 - 0.2, 0, 1) * (this.thrown ? 0.3 : 1);
+    if (slack > 0) { p.forEach((q, i) => this.held[i].copy(q)); dropArm(p[SL], p[EL], p[WL], this.facing, -1, UPPER, FORE, this.drop[0], 170 * slack * h * h); dropArm(p[SR], p[ER], p[WR], this.facing, 1, UPPER, FORE, this.drop[1], 170 * slack * h * h); keepMomentum(p, this.held, HEFTY); }
     const c = new THREE.Vector3(), { z } = this.facing;
-    const pull = (a: number, b: number, len: number, k: number, apart = false) => { v.subVectors(p[b], p[a]); const d = v.length() || 1e-4; if (apart && d > len) return; v.multiplyScalar(((d - len) / d) * 0.5 * k); p[a].add(v); p[b].sub(v); };
+    const pull = (a: number, b: number, len: number, k: number, apart = false) => { v.subVectors(p[b], p[a]); const d = v.length() || 1e-4; if (apart && d > len) return; v.multiplyScalar(((d - len) / d) * k / (LIGHT[a] + LIGHT[b])); p[a].addScaledVector(v, LIGHT[a]); p[b].addScaledVector(v, -LIGHT[b]); };
     for (let pass = 0; pass < 7; pass++) {
       for (const [a, b, len] of this.rods) pull(a, b, len, 1);
       if (tone > 0) for (const [a, b, len] of this.hold) pull(a, b, len, 0.22 * tone);
       // How far joints go
       const f = this.trunk(), hips = c.copy(p[HL]).add(p[HR]).multiplyScalar(0.5), tall = SHOULDER_Y - HIP_Y;
+      p.forEach((q, i) => this.held[i].copy(q));
       for (const [e, hip, knee, ankle, sh, el, wr] of [[-1, HL, KL, AL, SL, EL, WL], [1, HR, KR, AR, SR, ER, WR]]) {
         holdLeg(p[hip], p[knee], p[ankle], f, e); holdArm(p[sh], p[el], p[wr], hips, f, e, tall);
+      }
+      keepMomentum(p, this.held, HEFTY);
+      for (const [hip, knee, ankle, sh, el, wr] of [[HL, KL, AL, SL, EL, WL], [HR, KR, AR, SR, ER, WR]]) {
         pull(hip, ankle, 0.36, 0.8, true); pull(sh, wr, 0.24, 0.8, true); pull(knee, sh, 0.46, 0.6, true); pull(wr, hip, 0.17, 0.5, true); pull(el, hip, 0.2, 0.5, true);
       }
       for (const [a, b, len] of [[KL, KR, 0.16], [AL, AR, 0.16], [TOP, HL, 0.6], [TOP, HR, 0.6], [KL, AR, 0.15], [KR, AL, 0.15]]) pull(a, b, len, 0.65, true);

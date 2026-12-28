@@ -8,8 +8,8 @@ import { clamp, lerp, smooth } from '../world/random';
  */
 export interface Trunk { x: THREE.Vector3; y: THREE.Vector3; z: THREE.Vector3 }
 
-/** How far behind the shoulders the upper arm goes, as a share of its length: about 35 degrees hanging, hardly at all when raised. */
-export const armBack = (up: number) => (up < 0 ? lerp(0.32, 0.56, -up) : lerp(0.32, 0.05, up));
+/** How far behind the shoulders the upper arm goes, as a share of its length: about 35 degrees hanging, 25 held out, hardly at all when raised. */
+export const armBack = (up: number) => (up < 0 ? lerp(0.42, 0.56, -up) : lerp(0.42, 0.1, up));
 /** How far it crosses the body: only in front. */
 export const armIn = (back: number) => -0.04 - 0.6 * Math.max(0, -back);
 /** How far the thigh goes behind, outwards and inwards. A raised leg opens wider. */
@@ -48,7 +48,14 @@ export function holdArm(sh: THREE.Vector3, el: THREE.Vector3, wr: THREE.Vector3,
   }
 }
 
-/** The same for one leg. */
+/** Lets an arm drop to the side: moves elbow and wrist a little towards hanging, `bend` (0 to 1) tells how far the forearm lies across the belly. */
+export function dropArm(sh: THREE.Vector3, el: THREE.Vector3, wr: THREE.Vector3, f: Trunk, e: number, upper: number, fore: number, bend: number, k: number) {
+  a.copy(f.y).multiplyScalar(-0.93).addScaledVector(f.x, e * 0.34).addScaledVector(f.z, 0.1).normalize(); t.copy(sh).addScaledVector(a, upper);
+  w.copy(f.y).multiplyScalar(-1 + 0.55 * bend).addScaledVector(f.z, -0.2 - 0.6 * bend).addScaledVector(f.x, -e * 0.5 * bend).normalize(); m.copy(t).addScaledVector(w, fore);
+  el.addScaledVector(t.sub(el), k); wr.addScaledVector(m.sub(wr), k);
+}
+
+/** Puts one leg back where a leg can be. */
 export function holdLeg(hip: THREE.Vector3, kn: THREE.Vector3, an: THREE.Vector3, f: Trunk, e: number) {
   a.subVectors(kn, hip); const long = a.length() || 1e-4; a.divideScalar(long);
   const o0 = e * a.dot(f.x), up = a.dot(f.y), b0 = a.dot(f.z), back = Math.min(b0, LEG_BACK), out = clamp(o0, LEG_IN, legOut(back));
@@ -60,6 +67,19 @@ export function holdLeg(hip: THREE.Vector3, kn: THREE.Vector3, an: THREE.Vector3
   const bent = w.dot(m), most = Math.max(0, bent) * KNEE + 0.03; t.set(0, 0, 0); if (bent < 0.01) t.addScaledVector(m, 0.01 - bent);
   w.addScaledVector(m, -bent); const turned = w.length(); if (turned > most) t.addScaledVector(w, most / turned - 1);
   an.addScaledVector(t, 0.5); kn.addScaledVector(t, -0.2);
+}
+
+const heart = new THREE.Vector3(), slip = new THREE.Vector3(), spin = new THREE.Vector3(), bulk = new THREE.Matrix3();
+/** A joint pushes both of its sides, so it can neither move nor turn the whole body. Takes out of the change from `was` to `p` whatever did. */
+export function keepMomentum(p: THREE.Vector3[], was: THREE.Vector3[], mass: readonly number[]) {
+  let all = 0, xx = 0, yy = 0, zz = 0, xy = 0, xz = 0, yz = 0; heart.set(0, 0, 0); slip.set(0, 0, 0); spin.set(0, 0, 0);
+  for (let i = 0; i < p.length; i++) { const k = mass[i]; all += k; heart.addScaledVector(was[i], k); slip.addScaledVector(p[i], k).addScaledVector(was[i], -k); } heart.divideScalar(all); slip.divideScalar(all);
+  for (let i = 0; i < p.length; i++) {
+    const k = mass[i]; t.subVectors(was[i], heart); const { x, y, z } = t; xx += k * (y * y + z * z); yy += k * (x * x + z * z); zz += k * (x * x + y * y); xy -= k * x * y; xz -= k * x * z; yz -= k * y * z;
+    spin.addScaledVector(m.subVectors(p[i], was[i]).sub(slip).cross(t), -k);
+  }
+  spin.applyMatrix3(bulk.set(xx, xy, xz, xy, yy, yz, xz, yz, zz).invert());
+  for (let i = 0; i < p.length; i++) p[i].sub(slip).sub(m.crossVectors(spin, t.subVectors(was[i], heart)));
 }
 
 /** How wrong a pose is: degrees beyond what the joint can do, and for `behind` the centimetres of a hand behind the back. */
