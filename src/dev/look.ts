@@ -11,6 +11,7 @@ import { WEAPONS, WEAPON_ORDER, weaponModel } from '../entities/weapons';
 import { carModel, motorbike, type CarKind } from '../world/cars';
 import { makeMaterials, neonEnvironment } from '../world/materials';
 import { flyerModel, type FlyerKind } from '../world/flyers';
+import { foliageMaterial } from '../world/foliage';
 import { crate, planter, roadBarrier, shieldBarrier, vendingMachine } from '../world/props';
 import { Sculpt } from '../world/sculpt';
 import { EXHIBITS, nightScene } from './steelLook';
@@ -68,7 +69,7 @@ export function makeLook(app: App) {
       else if (what === 'people') { row.push(...GUARDS.map((l) => humanoid(mats, l)), humanoid(mats, HEAVY), humanoid(mats, RUNNER), (() => { const m = new Mako(mats, 0, 0, 0, 0); m.update(0.03, { eye: new THREE.Vector3(0, 1.6, -4), line: null, threat: null }); return m.root; })()); gap = 1.05; eye = 0.95; size = 1.05; }
       else if (what === 'runner') { row.push(...[STAND, PROWL, SPRINT, RAISE_A, slash(0, 0.5), slash(0, 1), RAISE_B, slash(1, 0.5)].map((p) => humanoid(mats, RUNNER, p))); gap = 1.15; eye = 0.95; size = 1.05; }
       else if (what === 'guns') { row.push(...WEAPON_ORDER.map((w) => weaponModel(w, mats, false).root)); gap = 0.7; eye = 0; size = 0.3; }
-      else if (what === 'props') { row.push(prop((s) => roadBarrier(s, 0, 0, false, 3)), prop((s) => shieldBarrier(s, 0, 0, false)), prop((s) => crate(s, 'case', 0, 0, 0, 1.6, 1.1, 1.2, 0x2f5a4c)), prop((s) => crate(s, 'wood', 0, 0, 0, 1.4, 1.3, 1.4, 0x7a5230)), prop((s) => vendingMachine(s, 0, 0, 0, '#35e0ff', 2)), prop((s) => planter(s, 0, 0, 5)), prop((s) => motorbike(s, 0, 0, 0, 0.5, 0x8f1420, '#35e0ff'))); gap = 3; size = 2.4; }
+      else if (what === 'props') { row.push(prop((s) => roadBarrier(s, 0, 0, false, 3)), prop((s) => shieldBarrier(s, 0, 0, false)), prop((s) => crate(s, 'case', 0, 0, 0, 1.6, 1.1, 1.2, 0x2f5a4c)), prop((s) => crate(s, 'wood', 0, 0, 0, 1.4, 1.3, 1.4, 0x7a5230)), prop((s) => vendingMachine(s, 0, 0, 0, '#35e0ff', 2)), (() => { let g!: THREE.BufferGeometry; const o = prop((s) => planter(s, 0, 0, 5, (q) => { g = q; })); o.add(new THREE.Mesh(g, foliageMaterial())); return o; })(), prop((s) => motorbike(s, 0, 0, 0, 0.5, 0x8f1420, '#35e0ff'))); gap = 3; size = 2.4; }
       else if (what === 'flyers') { row.push(...(['courier', 'taxi', 'police', 'racer', 'sedan', 'bus', 'hauler'] as FlyerKind[]).map((k) => { const g = new THREE.Group(); g.add(new THREE.Mesh(flyerModel(k), mats.model)); return g; })); gap = 5; eye = 1; size = 4; }
       else if (what === 'drone') { row.push(droneModel(mats)); eye = 0; size = 0.5; }
       else if (what === 'pistol' || what === 'smg' || what === 'shotgun' || what === 'rifle' || what === 'mg' || what === 'launcher') { row.push(weaponModel(what as WeaponId, mats, true).root); eye = 0; size = what === 'mg' || what === 'launcher' ? 0.4 : 0.25; }

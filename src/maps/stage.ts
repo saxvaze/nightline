@@ -27,8 +27,8 @@ export class Stage {
   readonly wall = new ScreenWall();
   readonly small: THREE.Object3D[] = [];
   readonly ground: Ground[] = [];
-  /** Pieces that stand wholly above the floor, to hide while they are far overhead. */
-  readonly high: THREE.Object3D[] = [];
+  /** Pieces that stand wholly above the floor, to hide while they are far overhead. A group of their own: `Blocks` switches the meshes in it by distance. */
+  readonly high = new THREE.Group();
   solid = true;
   private sets = new Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material; at: THREE.Matrix4[]; colors: THREE.Color[]; made: ((mesh: THREE.InstancedMesh, i: number) => void)[]; spin: boolean; mesh?: THREE.InstancedMesh }>();
   private boxes: Box[] = [];
@@ -72,9 +72,9 @@ export class Stage {
     this.props.into(this.b, mats.model); this.fine.into(this.trim, mats.model);
     const small = this.trim.build(34); this.small.push(small); small.traverse((o) => { o.userData.noShadow = true; });
     const far = this.far.build(); far.traverse((o) => { o.userData.noShadow = true; }); this.group.add(far);
-    const main = this.b.build(34), box = new THREE.Box3(); this.group.add(main, small);
-    for (const o of main.children) if (box.setFromObject(o).min.y > -3) this.high.push(o);
-    for (const q of this.sets.values()) { const mesh = (q.mesh = new THREE.InstancedMesh(q.geo, q.mat, q.at.length)); q.at.forEach((m, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, q.colors[i]); q.made[i](mesh, i); }); mesh.userData.noShadow = true; this.group.add(mesh); this.high.push(mesh); }
+    const main = this.b.build(34), box = new THREE.Box3(); this.group.add(main, small, this.high);
+    for (const o of [...main.children]) if (box.setFromObject(o).min.y > -3) this.high.add(o);
+    for (const q of this.sets.values()) { const mesh = (q.mesh = new THREE.InstancedMesh(q.geo, q.mat, q.at.length)); q.at.forEach((m, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, q.colors[i]); q.made[i](mesh, i); }); mesh.userData.noShadow = true; this.group.add(mesh); this.high.add(mesh); }
     if (this.hung) this.group.add(this.wall.build());
     for (const f of this.fields) { f.mesh = f.pads.build(); f.mesh.visible = f.on; this.group.add(f.mesh); }
   }

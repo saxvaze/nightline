@@ -3,11 +3,12 @@ import type { CollisionWorld, P3 } from '../world/Collision';
 import { rayBox } from '../world/Collision';
 import { hdr, type Materials } from '../world/materials';
 import { clamp, damp } from '../world/random';
-import { SURF, Sculpt, tube, type Ring } from '../world/sculpt';
+import { SURF, Sculpt, grid, outward, tube, type Ring, type V3 } from '../world/sculpt';
 import type { Effects } from './Effects';
 import { ENGINE_HEALTH, GunshipMind, PHASES } from './gunshipMind';
 
 const WHITE = 0xdfe4ec, BLUE = 0x1b4fa8, GREY = 0x59606c, DARK = 0x23262d, BLACK = 0x0a0b0e;
+const HOT = new THREE.Color();
 /** Middle of each engine, nose towards -z. The hit boxes and the model share it. */
 const ENGINE: [number, number, number] = [3.1, 0.25, 1.9], REACH = 1.25, GUN: [number, number, number] = [0, -1.5, -3.6], LAMP: [number, number, number] = [0, -1.35, -1.6];
 const RADIUS = 28, HEIGHT = 8.2, SWING = 1.35, BEAM = 2.7, GAP = 0.11;
@@ -34,8 +35,16 @@ function body(): Sculpt {
     s.box(SURF.alu, GREY, e * 1.75, 0.0, -2.0, 1.0, 0.22, 0.8, { r: 0.06 }); s.rod(SURF.paint, WHITE, e * 2.65, 0.0, -2.0, 0.92, 0.42, { seg: 32 }); s.rod(SURF.rubber, BLACK, e * 2.65, 0.215, -2.0, 0.76, 0.02, { seg: 28 }); s.rod(SURF.rubber, BLACK, e * 2.65, -0.215, -2.0, 0.76, 0.02, { seg: 28 }); s.rod(SURF.glow, hdr('#7fc8ff', 2.2), e * 2.65, -0.235, -2.0, 0.5, 0.015, { seg: 24 }); for (let i = 0; i < 6; i++) for (const y of [0.235, -0.25]) s.box(SURF.alu, GREY, e * 2.65, y, -2.0, 1.48, 0.02, 0.12, { ry: (i * Math.PI) / 6 });
     const [x, y, z] = ENGINE;
     s.rod(SURF.paint, WHITE, e * x, y, z - 0.35, 0.94, 2.5, { axis: 'z', seg: 32, top: 0.98 }); s.rod(SURF.armour, GREY, e * x, y, z - 1.75, 0.98, 0.4, { axis: 'z', seg: 32, top: 0.9 }); s.rod(SURF.rubber, BLACK, e * x, y, z - 1.96, 0.72, 0.03, { axis: 'z', seg: 28 }); for (let i = 0; i < 8; i++) s.box(SURF.alu, GREY, e * x, y, z - 1.98, 1.4, 0.05, 0.03, { rz: (i * Math.PI) / 8 });
-    s.rod(SURF.steel, 0x6e5a4a, e * x, y, z + 1.15, 0.94, 0.6, { axis: 'z', seg: 32, top: 0.72 }); for (const q of [-1.0, -0.2, 0.55]) s.rod(SURF.steel, DARK, e * x, y, z + q, 0.99, 0.06, { axis: 'z', seg: 32 }); s.box(SURF.paint, BLUE, e * (x + 0.93), y + 0.1, z - 0.4, 0.12, 0.5, 1.2, { r: 0.04 });
-    for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; s.box(SURF.steel, 0x5e5148, e * x + Math.cos(a) * 0.84, y + Math.sin(a) * 0.84, z + 1.25, 0.24, 0.1, 0.56, { rz: a, r: 0.02 }); }
+    s.rod(SURF.steel, 0x54565c, e * x, y, z + 0.98, 0.94, 0.26, { axis: 'z', seg: 40, top: 0.9 }); for (const q of [-1.0, -0.2, 0.55]) s.rod(SURF.steel, DARK, e * x, y, z + q, 0.99, 0.06, { axis: 'z', seg: 32 }); s.box(SURF.paint, BLUE, e * (x + 0.93), y + 0.1, z - 0.4, 0.12, 0.5, 1.2, { r: 0.04 });
+    // The nozzle: leaves that lap over one another and close towards the end, heat colours running back along them, and a dark throat inside
+    for (let i = 0; i < 18; i++) for (const lap of [0, 1]) {
+      const a = ((i + lap * 0.5) / 18) * 6.283, half = lap ? 0.1 : 0.165, out = lap ? 0.022 : 0, rows = [0, 0.25, 0.5, 0.75, 1].map((t): V3[] => { const rad = 0.915 + out - 0.21 * t ** 1.6, wide = half * (1 - 0.16 * t); return [-1, -0.5, 0, 0.5, 1].map((u): V3 => [e * x + Math.cos(a + u * wide) * rad, y + Math.sin(a + u * wide) * rad, z + 1.08 + t * 0.5]); }), back = rows.map((q) => q.map(([px, py, pz]): V3 => { const l = Math.hypot(px - e * x, py - y), k = (l - 0.024) / l; return [e * x + (px - e * x) * k, y + (py - y) * k, pz]; }));
+      s.add(outward(grid(rows.map((q, j) => [...q, ...[...back[j]].reverse()]), { ring: true, caps: true }), [e * x + Math.cos(a) * 0.8, y + Math.sin(a) * 0.8, z + 1.33]), SURF.steel, 0x7a7c82, {}, 35);
+      s.tint((_x, _y, pz, c) => { const t = (pz - z - 1.08) / 0.5; c.lerp(HOT.set(t > 0.62 ? 0x3c4a6e : 0x7d6046), Math.min(0.75, Math.max(0, t * 1.3 - 0.1))).multiplyScalar(lap ? 1 : 0.72); });
+    }
+    s.add(outward(grid([[1.02, 0.86], [1.3, 0.8], [1.5, 0.7]].map(([dz, rad]) => Array.from({ length: 36 }, (_, i): V3 => [e * x + Math.cos((i / 36) * 6.283) * rad, y + Math.sin((i / 36) * 6.283) * rad, z + dz])), { ring: true }), [e * x, y, z + 9]), SURF.rubber, 0x17130f, {}, 80);
+    // In front of the fire: the cone in the middle, two rings and the struts that hold them
+    s.rod(SURF.steel, 0x3c3a3c, e * x, y, z + 1.42, 0.17, 0.2, { axis: 'z', seg: 24, top: 0.05 }); for (const q of [0.33, 0.54]) s.add(new THREE.TorusGeometry(q, 0.022, 6, 36), SURF.steel, 0x35332f, { x: e * x, y, z: z + 1.385 }); for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283; s.box(SURF.steel, 0x35332f, e * x + Math.cos(a) * 0.42, y + Math.sin(a) * 0.42, z + 1.38, 0.54, 0.028, 0.03, { rz: a, r: 0.006 }); }
     // Tail fins and lamps
     s.box(SURF.paint, WHITE, e * 0.75, 1.35, 4.7, 0.13, 1.7, 1.3, { rz: e * -0.42, rx: 0.3, r: 0.05 }); s.box(SURF.paint, BLUE, e * 1.04, 2.0, 4.95, 0.15, 0.42, 1.05, { rz: e * -0.42, rx: 0.3, r: 0.04 }); s.box(SURF.glow, hdr(e < 0 ? '#ff2a2a' : '#4dff9d', 4), e * 4.08, y, z - 0.6, 0.06, 0.1, 0.3); s.box(SURF.alu, GREY, e * 1.6, -0.5, 0.4, 0.9, 0.16, 0.4, { rz: e * 0.3 });
     s.box(SURF.polymer, DARK, e * 1.75, -0.72, 0.2, 0.52, 0.42, 1.5, { r: 0.05 }); for (const a of [-0.12, 0.12]) for (const b of [-0.1, 0.1]) s.rod(SURF.rubber, BLACK, e * 1.75 + a, -0.72 + b, -0.56, 0.075, 0.03, { axis: 'z', seg: 12 });

@@ -4,8 +4,10 @@ import { Breakables } from '../world/breakables';
 import { crane, dressFront, dressRoof, farTower, type Face, type Masts } from '../world/buildings';
 import { CollisionWorld } from '../world/Collision';
 import { HAZE_FLOOR } from '../world/facadeMaterial';
+import { DETAIL } from '../world/detail';
 import { FALL_DEPTH } from '../world/falling';
 import { Flyers, ROOFTOPS, flyerModel } from '../world/flyers';
+import { Foliage, breathe, foliageMaterial } from '../world/foliage';
 import { LightPool } from '../world/LightPool';
 import { LooseThings, type Put, type ThingName } from '../world/looseThings';
 import { hdr, makeMaterials, neonEnvironment } from '../world/materials';
@@ -13,8 +15,8 @@ import { NavGrid } from '../world/Nav';
 import type { PadField } from '../world/pads';
 import { crate as crateShape, planter, shieldBarrier } from '../world/props';
 import { pick, seeded, smooth } from '../world/random';
-import { airVent, bales, blockPallet, fanBlades, panelStack, stairHouse, waterTank, workLamp, workLampFaces } from '../world/roofProps';
-import { SURF, Sculpt, place } from '../world/sculpt';
+import { airVent, bales, blockPallet, fanBlades, panelStack, stairHouse, ventKind, waterTank, workLamp, workLampFaces } from '../world/roofProps';
+import { SURF, Sculpt, bevelBox, grid, outward, place } from '../world/sculpt';
 import { ScreenWall, screenMaterial } from '../world/screens';
 import { Beacons, CAST, cables, drain, leaves, stain } from '../world/streetParts';
 import { SignAtlas } from '../world/signs';
@@ -66,7 +68,8 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
   const moon = new THREE.DirectionalLight(0xa8c0f0, 0.75); moon.position.set(-42, 30, -86); scene.add(moon); lights.castMoon(moon, 32, false);
 
   const breakables = new Breakables(), wetRoof = (color: number, wet: number, kind: GroundKind) => { const m = mirror.patch(new THREE.MeshStandardMaterial({ map: roofTex, vertexColors: true, color, roughness: 0.85, metalness: 0 }), wet, kind); m.userData.tile = [5, 5]; return m; };
-  const roofTex = grit(29, 150, 80), felt = wetRoof(0x3f4654, 1, 'felt'), plate = wetRoof(0x4a505c, 0.7, 'plate'), poured = wetRoof(0x5a5e68, 0.55, 'poured');
+  const roofTex = grit(29, 150, 80), felt = wetRoof(0x3f4654, 1, 'felt'), plate = wetRoof(0x4a505c, 0.7, 'plate'), poured = wetRoof(0x5a5e68, 0.55, 'poured'), slate = wetRoof(0x4b5262, 0.8, 'garden');
+  scene.userData.coarse = 28; // Heavy blocks further off are drawn from a copy with fewer triangles
   const pane = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.17, roughness: 0.04, metalness: 0.7, envMapIntensity: 2.4, side: THREE.DoubleSide, depthWrite: false });
   const milky = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.3, roughness: 0.35, metalness: 0, side: THREE.DoubleSide, depthWrite: false }), windy = { value: 0 };
   // Builder's plastic breathes: it hangs still at the top and swings at the foot, with folds that catch the lamps
@@ -114,10 +117,10 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
     g.bake({ ground: true });
   };
   /** A building with a roof to walk on. `body` floors are drawn below it; `front` lists faces with real window frames. */
-  const roof = (s: Stage, x0: number, x1: number, z1: number, z0: number, style: number, fronts: Partial<Record<Face, number>>, tint: number, bare: [number, number, number, number, number, number][] = []) => {
+  const roof = (s: Stage, x0: number, x1: number, z1: number, z0: number, style: number, fronts: Partial<Record<Face, number>>, tint: number, bare: [number, number, number, number, number, number][] = [], floor = felt) => {
     const x = (x0 + x1) / 2, z = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, deep = FLOOR * 28;
     s.far.box(mats.facades[style], x, -deep - 0.02, z, w, deep - 0.3, d, { color: tint });
-    s.far.box(mats.concrete, x, -0.75, z, w + 0.36, 0.6, d + 0.36, { color: 0x596070 }); s.b.box(felt, x, -0.2, z, w, 0.2, d);
+    s.far.box(mats.concrete, x, -0.75, z, w + 0.36, 0.6, d + 0.36, { color: 0x596070 }); s.b.box(floor, x, -0.2, z, w, 0.2, d);
     s.add(x, -88, z, w, 88, d); s.floor(x0, x1, z0, z1);
     for (const [face, floors] of Object.entries(fronts) as [Face, number][]) dressFront(s.b, s.trim, mats, { x0, x1, z0, z1, base: -FLOOR * floors - 0.32, h: -0.32, style, face, shops: false, tint }, Math.round(z * 3 + face.charCodeAt(0)), { screens: bare, signs: bare });
     // Along each wall: pipes on rubber feet, drains, bent vents, boxes with a cable. Nothing here is solid, so it hugs the wall
@@ -133,7 +136,7 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
     }
     g.bake({ ground: true });
   };
-  const vent = (s: Stage, x: number, z: number, turned = false) => { airVent(s.props, x, z, turned, Math.round(x * 7 + z), false, s.fine); for (const e of [-0.74, 0.74]) s.many('fan', fanBlades, mats.model, place({ x: x + (turned ? 0 : e), y: 1.11, z: z + (turned ? e : 0) }), 0xffffff, undefined, true); s.add(x, 0, z, turned ? 1.5 : 3, 1.15, turned ? 3 : 1.5, { kind: 'metal' }); };
+  const vent = (s: Stage, x: number, z: number, turned = false) => { const n = Math.round(x * 7 + z); airVent(s.props, x, z, turned, n, false, s.fine); if (ventKind(n) === 'fans') for (const e of [-0.74, 0.74]) s.many('fan', fanBlades, mats.model, place({ x: x + (turned ? 0 : e), y: 1.11, z: z + (turned ? e : 0) }), 0xffffff, undefined, true); s.add(x, 0, z, turned ? 1.5 : 3, 1.15, turned ? 3 : 1.5, { kind: 'metal' }); };
   const drum = (s: Stage, x: number, z: number, color: number) => { waterTank(s.props, x, z, color, Math.abs(Math.round(x + z))); s.add(x, 0, z, 3, 0.9, 3); s.add(x, 0.9, z, 2.3, 3.4, 2.3, { kind: 'metal' }); };
   const house = (s: Stage, x: number, z: number, ry: number, glow?: string) => { const t = Math.abs(Math.sin(ry)) > 0.7; stairHouse(s.props, x, z, ry, glow); s.add(x, 0, z, t ? 3 : 3.4, 2.9, t ? 3.4 : 3); s.lamp({ x: x + Math.sin(ry) * 2.6, y: 2.4, z: z + Math.cos(ry) * 2.6, color: glow ?? '#ffb46a', power: 14, range: 10 }); };
   const crate = (s: Stage, x: number, z: number, w: number, h: number, d: number, c: number, type: 'case' | 'wood' | 'container' = 'case') => { crateShape(s.props, type, x, 0, z, w, h, d, c); s.add(x, 0, z, w, h, d, { kind: type === 'wood' ? 'soft' : 'metal' }); };
@@ -145,13 +148,24 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
     g.box(SURF.satin, 0x3a3e49, x, 4.33, z, 0.92, 0.09, 0.24, { r: 0.025 }); for (const e of [-0.44, 0.44]) g.box(SURF.metal, 0x6b717c, x + e, 4.27, z, 0.03, 0.07, 0.22, { r: 0.006 }); g.limb(SURF.metal, 0x5a606b, [x, 3.9, z], [x + 0.32, 4.29, z], [[0, 0.014, 0.014], [1, 0.014, 0.014]], { seg: 6 }); g.bake({ ground: true });
     s.add(x, 0, z, 0.2, 4.4, 0.2, { kind: 'metal' }); head(s, 'mast', bar(0.82, 0.05, 0.17), new THREE.Matrix4().makeTranslation(x, 4.265, z), color, 4.5, { x, y: 4.29, z }, { x: 0.94, y: 0.2, z: 0.3 }, s.lamp({ x, y: 4, z, color, power, range: 14 }));
   };
+  /** A roof seen from above and never walked on: a wall round it with a pale cap, strips of felt, puddles that hold the sky, skylights lit from below, ducts, a hatch and a path of slabs. Plain boxes: it is 20 m away at least. */
+  const lowRoof = (b: Stage['far'], x: number, y: number, z: number, w: number, d: number, seed: number) => {
+    const q = seeded(seed), tone = pick(q, [0x565d6c, 0x63666f, 0x5e5854, 0x4e5f63]), m = mats.concrete, n = Math.round(w / 2.2), shade = (k: number) => new THREE.Color(tone).multiplyScalar(k);
+    for (let i = 0; i < n; i++) b.box(m, x + ((i + 0.5) / n - 0.5) * w, y - 0.3, z, w / n - 0.05, 0.4 + (i % 2) * 0.012, d, { color: shade(0.85 + q() * 0.5) });
+    for (const e of [-1, 1]) { b.box(m, x + (e * w) / 2, y - 0.4, z, 0.36, 1.25, d + 0.36, { color: 0x6a707e }); b.box(m, x, y - 0.4, z + (e * d) / 2, w + 0.36, 1.25, 0.36, { color: 0x6a707e }); b.box(m, x + (e * w) / 2, y + 0.85, z, 0.5, 0.07, d + 0.5, { color: 0xa2a9b6 }); b.box(m, x, y + 0.85, z + (e * d) / 2, w + 0.5, 0.07, 0.5, { color: 0xa2a9b6 }); }
+    for (let i = 0; i < 3; i++) if (q() < 0.8) { const g = new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2), p = g.attributes.position; for (let k = 1; k < p.count; k++) { const a = Math.atan2(p.getZ(k), p.getX(k)), f = 1 + 0.22 * Math.sin(a * 3 + i + seed) + 0.12 * Math.sin(a * 5 - seed); p.setXYZ(k, p.getX(k) * f * (1.4 + q() * 0.05) * 1.4, 0, p.getZ(k) * f); } b.geo(mats.darkGlass, g, x + (q() - 0.5) * w * 0.7, y + 0.122, z + (q() - 0.5) * d * 0.7, { ry: q() * 3 }); }
+    { const c = pick(q, ['#ffc98a', '#bfe4ff', '#ffb26a']), lit = q() < 0.75, sx = x + w * 0.2, sz = z + d * 0.24; for (let i = 0; i < 3; i++) { const px = sx + (i - 1) * 1.9; b.box(m, px, y + 0.1, sz, 1.6, 0.35, 2.6, { color: 0x5b616d }); for (const e of [-1, 1]) b.box(lit ? mats.glow : mats.darkGlass, px + e * 0.38, y + 0.56, sz, 0.84, 0.03, 2.4, { rz: e * -0.42, color: lit ? hdr(c, 0.42) : 0xffffff }); for (const k of [-0.8, 0, 0.8]) for (const e of [-1, 1]) b.box(m, px + e * 0.38, y + 0.58, sz + k, 0.86, 0.05, 0.07, { rz: e * -0.42, color: 0x3a3f49 }); } }
+    { const px = x - w * 0.28, l = d * 0.5; b.box(m, px, y + 0.45, z - d * 0.14, 0.7, 0.55, l, { color: 0x7d838e }); for (let k = 0; k < 7; k++) b.box(m, px, y + 0.41, z - d * 0.14 + (k / 6 - 0.5) * l, 0.78, 0.63, 0.06, { color: 0x646a75 }); for (let k = 0; k < 4; k++) b.box(m, px, y + 0.1, z - d * 0.14 + (k / 3 - 0.5) * l * 0.9, 0.9, 0.35, 0.1, { color: 0x3a3f49 }); b.box(m, px + 1.2, y + 0.45, z - d * 0.14 + l * 0.3, 2.0, 0.5, 0.6, { color: 0x757b86 }); }
+    { const hx = x - w * 0.06, hz = z + d * 0.3; b.box(m, hx, y + 0.1, hz, 2.6, 2.5, 2.3, { color: 0x545965 }); b.box(m, hx, y + 2.6, hz, 2.9, 0.14, 2.6, { color: 0x747a86 }); const f = x > 0 ? -1 : 1; b.box(m, hx + f * 1.31, y + 0.14, hz, 0.04, 1.9, 0.9, { color: 0x24303c }); b.box(mats.glow, hx + f * 1.36, y + 2.2, hz, 0.1, 0.1, 0.5, { color: hdr('#ffbe7a', 3) }); const pool = new THREE.CircleGeometry(1.5, 20).rotateX(-Math.PI / 2); b.geo(mats.concrete, pool, hx + f * 2.2, y + 0.126, hz, { color: 0x8a7458 }); for (let k = 0; k < 5; k++) b.box(m, hx + f * (2 + k * 0.05), y + 0.1, hz - 1.2 - k * 0.95, 0.7, 0.07, 0.7, { color: 0x6b707b, ry: (q() - 0.5) * 0.1 }); }
+    for (let i = 0; i < 4; i++) { const px = x + (q() - 0.5) * w * 0.8, pz = z + (q() - 0.5) * d * 0.8; b.cyl(m, px, y + 0.1, pz, 0.12, 0.8, { seg: 8, color: 0x8a8f98 }); b.cyl(m, px, y + 0.9, pz, 0.24, 0.16, { top: 0.08, seg: 10, color: 0x6b717c }); }
+  };
   /** Lower houses beside the way, so the roofs do not stand in an empty sea. */
   const neighbours = (s: Stage, z1: number, z0: number) => {
     for (const side of [-1, 1]) for (let z = z1; z > z0;) {
-      const d = 15 + r() * 12, w = 15 + r() * 9, x = side * (33 + r() * 5 + w / 2 - 6), top = -8.5 - r() * 9, style = Math.floor(r() * 4); if (z - d < z0 - 8) break;
-      s.far.box(mats.facades[style], x, top - FLOOR * 16, z - d / 2, w, FLOOR * 16, d, { color: pick(r, tints), uvShift: [Math.floor(r() * 8) / 8, Math.floor(r() * 16) / 16] }); s.far.box(mats.concrete, x, top, z - d / 2, w + 0.4, 0.6, d + 0.4, { color: 0x4a4e59 });
-      if (r() < 0.7) dressRoof(s.far, s.far, mats, x, top + 0.6, z - d / 2, w, d, Math.round(z * 7 + side));
-      if (r() < 0.6) s.far.box(mats.glow, x, top + 0.1, z - d / 2, w + 0.5, 0.14, d + 0.5, { color: hdr(pick(r, ['#ff2f7d', '#22d3ff', '#7a4dff', '#ffb02e']), 1.3) });
+      const d = 15 + r() * 12, w = 15 + r() * 9, x = side * (33 + r() * 5 + w / 2 - 6), top = -8.5 - r() * 6.5, style = Math.floor(r() * 4); if (z - d < z0 - 8) break;
+      s.far.box(mats.facades[style], x, top - FLOOR * 16, z - d / 2, w, FLOOR * 16, d, { color: pick(r, tints), uvShift: [Math.floor(r() * 8) / 8, Math.floor(r() * 16) / 16] }); lowRoof(s.far, x, top, z - d / 2, w, d, Math.round(z * 11 + side * 3)); r();
+      dressRoof(s.far, s.far, mats, x, top + 0.12, z - d / 2, w, d, Math.round(z * 7 + side));
+      if (r() < 0.6) s.far.box(mats.glow, x, top - 0.62, z - d / 2, w + 0.5, 0.14, d + 0.5, { color: hdr(pick(r, ['#ff2f7d', '#22d3ff', '#7a4dff', '#ffb02e']), 1.3) });
       if (r() < 0.45) s.screen(x - side * (w / 2 + 0.1), top + 4.6, z - d / 2, 8, 4, side > 0 ? -Math.PI / 2 : Math.PI / 2, 30 + r() * 50);
       z -= d + 4 + r() * 5;
     }
@@ -315,9 +329,9 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
   // ---- The glass garden
   {
     const s = roofs, [z1, z0] = PLACE.garden;
-    roof(s, -HALF, HALF, z1, z0, 2, { S: 5, N: 5 }, 0x7a7390);
+    roof(s, -HALF, HALF, z1, z0, 2, { S: 5, N: 5 }, 0x7a7390, [], slate);
     for (const e of [-1, 1]) edge(s, 'z', e * (HALF - 0.2), z0, z1); edge(s, 'x', z1 - 0.2, -HALF, HALF, [], 0.4); edge(s, 'x', z0 + 0.2, -HALF, HALF, [[-2.4, 2.4]]);
-    for (const [x, z] of [[-6.4, -123.4], [6.4, -127.4], [-6.4, -138], [6.4, -141.4]]) { planter(s.props, x, z, Math.round(x * 3 - z)); s.add(x, 0, z, 3.6, 0.9, 3.6); s.lamp({ x, y: 2.6, z, color: '#a45cff', power: 30, range: 12 }); }
+    for (const [x, z] of [[-6.4, -123.4], [6.4, -127.4], [-6.4, -138], [6.4, -141.4]]) { planter(s.props, x, z, Math.round(x * 3 - z), (g) => s.b.put(foliageMaterial(), g)); s.add(x, 0, z, 3.6, 0.9, 3.6); s.lamp({ x, y: 2.6, z, color: '#a45cff', power: 30, range: 12 }); }
     // Glass houses: frames stand in the way, panes stop neither shots nor sight
     const glass = (x: number, z: number, w: number, turned: boolean) => {
       const [dx, dz] = turned ? [0, 1] : [1, 0], n = Math.round(w / 1.5);
@@ -336,16 +350,20 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
     shield(s, 0.6, -122.6); shield(s, -1.0, -129); shield(s, 6.6, -131.8); shield(s, -6.8, -133.4); shield(s, 0, -137.6); shield(s, -5.4, -145.4); shield(s, 5.2, -146.6); shield(s, 7.4, -120.6);
     const plant = (x: number, z: number, seed: number) => { 
       const q = seeded(seed), g = s.props, tall = 0.7 + q() * 0.7, warm = [[0x2c6a52, 0x1f5a4a, 0x3f8a5a], [0x5a2f88, 0x3b2f78, 0x2c6a52], [0x7a3aa0, 0x36704c, 0x2a5a48]][seed % 3];
-      g.box(CAST, 0x6d727d, x, 0.2, z, 1.26, 0.4, 1.26, { r: 0.03 }); stain(g, (_x, y) => ({ k: y < 0.2 ? 0.66 : 1, mix: 0x2f4a34, by: y < 0.2 ? 0.35 : 0 })); g.box(CAST, 0x858a95, x, 0.41, z, 1.3, 0.05, 1.3, { r: 0.015 }); g.box(SURF.cloth, 0x17100c, x, 0.43, z, 1.1, 0.02, 1.1);
-      for (let k = 0; k < 4; k++) leaves(g, x + (q() - 0.5) * 0.6, 0.43, z + (q() - 0.5) * 0.6, 9, k ? tall * 0.7 : tall * 1.25, q, warm);
-      for (let k = 0; k < 7; k++) { const a = q() * 6.283, d = 0.42 + q() * 0.18, bx = x + Math.cos(a) * d, bz = z + Math.sin(a) * d; leaves(g, bx, 0.43, bz, 5, 0.22 + q() * 0.14, q, [0x35603c, 0x44784a, 0x6a4a9a]); } // Low growth that hangs over the rim
+      g.box(CAST, 0x6d727d, x, 0.2, z, 1.26, 0.4, 1.26, { r: 0.03 }); stain(g, (_x, y) => ({ k: y < 0.2 ? 0.66 : 1, mix: 0x2f4a34, by: y < 0.2 ? 0.35 : 0 })); g.box(CAST, 0x858a95, x, 0.41, z, 1.3, 0.05, 1.3, { r: 0.015 }); { const m = DETAIL.lite ? 5 : 12, soil = grid(Array.from({ length: m + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j): [number, number, number] => { const u = i / m, v = j / m, rim = Math.min(1, Math.min(u, 1 - u, v, 1 - v) * 5); return [(u - 0.5) * 1.14, rim * (0.035 + 0.035 * q()) , (v - 0.5) * 1.14]; }))); g.add(outward(soil, [0, -5, 0]), SURF.rock, 0x33241a, { x, y: 0.437, z }, 70); stain(g, (px, _y, pz) => ({ k: 0.7 + 0.5 * Math.abs(Math.sin(px * 31) * Math.sin(pz * 27)) })); }
+      // One tall thing in the middle, ferns round it, herbs between them, and ivy over the rim
+      const f = new Foliage(); if (seed % 3) leaves(g, x, 0.43, z, 13, tall, q, warm); else f.fern(x, 0.43, z, 13, tall * 1.05, q, 0xe4ffe0);
+      for (let k = 0; k < 4; k++) { const a = k * 1.571 + 0.6 + q() * 0.4; f.fern(x + Math.cos(a) * 0.36, 0.42, z + Math.sin(a) * 0.36, 8, 0.36 + q() * 0.22, q, [0xffffff, 0xe0d8ff, 0xd0ffe4][(seed + k) % 3]); }
+      for (let k = 0; k < 7; k++) { const a = q() * 6.283, d = 0.3 + q() * 0.22; f.herb(x + Math.cos(a) * d, 0.42, z + Math.sin(a) * d, 0.34 + q() * 0.3, q, 0xffffff); }
+      for (let k = 0; k < 13; k++) { const side = k % 4, a = (side * Math.PI) / 2, u = (q() - 0.5) * 1.1, c = Math.cos(a), t = Math.sin(a); f.ivy(x + c * 0.64 - t * u, 0.45, z + t * 0.64 + c * u, 0.18 + q() * 0.26, a, q, k % 3 ? 0xffffff : 0xd8c8ff); }
+      s.b.put(foliageMaterial(), f.done());
       for (let k = 0; k < 5; k++) { const a = q() * 6.283, d = q() * 0.4, h = tall * (0.8 + q() * 0.6), fx = x + Math.cos(a) * d, fz = z + Math.sin(a) * d; g.limb(SURF.cloth, 0x3a6a4a, [fx * 0.4 + x * 0.6, 0.43, fz * 0.4 + z * 0.6], [fx, 0.43 + h, fz], [[0, 0.008, 0.008], [1, 0.004, 0.004]], { seg: 4 }); for (let m = 0; m < 5; m++) { const b = (m / 5) * 6.283 + a; g.ball(SURF.cloth, 0xc79aff, fx + Math.cos(b) * 0.035, 0.44 + h, fz + Math.sin(b) * 0.035, 0.034, 0.014, 0.034, 6); } g.ball(SURF.glow, hdr('#e0b8ff', 1.8), fx, 0.455 + h, fz, 0.014, 0.014, 0.014, 6); }
       for (const e of [-1, 1]) g.rod(SURF.rubber, 0x15161a, x + e * 0.48, 0.45, z, 0.012, 1.1, { axis: 'z', seg: 5 }); g.bake({ ground: true }); s.add(x, 0, z, 1.3, 0.44, 1.3); };
     [[-1.4, -132.6], [1.6, -130.8], [0, -135.4], [9.2, -137.2], [-9.4, -128], [-9.4, -142.8], [9.4, -122.6], [-8.6, -118.4]].forEach(([x, z], i) => plant(x, z, i + 3));
     for (const [x, z] of [[-9.8, -115.4], [9.8, -115.4], [-9.8, -148.6], [9.8, -148.6]]) mast(s, x, z, '#a45cff', 44); s.lamp({ x: 0, y: 2.8, z: -131, color: '#c08aff', power: 26, range: 12 });
     // Wires from mast to mast with vines and small lamps on them: a roof of light over the middle, well above anybody's head
-    { const g = s.fine, q = seeded(31), at = [[-9.8, -115.4], [9.8, -122], [-9.8, -129], [9.8, -136], [-9.8, -142], [9.8, -148.6]]; for (const [x, z] of at.slice(1, 5)) { g.rod(SURF.satin, 0x3a4048, x, 2.4, z, 0.045, 4.8, { seg: 8 }); g.box(CAST, 0x7d828d, x, 0.06, z, 0.3, 0.12, 0.3, { r: 0.015 }); }
-      for (let i = 0; i < 5; i++) { const [a, b] = [at[i], at[i + 1]], y = 4.7; cables(g, [a[0], y - (i ? 0 : 0.5), a[1]], [b[0], y - (i === 4 ? 0.5 : 0), b[1]], 1, 0.55, i + 60, 0.009); for (let k = 1; k < 14; k++) { const t = k / 14, px = a[0] + (b[0] - a[0]) * t, pz = a[1] + (b[1] - a[1]) * t, py = y - 0.55 * 4 * t * (1 - t) - 0.1; if (k % 2) g.ball(SURF.glow, hdr(k % 4 === 1 ? '#c08aff' : '#8ad0ff', 2.6), px, py - 0.05, pz, 0.028, 0.038, 0.028, 6); else { const n = 0.3 + q() * 0.6; g.limb(SURF.cloth, 0x35603c, [px, py, pz], [px + (q() - 0.5) * 0.1, py - n, pz], [[0, 0.006, 0.006], [1, 0.003, 0.003]], { seg: 4 }); for (let m = 0; m < 5; m++) g.ball(SURF.cloth, m % 2 ? 0x3f7a4c : 0x5a3f8a, px + (q() - 0.5) * 0.1, py - (n * (m + 0.6)) / 5, pz + (q() - 0.5) * 0.1, 0.05, 0.016, 0.035, 6); } } } g.bake(); }
+    { const g = s.fine, q = seeded(31), vines = new Foliage(), at = [[-9.8, -115.4], [9.8, -122], [-9.8, -129], [9.8, -136], [-9.8, -142], [9.8, -148.6]]; for (const [x, z] of at.slice(1, 5)) { g.rod(SURF.satin, 0x3a4048, x, 2.4, z, 0.045, 4.8, { seg: 8 }); g.box(CAST, 0x7d828d, x, 0.06, z, 0.3, 0.12, 0.3, { r: 0.015 }); }
+      for (let i = 0; i < 5; i++) { const [a, b] = [at[i], at[i + 1]], y = 4.7; cables(g, [a[0], y - (i ? 0 : 0.5), a[1]], [b[0], y - (i === 4 ? 0.5 : 0), b[1]], 1, 0.55, i + 60, 0.009); for (let k = 1; k < 14; k++) { const t = k / 14, px = a[0] + (b[0] - a[0]) * t, pz = a[1] + (b[1] - a[1]) * t, py = y - 0.55 * 4 * t * (1 - t) - 0.1; if (k % 2) g.ball(SURF.glow, hdr(k % 4 === 1 ? '#c08aff' : '#8ad0ff', 2.6), px, py - 0.05, pz, 0.028, 0.038, 0.028, 6); else for (let m = 0; m < 3; m++) vines.ivy(px + (q() - 0.5) * 0.3, py + 0.1, pz + (q() - 0.5) * 0.3, 0.45 + q() * 0.75, q() * 6.283, q, m ? 0xffffff : 0xd8c8ff, 0.01); } } s.b.put(foliageMaterial(), vines.done()); g.bake(); }
     toBarge.add('vault', 0, z0 + 1.9, 0, { to: { x: 0, y: 0, z: PLACE.barge[0] - 6 }, sure: true });
     neighbours(s, -6, -205);
   }
@@ -409,7 +427,7 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
   }
 
   // ---- 6. The last roof, and the line below it -----------------------------------
-  const onTrain = last.field();
+  const onTrain = last.field(); let stationLamps!: Beacons;
   {
     const s = last, [z1, z0] = PLACE.last, W = 9;
     roof(s, -W, W, z1, z0, 0, { S: 5, N: 5 }, 0x8f8a86);
@@ -420,7 +438,10 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
     onTrain.add('vault', 0, z0 + 1.9, 0, { to: { x: 0, y: TRAIN_TOP, z: TRAIN_Z }, sure: true });
     neighbours(s, -210, -306);
     // Beyond the line: the station quarter, tall and bright
-    for (const [x, w, h, st] of [[-46, 26, 34, 2], [-16, 22, 52, 0], [12, 24, 40, 1], [42, 26, 60, 3], [72, 22, 38, 2], [-76, 24, 58, 1]] as const) { s.b.box(mats.facades[st], x, -90, TRAIN_Z - 52, w, 90 + h, 24, { color: pick(r, tints) }); s.b.box(mats.glow, x, h, TRAIN_Z - 52, w + 0.4, 0.5, 24.4, { color: hdr(pick(r, ['#ff2f7d', '#22d3ff', '#ffb02e']), 1.6) }); beacon(s, x, h, TRAIN_Z - 52); }
+    const lit: Masts = [], q2 = seeded(610);
+    for (const [x, w, h, st] of [[-46, 26, 34, 2], [-16, 22, 52, 0], [12, 24, 40, 1], [42, 26, 60, 3], [72, 22, 38, 2], [-76, 24, 58, 1]] as const) { const tint = pick(r, tints); r(); s.far.box(mats.facades[st], x, -FLOOR * 28, TRAIN_Z - 52, w, FLOOR * 26, 24, { color: tint }); farTower(s.b, mats, x, -FLOOR * 2, TRAIN_Z - 52, w, 24, h + FLOOR * 2, Math.abs(x) * 7 + st, tint, lit); }
+    for (const [x, w, h, z] of [[-31, 14, 74, -86], [28, 16, 88, -92], [57, 14, 72, -84], [-62, 18, 84, -90], [-2, 13, 70, -88]] as const) farTower(s.far, mats, x, -FLOOR * 20, TRAIN_Z + z, w, 16, h + FLOOR * 20, Math.abs(x) * 5 + 9, pick(q2, tints), lit);
+    stationLamps = new Beacons(lit); s.group.add(stationLamps.object);
     s.screen(-16, 20, TRAIN_Z - 39.8, 12, 24, 0, 3.7); s.screen(12, 14, TRAIN_Z - 39.8, 20, 10, 0, 1.0); s.screen(42, 22, TRAIN_Z - 39.8, 20, 10, 0, 2.4);
   }
   const under = TRAIN_TOP - 3.6;
@@ -428,14 +449,32 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
   train.add(0, TRAIN_TOP - 3.4, TRAIN_Z, 400, 3.4, 4.8, { kind: 'metal' });
   /** Once aboard, nobody walks off the roof while the mission ends. */
   const rails = [-1, 1].map((e) => world.add(0, TRAIN_TOP, TRAIN_Z + e * 2.5, 400, 4, 0.2, { bulletproof: false })); for (const b of rails) b.enabled = false;
-  const carriage = new Sculpt(); carriage.plain = true;
-  {
-    const c = carriage, y = TRAIN_TOP; // The Nightline from above: dark green, warm windows, a walkway along the roof
-    c.box(SURF.paint, 0x24443f, 0, y - 1.75, 0, 22.2, 2.9, 4.6, { r: 0.1 }); c.box(SURF.satin, 0x1d2a2c, 0, y - 0.2, 0, 22, 0.4, 4.2, { r: 0.05 }); c.box(SURF.metal, 0x59606c, 0, y - 0.03, 0, 21, 0.06, 1.1); for (let i = 0; i < 26; i++) c.box(SURF.metal, 0x353a44, -10.2 + i * 0.82, y + 0.004, 0, 0.05, 0.012, 1.0);
-    for (const e of [-1, 1]) { c.box(SURF.paint, 0x7a2028, 0, y - 2.5, e * 2.32, 22, 0.24, 0.04); for (let i = 0; i < 8; i++) c.box(SURF.glow, hdr('#ffc27a', 1.5), -9.6 + i * 2.75, y - 1.35, e * 2.32, 2.0, 1.0, 0.03); c.box(SURF.glow, hdr('#ffcf5e', 2), 0, y - 0.42, e * 2.2, 21.4, 0.05, 0.05); for (let i = 0; i < 3; i++) c.box(SURF.satin, 0x6d737f, -7 + i * 7, y + 0.18, e * 1.4, 2.6, 0.4, 0.9, { r: 0.08 }); }
-    c.box(SURF.rubber, 0x15171b, 11.6, y - 1.8, 0, 1.4, 2.6, 2.6); for (const x of [-7.6, 7.6]) c.box(SURF.metal, 0x23262d, x, y - 3.35, 0, 4.2, 0.4, 2.4); c.bake();
-  }
-  const cars = new THREE.InstancedMesh(carriage.merge(), mats.model, 18); cars.frustumCulled = false; train.group.add(cars);
+  /** `near` has what is seen from the roof opposite and from the train itself; the others keep only shape and light. */
+  const carriage = (near: boolean) => {
+    // The Nightline from above: dark green, warm windows with people behind them, a walkway along the roof. Flat where anybody lands, rounded off outside that
+    const c = new Sculpt(); c.plain = true; const y = TRAIN_TOP, G = 0x24443f, n = DETAIL.lite || !near ? 4 : 9, half: [number, number][] = [[0, y - 0.03], [1.62, y - 0.035]]; for (let i = 0; i <= n; i++) { const a = (i / n) * 1.5; half.push([1.66 + Math.sin(a) * 0.64, y - 0.56 + Math.cos(a) * 0.52]); } half.push([2.32, y - 0.9], [2.32, y - 3.1], [2.2, y - 3.24]);
+    const ring = [...half.map(([z, h]) => [-z, h]).reverse().slice(0, -1), ...half] as [number, number][], shell = grid([-11.1, 11.1].map((x) => ring.map(([z, h]): [number, number, number] => [x, h, z])), { ring: true, caps: true });
+    c.add(outward(shell, [0, y - 1.8, 0]), SURF.paint, G, {}, 30); stain(c, (_x, h) => ({ k: h < y - 2.7 ? 0.6 : h > y - 0.5 ? 0.82 : 1, mix: 0x3a3f49, by: h > y - 0.5 ? 0.45 : 0 }));
+    if (near) for (let i = 0; i < 12; i++) for (const e of [-1, 1]) c.box(SURF.satin, 0x1d2c2c, -10.1 + i * 1.836, y - 0.024, e * 1.08, 0.05, 0.03, 1.1); // Ribs across the roof
+    c.box(SURF.metal, 0x59606c, 0, y - 0.03, 0, 21, 0.06, 1.1); if (near) for (let i = 0; i < 26; i++) c.box(SURF.metal, 0x353a44, -10.2 + i * 0.82, y + 0.004, 0, 0.05, 0.012, 1.0); for (const e of [-1, 1]) c.box(SURF.satin, 0xb8921e, 0, y + 0.006, e * 0.53, 21, 0.014, 0.05);
+    for (const e of [-1, 1]) {
+      c.box(SURF.paint, 0x7a2028, 0, y - 2.5, e * 2.33, 22, 0.24, 0.04); for (const h of [-0.72, -1.98]) c.box(SURF.chrome, 0xb8a27c, 0, y + h, e * 2.33, 21.9, 0.035, 0.03); c.box(SURF.glow, hdr('#ffcf5e', 2), 0, y - 0.5, e * 2.31, 21.4, 0.04, 0.04);
+      for (let i = 0; i < 8; i++) { // A window: lamp-lit wall, luggage rack, seat backs, now and then a head, a blind half down
+        const x = -9.6 + i * 2.75, z = e * 2.325, k = (i * 7 + (e > 0 ? 3 : 0)) % 5; c.box(SURF.glow, hdr('#ffc27a', 1.35), x, y - 1.35, z, 2.0, 1.0, 0.02);
+        if (!near) { for (const q of [-0.52, 0.5]) c.box(SURF.cloth, i % 2 ? 0x5f1f28 : 0x2c4560, x + q, y - 1.68, z + e * 0.008, 0.62, 0.36, 0.02); if (k < 3) c.box(SURF.cloth, 0x191210, x + (k - 1) * 0.5, y - 1.6, z + e * 0.012, 0.34, 0.5, 0.02); if (k === 4) c.box(SURF.cloth, 0xa9987a, x, y - 1.05, z + e * 0.012, 1.98, 0.4, 0.02); continue; } // The same dark shapes, or the change shows
+        c.box(SURF.glow, hdr('#fff0cc', 2.2), x, y - 0.94, z + e * 0.006, 1.7, 0.05, 0.02); c.box(SURF.wood, 0x5a3420, x, y - 1.12, z + e * 0.008, 2.0, 0.035, 0.02); if (k !== 1) c.box(SURF.cloth, 0x33241d, x - 0.4 + k * 0.2, y - 1.05, z + e * 0.008, 0.5, 0.13, 0.02);
+        for (const q of [-0.52, 0.5]) c.box(SURF.cloth, i % 2 ? 0x5f1f28 : 0x2c4560, x + q, y - 1.68, z + e * 0.008, 0.62, 0.36, 0.02); if (k < 3) { c.ball(SURF.cloth, 0x140e0c, x + (k - 1) * 0.5, y - 1.42, z, 0.1, 0.13, 0.03, 10); c.ball(SURF.cloth, 0x191210, x + (k - 1) * 0.5, y - 1.72, z, 0.24, 0.2, 0.03, 10); } if (k === 4) c.box(SURF.cloth, 0xa9987a, x, y - 1.05, z + e * 0.012, 1.98, 0.4, 0.02);
+        for (const q of [-1.03, 1.03]) c.box(SURF.chrome, 0xb8a27c, x + q, y - 1.35, z + e * 0.012, 0.06, 1.12, 0.05); for (const h of [-0.82, -1.88]) c.box(SURF.chrome, 0xb8a27c, x, y + h, z + e * 0.012, 2.1, 0.06, 0.05);
+      }
+      for (let i = 0; i < 3; i++) { // Air plant along the edge of the roof: rounded housings with louvres and a fan
+        const x = -7 + i * 7, z = e * 1.36; if (!near) { c.box(SURF.satin, 0x6d737f, x, y + 0.16, z, 2.6, 0.36, 0.86); continue; } c.add(bevelBox(2.6, 0.36, 0.86, 0.12), SURF.satin, 0x6d737f, { x, y: y + 0.16, z }); for (let q = 0; q < 5; q++) c.box(SURF.rubber, 0x15171b, x - 1.0 + q * 0.16, y + 0.17, z + e * 0.432, 0.09, 0.18, 0.01); c.rod(SURF.rubber, 0x0c0d10, x + 0.55, y + 0.343, z, 0.31, 0.012, { seg: 20 }); c.rod(SURF.metal, 0x8a909b, x + 0.55, y + 0.35, z, 0.07, 0.012, { seg: 10 }); for (let q = 0; q < 3; q++) c.box(SURF.metal, 0x8a909b, x + 0.55, y + 0.352, z, 0.6, 0.008, 0.012, { ry: (q * Math.PI) / 3 });
+        if (i < 2) { c.rod(SURF.satin, 0x59606c, x + 3.5, y + 0.03, e * 1.36, 0.17, 0.12, { seg: 16 }); c.rod(SURF.satin, 0x6d737f, x + 3.5, y + 0.12, e * 1.36, 0.24, 0.07, { top: 0.1, seg: 16 }); }
+      }
+    }
+    c.box(SURF.rubber, 0x15171b, 11.6, y - 1.8, 0, 1.4, 2.5, 2.6); if (near) for (let q = 0; q < 6; q++) c.box(SURF.rubber, 0x24272d, 11.2 + q * 0.17, y - 1.8, 0, 0.06, 2.62, 2.74); // Bellows between two carriages
+    for (const x of [-7.6, 7.6]) { c.box(SURF.metal, 0x23262d, x, y - 3.35, 0, 4.2, 0.4, 2.4); if (near) for (const e of [-1, 1]) for (const q of [-1.1, 1.1]) { c.rod(SURF.metal, 0x3a3f48, x + q, y - 3.3, e * 1.5, 0.42, 0.12, { axis: 'z', seg: 18 }); c.rod(SURF.metal, 0x7d838c, x + q, y - 3.3, e * 1.57, 0.12, 0.05, { axis: 'z', seg: 10 }); } } for (const x of [-2.6, 1.9]) c.box(SURF.satin, 0x1b1e24, x, y - 3.35, 0, 3.2, 0.55, 3.6); c.bake(); return c.merge();
+  };
+  const CARS = 18, [cars, carsFar] = [true, false].map((near) => { const m = new THREE.InstancedMesh(carriage(near), mats.model, CARS); m.frustumCulled = false; if (!near) m.userData.noShadow = true; train.group.add(m); return m; });
   const piers = new Sculpt(); piers.plain = true; for (let i = 0; i < 12; i++) piers.box(SURF.concrete, 0x6d737f, (i - 5.5) * 40, under - 42, TRAIN_Z, 3, 82, 4.4); const pierMesh = piers.build(mats.model); train.group.add(pierMesh);
 
   // ---- The city all round, never reachable: one block, repeated -------------------
@@ -486,7 +525,7 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
     tower.move(0, -climbed, 0); roofs.move(0, up, 0); barge.move(0, up, 0);
     let changed = tower.set(climbed < 40, climbed < 12); changed = roofs.set(true, there) || changed; changed = barge.set(up < 30, there) || changed;
     changed = gate(south, t <= 0) || changed; changed = gate(north, there) || changed;
-    for (const q of [roofs, barge]) for (const o of [...q.small, ...q.high]) o.visible = climbed > 16; // Far overhead until then
+    for (const q of [roofs, barge]) for (const o of [...q.small, q.high]) o.visible = climbed > 16; // Far overhead until then
     if (shaft.enabled === there) { shaft.enabled = !there; changed = true; }
     if (changed) refresh();
   };
@@ -517,18 +556,18 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
     openLast() { heli.switch(offPad, true); },
     board() { boarded = true; for (const b of rails) b.enabled = true; },
     update(dt, time, eye) {
-      screens.uniforms.uTime.value = windy.value = time; beacons.update(time); for (const s of stages) s.update(time);
+      screens.uniforms.uTime.value = windy.value = time; breathe(time); beacons.update(time); stationLamps.update(time); for (const s of stages) s.update(time);
       footstep = eye.z > PLACE.cage[1] || (eye.z < PLACE.barge[0] + 4 && eye.z > PLACE.barge[1] - 4) || eye.y < -2 ? 'metal' : 'wet';
       // In the cloud, half way up, there is nothing but grey
       const cloudY = CLOUD + CLIMB - climbed, veil = rideT > 0 && rideT < LIFT_SECS ? smooth(9, 1.5, Math.abs(cloudY - 3)) : 0;
-      fog.density = THIN + veil * 0.075; sky.material.uniforms.uVeil.value = veil; screens.uniforms.uDensity.value = fog.density; sky.position.copy(eye);
+      fog.density = THIN + veil * 0.075; sky.material.uniforms.uVeil.value = veil; sky.material.uniforms.uTime.value = time; screens.uniforms.uDensity.value = fog.density; sky.position.copy(eye);
       // Above the clouds the towers sink into them; below, the streets glow between the towers
       if (eye.y > cloudY + 2) { HAZE_FLOOR.uHazeY.value = cloudY + 3.2; HAZE_FLOOR.uHazeDepth.value = 7; HAZE_FLOOR.uHazeA.value.set('#6a3a68'); HAZE_FLOOR.uHazeB.value.set('#34506e'); HAZE_FLOOR.uHazeFrom.value.set(14, 60); }
       else { HAZE_FLOOR.uHazeY.value = -46; HAZE_FLOOR.uHazeDepth.value = 26; HAZE_FLOOR.uHazeA.value.set('#5a2148'); HAZE_FLOOR.uHazeB.value.set('#17405f'); HAZE_FLOOR.uHazeFrom.value.set(50, 200); }
       if (boarded) { drift += TRAIN_SPEED * dt; for (const s of [last, heli]) s.group.position.x = drift; } else rolled += TRAIN_SPEED * dt;
       clouds.update(time, eye, cloudY, fog.density); if (boarded) clouds.shift.x = drift;
       const slide = rideAt(flight), base = slide + Math.round((eye.z - slide) / BLOCK) * BLOCK; blocks.forEach((g, i) => g.position.set((flight < RIDE_SECS ? driftAt(flight) : 0) + drift, CLIMB - climbed, base + (i - 1) * BLOCK));
-      if (train.group.visible) { for (let i = 0; i < cars.count; i++) cars.setMatrixAt(i, m4.makeTranslation((i - 8.5) * CAR - (rolled % CAR), 0, TRAIN_Z)); cars.instanceMatrix.needsUpdate = true; pierMesh.position.x = drift % 40; }
+      if (train.group.visible) { let n = 0, f = 0; const by = train.group.position, close = Math.abs(eye.z - TRAIN_Z - by.z) < 60 * DETAIL.reach; for (let i = 0; i < CARS; i++) { const x = (i - 8.5) * CAR - (rolled % CAR); m4.makeTranslation(x, 0, TRAIN_Z); if (close && Math.abs(x + by.x - eye.x) < 40 * DETAIL.reach) cars.setMatrixAt(n++, m4); else carsFar.setMatrixAt(f++, m4); } cars.count = n; carsFar.count = f; cars.instanceMatrix.needsUpdate = carsFar.instanceMatrix.needsUpdate = true; pierMesh.position.x = drift % 40; }
       for (const g of gates) { g.up += ((g.open ? 1 : 0) - g.up) * Math.min(1, dt * 4); g.mesh.position.y = g.up * 2.75; }
       for (const v of vans) {
         v.t += dt; v.g.visible = v.t < 7; if (!v.g.visible) continue;

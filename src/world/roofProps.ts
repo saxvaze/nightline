@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hdr } from './materials';
 import { seeded } from './random';
-import { SURF, Sculpt, place } from './sculpt';
+import { DETAIL } from './detail';
+import { SURF, Sculpt, grid, outward, place, type V3 } from './sculpt';
 import { CAST, against, cageLamp, pipe, serviceDoor, stain } from './streetParts';
 
 /** Things that stand on roofs and building sites. As in `props.ts`, each fills the solid box named beside it. */
@@ -42,11 +43,54 @@ export function waterTank(s: Sculpt, x: number, z: number, color: THREE.ColorRep
   });
 }
 
-/** Air plant: 3 by 1.5, 1.15 high. Without `blades` the two fans are left out, for whoever turns them: they belong at 0.74 either side of the middle, 1.11 up. Wires, fins and screws go to `fine`. */
+/** Which of the three air plants a seed gives. Only the first has fans on top for the map to turn. */
+export const ventKind = (seed: number): 'fans' | 'duct' | 'chiller' => (['fans', 'duct', 'fans', 'chiller', 'duct'] as const)[Math.abs(Math.round(seed)) % 5];
+
+/** Two lengths of sheet-metal duct on rubber feet, pressed with a cross, with flanges, a cloth joint and a hatch. Fills the same box as `airVent`. */
+function ductRun(s: Sculpt, seed: number, fine: Sculpt) {
+  const zinc = [0x9fa5ad, 0x92989f, 0xa6a69c][seed % 3];
+  for (const e of [-1.2, 0.1, 1.25]) { s.box(SURF.rubber, 0x15161a, e, 0.03, 0, 0.26, 0.06, 1.44, { r: 0.012 }); s.box(SURF.metal, DARK, e, 0.11, 0, 0.09, 0.1, 1.42, { r: 0.008 }); for (const f of [-1, 1]) s.box(SURF.metal, DARK, e, 0.62, f * 0.728, 0.05, 1.0, 0.03, { r: 0.006 }); }
+  for (const [x0, x1] of [[-1.48, -0.52], [-0.5, 0.46], [0.74, 1.48]]) {
+    const w = x1 - x0, x = (x0 + x1) / 2; s.box(SURF.metal, zinc, x, 0.65, 0, w - 0.03, 0.94, 1.38, { r: 0.012 }); worn(s, seed + x0 * 3, 0.5, 0.35);
+    for (const e of [x0, x1]) { s.box(SURF.metal, 0x7d838c, e + (e === x0 ? 0.012 : -0.012), 0.65, 0, 0.022, 1.0, 1.46, { r: 0.006 }); for (const f of [-1, 1]) for (let i = 0; i < 5; i++) fine.rod(SURF.metal, 0xb4b9c1, e, 0.22 + i * 0.21, f * 0.7, 0.011, 0.05, { axis: 'x', seg: 6 }); }
+    // The cross that keeps a thin sheet from drumming
+    for (const f of [-1, 1]) { s.add(new THREE.ConeGeometry(Math.SQRT1_2, 0.035, 4, 1, true).rotateY(Math.PI / 4).scale(w - 0.08, 1, 0.9).rotateX((f * Math.PI) / 2), SURF.metal, zinc, { x, y: 0.65, z: f * 0.7 }, 5); worn(s, seed + x0 * 3 + f, 0.5, 0.6); }
+    s.add(new THREE.ConeGeometry(Math.SQRT1_2, 0.03, 4, 1, true).rotateY(Math.PI / 4).scale(w - 0.08, 1, 1.32), SURF.metal, zinc, { x, y: 1.13 }, 5); worn(s, seed + x0, 0.1, 0.5);
+  }
+  // The cloth joint sags between its two rings
+  const n = DETAIL.lite ? 5 : 11, rows: V3[][] = []; for (let i = 0; i < n; i++) { const t = i / (n - 1), in2 = 0.035 * Math.sin(t * Math.PI) + 0.022 * Math.abs(Math.sin(t * Math.PI * 3)); rows.push(([[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]] as const).map(([a, b]): V3 => [0.46 + t * 0.28, 0.65 + b * (0.46 - in2 * (a ? 1 : 1.5)), a * (0.68 - in2 * (b ? 1 : 1.5))])); }
+  s.add(outward(grid(rows, { ring: true }), [0.6, 0.65, 0]), SURF.cloth, 0x3a3d42, {}, 50);
+  for (const f of [-1, 1]) { // Hatch with two catches, an arrow for the way the air goes, a sticker
+    s.box(SURF.metal, 0x868c95, -0.02, 0.68, f * 0.728, 0.5, 0.46, 0.018, { r: 0.012 }); worn(s, seed + f * 5, 0.5, 0.4); for (const e of [-1, 1]) { s.box(SURF.satin, 0x24262b, -0.02 + e * 0.2, 0.68, f * 0.742, 0.05, 0.09, 0.02, { r: 0.006 }); s.rod(SURF.metal, 0xb4b9c1, -0.02 + e * 0.2, 0.68, f * 0.752, 0.014, 0.012, { axis: 'z', seg: 8 }); }
+    s.box(SURF.satin, 0x2f7fc4, -1.0, 0.8, f * 0.738, 0.34, 0.045, 0.004); for (const e of [-1, 1]) s.box(SURF.satin, 0x2f7fc4, -0.88, 0.8 + e * 0.035, f * 0.738, 0.12, 0.04, 0.004, { rz: -e * 0.72 }); s.box(SURF.satin, 0xd99a1c, 1.12, 0.92, f * 0.738, 0.18, 0.11, 0.004);
+  }
+  // Open end with a mesh against birds
+  s.box(SURF.rubber, 0x090a0c, 1.482, 0.65, 0, 0.01, 0.84, 1.26); for (let i = 0; i < 9; i++) fine.box(SURF.metal, 0x7d838c, 1.488, 0.65, -0.56 + i * 0.14, 0.008, 0.84, 0.01, { r: 0.002 }); for (let i = 0; i < 6; i++) fine.box(SURF.metal, 0x7d838c, 1.488, 0.3 + i * 0.14, 0, 0.008, 0.01, 1.26, { r: 0.002 });
+}
+
+/** A chiller: two big fans behind guards on each long side, coil between them, a shut lid with ribs. Fills the same box as `airVent`. */
+function chiller(s: Sculpt, seed: number, fine: Sculpt) {
+  const r = seeded(seed + 5), paint = [0xb4b8b2, 0x8f9ba3, 0xa8a294][seed % 3];
+  for (const e of [-1.25, 1.25]) s.box(SURF.metal, DARK, e, 0.08, 0, 0.14, 0.16, 1.46, { r: 0.012 }); s.box(SURF.satin, paint, 0, 0.63, 0, 2.94, 0.94, 1.36, { r: 0.06 }); worn(s, seed, 0.6, 0.7);
+  s.box(SURF.satin, paint, 0, 1.115, 0, 3, 0.05, 1.5, { r: 0.022 }); worn(s, seed + 2, 0.1, 0.6); for (let i = 0; i < 9; i++) s.box(SURF.satin, paint, -1.32 + i * 0.33, 1.141, 0, 0.05, 0.014, 1.36, { r: 0.006 });
+  for (const f of [-1, 1]) {
+    for (const x of [-0.86, 0.14]) {
+      s.rod(SURF.rubber, 0x090a0c, x, 0.62, f * 0.684, 0.41, 0.01, { axis: 'z', seg: 32 }); s.add(new THREE.TorusGeometry(0.42, 0.034, 8, 36), SURF.satin, 0x2a2d33, { x, y: 0.62, z: f * 0.694 }); const turn = r() * 6;
+      for (let i = 0; i < 5; i++) { const a = turn + (i / 5) * 6.283; s.box(SURF.polymer, 0x33373e, x + Math.cos(a) * 0.22, 0.62 + Math.sin(a) * 0.22, f * 0.692, 0.32, 0.17, 0.012, { rz: a, rx: 0.12 * f, r: 0.005 }); } s.ball(SURF.polymer, 0x24272d, x, 0.62, f * 0.7, 0.085, 0.085, 0.03, 12);
+      for (const q of [0.09, 0.17, 0.25, 0.33]) fine.add(new THREE.TorusGeometry(q, 0.006, 4, 28), SURF.metal, 0xaab0b8, { x, y: 0.62, z: f * 0.735 }); for (let i = 0; i < 6; i++) fine.box(SURF.metal, 0xaab0b8, x, 0.62, f * 0.732, 0.84, 0.009, 0.008, { rz: (i * Math.PI) / 6, r: 0.002 });
+    }
+    s.box(SURF.satin, paint, 1.06, 0.62, f * 0.69, 0.74, 0.82, 0.04, { r: 0.016 }); worn(s, seed + f * 3, 0.5, 0.7); s.box(SURF.metal, DARK, 0.78, 0.62, f * 0.722, 0.03, 0.18, 0.03, { r: 0.006 }); s.box(SURF.rubber, 0x0c0f13, 1.14, 0.82, f * 0.712, 0.34, 0.16, 0.012, { r: 0.004 });
+    s.box(SURF.glow, hdr(seed % 2 ? '#4dff9d' : '#6fd0ff', 0.8), 1.1, 0.83, f * 0.72, 0.2, 0.05, 0.004); for (let i = 0; i < 4; i++) fine.box(SURF.satin, 0x24262b, 1.12, 0.34 + i * 0.06, f * 0.712, 0.44, 0.022, 0.012, { r: 0.003 }); s.box(SURF.satin, 0xd99a1c, 1.3, 0.62, f * 0.713, 0.1, 0.09, 0.004);
+  }
+  for (const [z, c] of [[-0.34, 0x24262b], [-0.14, 0x24262b], [0.1, 0x7a4a2a]] as const) { s.limb(SURF.cloth, c, [1.42, 0.42, z], [1.475, 0.24, z], [[0, 0.045, 0.045], [1, 0.045, 0.045]], { seg: 9 }); s.rod(SURF.cloth, c, 1.475, 0.12, z, 0.045, 0.24, { seg: 9 }); }
+}
+
+/** Air plant: 3 by 1.5, 1.15 high, one of three kinds (`ventKind`). Without `blades` the two fans are left out, for whoever turns them: they belong at 0.74 either side of the middle, 1.11 up. Wires, fins and screws go to `fine`. */
 export function airVent(s: Sculpt, x: number, z: number, turned = false, seed = 1, blades = true, fine: Sculpt = s) {
   const r = seeded(seed + 71), paint = [0xa9aca6, 0x9aa4a8, 0xb0a898, 0x87919c][Math.floor(r() * 4)];
   const old = fine.base; fine.base = place({ x, z, ry: turned ? Math.PI / 2 : 0 });
   at(s, { x, z, ry: turned ? Math.PI / 2 : 0 }, () => {
+    const kind = ventKind(seed); if (kind !== 'fans') return (kind === 'duct' ? ductRun : chiller)(s, Math.abs(seed), fine);
     for (const e of [-1.2, 0, 1.2]) { s.box(CAST, 0x6f747e, e, 0.05, 0, 0.3, 0.1, 1.46, { r: 0.015 }); s.box(SURF.rubber, 0x15161a, e, 0.115, 0, 0.2, 0.03, 1.3); } s.box(SURF.metal, DARK, 0, 0.17, 0, 2.86, 0.1, 1.34, { r: 0.012 });
     s.box(SURF.satin, paint, 0, 0.63, 0, 2.9, 0.84, 1.38, { r: 0.035 }); worn(s, seed, 0.75, 0.9); s.box(SURF.satin, paint, 0, 1.055, 0, 3, 0.05, 1.5, { r: 0.018 }); worn(s, seed + 3, 0.1, 0.8);
     for (const e of [-0.74, 0.74]) { // Fan wells with a wire guard
@@ -74,7 +118,8 @@ export function stairHouse(s: Sculpt, x: number, z: number, ry: number, glow = '
     s.box(CAST, 0x8a8f9a, 0, 2.74, 0, 3.4, 0.16, 3, { r: 0.02 }); worn(s, n + 4, 0.1, 0.5); s.box(SURF.metal, 0x59606c, 0, 2.845, 0, 3.4, 0.05, 3, { r: 0.012 });
     against(s, 0, 0, 1.42, 0, () => serviceDoor(s, 0x35506a, Math.abs(Math.round(n)))); against(s, 0, 2.42, 1.43, 0, () => cageLamp(s, glow, 3.6));
     for (const e of [-1, 1]) { s.box(SURF.metal, DARK, e * 1.63, 1.8, -0.4, 0.03, 0.8, 1.08, { r: 0.006 }); for (let i = 0; i < 7; i++) s.box(SURF.satin, 0x6b717c, e * 1.65, 1.47 + i * 0.11, -0.4, 0.05, 0.075, 1.0, { rz: e * -0.6, r: 0.006 }); }
-    pipe(s, [[-1.2, 0, -1.49], [-1.2, 2.6, -1.49]], 0.05, 0x5f6672); pipe(s, [[1.2, 0, 1.47], [1.2, 1.5, 1.47], [1.2, 2.5, 1.47]], 0.022, 0x9298a3); s.box(SURF.satin, 0x8a8f86, 1.2, 1.5, 1.47, 0.24, 0.34, 0.1, { r: 0.012 }); worn(s, n, 1, 0.6);
+    pipe(s, [[-1.2, 0, -1.485], [-1.2, 2.62, -1.485]], 0.05, 0x5f6672, SURF.satin, { brackets: 0 }); for (const y of [0.5, 1.45, 2.35]) { s.rod(SURF.metal, DARK, -1.2, y, -1.485, 0.058, 0.04, { seg: 12 }); s.box(SURF.metal, DARK, -1.2, y, -1.43, 0.17, 0.04, 0.02, { r: 0.004 }); }
+    pipe(s, [[1.2, 0, 1.46], [1.2, 1.5, 1.46], [1.2, 2.5, 1.46]], 0.022, 0x9298a3, SURF.satin, { brackets: 0 }); for (const y of [0.6, 2.1]) s.box(SURF.metal, DARK, 1.2, y, 1.44, 0.1, 0.03, 0.05, { r: 0.004 }); s.box(SURF.satin, 0x8a8f86, 1.2, 1.5, 1.47, 0.24, 0.34, 0.1, { r: 0.012 }); worn(s, n, 1, 0.6);
     // On top: an aerial with its stays, a dish, and the box that feeds them
     s.limb(SURF.metal, 0x767c88, [-1.2, 2.86, -0.8], [-1.2, 5.9, -0.8], [[0, 0.03, 0.03], [1, 0.012, 0.012]], { seg: 6 }); for (let i = 0; i < 6; i++) s.box(SURF.metal, 0x8a8f98, -1.2, 4.5 + i * 0.22, -0.8, 0.95 - i * 0.12, 0.018, 0.018, { ry: 0.6 }); for (const [a, c] of [[0.6, -1.3], [-1.6, 1.0], [1.0, 1.0]]) s.limb(SURF.metal, 0x24262b, [-1.2, 4.6, -0.8], [a, 2.88, c], [[0, 0.006, 0.006], [1, 0.006, 0.006]], { seg: 4 });
     s.rod(SURF.metal, 0x59606c, 0.9, 3.15, -0.7, 0.03, 0.6, { seg: 8 }); const dish = new THREE.SphereGeometry(0.55, 22, 6, 0, 6.283, 0, 0.75); s.add(dish, SURF.satin, 0xc9ccd0, { x: 0.9, y: 3.35, z: -1.0, rx: 2.0 }); worn(s, n, 9, 0.5); s.limb(SURF.metal, 0x59606c, [0.9, 3.5, -0.62], [0.9, 3.75, -0.2], [[0, 0.012, 0.012], [1, 0.012, 0.012]], { seg: 5 }); s.box(SURF.satin, 0x8a8f98, 0.1, 3.0, -0.9, 0.5, 0.26, 0.34, { r: 0.02 }); worn(s, n + 1, 9, 0.7);
@@ -143,6 +188,24 @@ export function workLamp(s: Sculpt, x: number, z: number, ry: number, lit = true
   });
 }
 
+const SCRAP = new THREE.Color();
+/** Smooth noise in space, 0 to 1. Waves of sines would show as a pattern. */
+function lumps(x: number, y: number, z: number): number {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), e = (v: number) => v * v * (3 - 2 * v), u = e(x - i), v = e(y - j), w = e(z - k), h = (a: number, b: number, c: number) => { const q = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return q - Math.floor(q); };
+  const at = (c: number) => { const a = h(i, j, c) + (h(i + 1, j, c) - h(i, j, c)) * u, b = h(i, j + 1, c) + (h(i + 1, j + 1, c) - h(i, j + 1, c)) * u; return a + (b - a) * v; }; const a = at(k); return a + (at(k + 1) - a) * w;
+}
+/** A bale out of the press: it swells between its two wires, which cut into it, and nothing on it is smooth. */
+function pressed(w: number, h: number, d: number, n: number): THREE.BufferGeometry {
+  const k = DETAIL.lite ? 0.5 : 1, g = new THREE.BoxGeometry(w, h, d, Math.round(14 * k), Math.round(9 * k), Math.round(12 * k)), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) / w, y = p.getY(i) / h, z = p.getZ(i) / d, cut = Math.min(Math.abs(x - 0.27), Math.abs(x + 0.27)), wire = Math.exp(-((cut * w) ** 2) / 0.0022);
+    const crease = 0.6 * Math.abs(lumps(p.getX(i) * 4.1 + n, p.getY(i) * 9.0 - n, p.getZ(i) * 4.1) * 2 - 1) + 0.4 * lumps(p.getX(i) * 13 - n, p.getY(i) * 21, p.getZ(i) * 13 + n), edge = (Math.abs(x) * 2) ** 8 + (Math.abs(y) * 2) ** 8 + (Math.abs(z) * 2) ** 8;
+    const inn = 0.004 + 0.042 * crease + 0.032 * wire + 0.02 * Math.max(0, edge - 1); // Always inwards: shots stop at the box
+    p.setXYZ(i, x * (w - 2 * inn), y * (h - 1.6 * inn), z * (d - 2 * inn));
+  }
+  g.deleteAttribute('normal'); g.deleteAttribute('uv'); return g;
+}
+
 /** Pressed bales of rubbish: fills w by h by d. */
 export function bales(s: Sculpt, x: number, z: number, w: number, h: number, d: number, seed: number) {
   const r = seeded(seed), paper = [0x6b6456, 0x4f5a52, 0x5b4a44, 0x747066, 0x3f4a57, 0x7a5a3a];
@@ -150,9 +213,13 @@ export function bales(s: Sculpt, x: number, z: number, w: number, h: number, d: 
     const nx = Math.max(1, Math.round(w / 1.05)), ny = Math.max(1, Math.round(h / 0.6)), nz = Math.max(1, Math.round(d / 1.05)), bw = w / nx, bh = h / ny, bd = d / nz;
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
       const cx = (i + 0.5) * bw - w / 2, cy = (j + 0.5) * bh, cz = (k + 0.5) * bd - d / 2, base = paper[Math.floor(r() * paper.length)];
-      s.box(SURF.cloth, base, cx, cy, cz, bw - 0.05, bh - 0.03, bd - 0.05, { r: 0.05 });
-      for (let q = 0; q < 14; q++) { const side = Math.floor(r() * 4), u = (r() - 0.5) * 0.8, v = (r() - 0.5) * 0.7, c = paper[Math.floor(r() * paper.length)], f = side < 2 ? (side ? 1 : -1) : side === 2 ? 1 : -1; if (side < 2) s.box(SURF.satin, c, cx + u * bw, cy + v * bh, cz + f * (bd / 2 - 0.028), 0.1 + r() * 0.2, 0.05 + r() * 0.1, 0.03, { rz: r() * 3 }); else s.box(SURF.satin, c, cx + f * (bw / 2 - 0.028), cy + v * bh, cz + u * bd, 0.03, 0.05 + r() * 0.1, 0.1 + r() * 0.2, { rx: r() * 3 }); }
-      for (const e of [-0.25, 0.25]) { for (const f of [-1, 1]) s.box(SURF.metal, 0x9aa0ab, cx + e * bw, cy, cz + f * (bd / 2 - 0.018), 0.014, bh - 0.05, 0.01); s.box(SURF.metal, 0x9aa0ab, cx + e * bw, cy + bh / 2 - 0.012, cz, 0.014, 0.01, bd - 0.06); }
+const n = seed * 3.7 + i * 5.1 + j * 9.3 + k * 2.9, tone = new THREE.Color(base), other = new THREE.Color(paper[Math.floor(r() * paper.length)]);
+      s.add(pressed(bw - 0.012, bh - 0.008, bd - 0.012, n), SURF.cloth, 0xffffff, { x: cx, y: cy, z: cz }, 28);
+      // Pressed in layers: each a colour of its own, with bright scraps and dark holes between them
+      s.tint((px, py, pz, c) => { const lay = lumps(px * 1.7 + n, py * 26 + lumps(px * 5, n, pz * 5) * 2.4, pz * 1.7 - n), chip = lumps(px * 17 + n, py * 38, pz * 17); c.copy(tone).lerp(other, lay).multiplyScalar(0.55 + 1.1 * lay); if (chip > 0.8) c.lerp(SCRAP.set(lumps(px * 3, n, pz * 3) > 0.5 ? 0xb5ab96 : 0x3a6384), 0.8); else if (chip < 0.2) c.multiplyScalar(0.4); });
+      // Loose ends: flattened boxes, bags and film that the press left hanging out
+      for (let q = 0; q < 9; q++) { const side = Math.floor(r() * 4), u = (r() - 0.5) * 0.78, v = (r() - 0.5) * 0.7, c = paper[Math.floor(r() * paper.length)], f = side % 2 ? 1 : -1, w = 0.09 + r() * 0.17, h = 0.05 + r() * 0.09, ry = side < 2 ? (f > 0 ? 0 : Math.PI) : (f * Math.PI) / 2, lean = 0.25 + r() * 0.5; s.box(q % 3 ? SURF.wood : SURF.satin, q % 5 === 4 ? 0xb9b4a4 : c, cx + (side < 2 ? u * bw : f * (bw / 2 - 0.036)), cy + v * bh, cz + (side < 2 ? f * (bd / 2 - 0.036) : u * bd), w, h, 0.007, { ry, rx: -lean, rz: (r() - 0.5) * 1.2, r: 0.002 }); }
+      for (const e of [-0.27, 0.27]) { const st = SURF.metal, d2 = bd / 2 - 0.034, h2 = bh / 2 - 0.028, w2: V3[] = [[cx + e * bw, cy - h2, cz - d2], [cx + e * bw, cy + h2, cz - d2], [cx + e * bw, cy + h2, cz + d2], [cx + e * bw, cy - h2, cz + d2]]; for (let q = 0; q < 3; q++) s.limb(st, 0xa3a8b2, w2[q], w2[q + 1], [[0, 0.007, 0.007], [1, 0.007, 0.007]], { seg: 5, smooth: 1 }); }
     }
   });
 }

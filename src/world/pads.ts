@@ -28,12 +28,12 @@ export class PadField {
   add(kind: BoostKind, x: number, z: number, y = 0, o: Pick<Pad, 'to' | 'sure'> = {}) {
     const half = PAD_HALF[kind], s = this.props, w = half * 2;
     s.box(SURF.satin, 0x14161b, x, y + 0.02, z, w, 0.04, w, { r: 0.015 });
-    s.rod(SURF.metal, 0x59606d, x, y + 0.045, z, half * 0.96, 0.05, { top: half * 0.86, seg: 8 });
-    s.rod(SURF.rubber, 0x0a0b0e, x, y + 0.066, z, half * 0.76, 0.012, { seg: 24 });
+    s.rod(SURF.metal, 0x59606d, x, y + 0.045, z, half * 0.96, 0.05, { top: half * 0.86, seg: 40 });
+    s.rod(SURF.rubber, 0x0a0b0e, x, y + 0.066, z, half * 0.76, 0.012, { seg: 40 });
     for (const [cx, cz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       const px = x + cx * half * 0.84, pz = z + cz * half * 0.84;
       s.box(SURF.armour, 0xc4cad4, px, y + 0.035, pz, half * 0.26, 0.07, half * 0.26, { r: 0.015, ry: Math.PI / 4 });
-      s.rod(SURF.glow, hdr(PAD_COLOR, 2.4), px, y + 0.072, pz, half * 0.06, 0.008, { seg: 10 });
+      s.rod(SURF.glow, hdr(PAD_COLOR, 2.4), px, y + 0.072, pz, half * 0.06, 0.008, { seg: 14 });
     }
     this.world.add(x, y, z, w, TOP, w, { kind: 'metal' });
     this.lights.add({ x, y: y + 0.7, z, color: PAD_COLOR, power: { leap: 9, dash: 4, vault: 13 }[kind], range: { leap: 7, dash: 4, vault: 12 }[kind] });

@@ -6,6 +6,7 @@ import { Breakables } from '../world/breakables';
 import { CAR_SIZE, addCar, carModel, motorbike, type CarKind, type CarOpts } from '../world/cars';
 import { CollisionWorld } from '../world/Collision';
 import { Flyers } from '../world/flyers';
+import { breathe, foliageMaterial } from '../world/foliage';
 import { LightPool } from '../world/LightPool';
 import { LooseThings } from '../world/looseThings';
 import { hdr, makeMaterials, neonEnvironment } from '../world/materials';
@@ -383,7 +384,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   for (const [x, z, t] of [[-2.6, 22, 0], [2.8, 12, 0], [-3.4, 3, 0], [3.8, -27, 0], [-5.5, -30, 0], [1, -56, 0], [-13, -72, 0], [13, -72, 0], [-9, -84, 1], [9, -84, 1], [-11, -98, 0], [11, -98, 0], [-4, -104, 0], [5, -108, 0], [-22, -90, 1], [22, -94, 1]] as const) block(x, z, !!t);
   // Planters with lit trees
   for (const [x, z] of [[-17, -82], [17, -84], [-18, -102], [19, -104]]) {
-    planter(props, x, z, Math.round(x * 3 - z)); world.add(x, 0, z, 3.6, 0.9, 3.6);
+    planter(props, x, z, Math.round(x * 3 - z), (g) => b.put(foliageMaterial(), g)); world.add(x, 0, z, 3.6, 0.9, 3.6);
     lights.add({ x, y: 2.2, z, color: '#ff5c9f', power: 22, range: 11 });
   }
   // Overhead cables and lanterns
@@ -474,7 +475,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
       screens.uniforms.uTime.value = time;
       ringMat.uniforms.uTime.value = time;
       beaconLamp.color = alarm && Math.sin(time * 7) > 0 ? '#ff2a3a' : '#57d9ff';
-      rain.update(dt, eye); steam.update(time); beacons.update(time); pads.update(dt, time);
+      rain.update(dt, eye); breathe(time); steam.update(time); beacons.update(time); pads.update(dt, time);
       fish.update(time);
       roadblock.update(dt, time); gate.update(dt, time);
       for (const { o: { position: p }, speed, range } of movers) { p.x += speed * dt; if (p.x > range) p.x -= range * 2; if (p.x < -range) p.x += range * 2; }

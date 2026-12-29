@@ -96,6 +96,21 @@ Short and dry, over the radio.
 - **Its own colours:** deep indigo sky and teal fog; amber work lamps in the tower; violet in the garden; one huge screen as the brightest thing on the roofs.
 - Flying traffic passes at eye level and close by.
 
+The second pass (2026-12-29) kept the layout, the solid boxes, the lamps and the fights, and made again what the player sees:
+
+| What | Now |
+|---|---|
+| Sky | Moon with dark seas, two drifting sheets of cloud with silver edges, twinkling stars |
+| Sea of cloud | Real heaps with depth, instead of flat sheets; from the tower the streets below with moving cars |
+| Garden | Blossom trees, ferns, ivy and herbs that move in the wind (the trees also stand on the plaza of Dead Drop); slate with moss and a walk of planks |
+| Air plants | Three kinds instead of one: fans on top, a sheet-metal duct, a chiller |
+| Barge | Bales that swell between their wires, pressed from layers of rubbish |
+| Gunship | Engine nozzles of overlapping steel leaves, burnt blue at the end, with the flame holder inside |
+| Neighbour roofs | Walls, felt, puddles, lit skylights, ducts and a hatch, instead of a bare slab |
+| Last roof | Towers with steps and crowns behind the line; the train has a rounded roof and people in its windows |
+
+Far blocks are drawn from a coarse copy, and only the carriages near the player are complete.
+
 ## Approaches
 1. **Everything you stand on is at one height, and the world moves round you (chosen).** The lift and barge stand still; the city sinks or slides past, as the outside of the train does today. Cloud hides the change from one place to the next. Walking, pathfinding, cover and enemies work almost as they are, and wet mirrors work because they need one flat height. The price: all roofs are level, and height comes from scenery and from the jumps.
 2. **Real heights and moving floors.** Free to build anything, but it means rewriting walking and pathfinding, which both finished missions depend on.

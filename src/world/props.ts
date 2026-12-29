@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { hdr } from './materials';
 import { pick, seeded } from './random';
 import { SURF, Sculpt, grid, outward, place, tube, type Ring, type Surf, type V3 } from './sculpt';
-import { CAST, leaves, stain } from './streetParts';
+import { DETAIL } from './detail';
+import { Foliage } from './foliage';
+import { CAST, stain } from './streetParts';
 
 /**
  * Things to hide behind. Each one fills the solid box it is given, so bullets stop where the shape is.
@@ -173,7 +175,7 @@ export function emitter(s: Sculpt, x: number, z: number, h: number, glow = '#ff3
 }
 
 /** Raised bed with a bench edge and a blossoming tree. 3.6 by 3.6, 0.9 high. */
-export function planter(s: Sculpt, x: number, z: number, seed: number) {
+export function planter(s: Sculpt, x: number, z: number, seed: number, green: (g: THREE.BufferGeometry) => void) {
   const r = seeded(seed), old = s.base;
   s.base = place({ x, z });
   s.add(new THREE.BoxGeometry(3.46, 0.84, 3.46, 12, 5, 12), CAST, 0x7d8088, { y: 0.42 }); stain(s, (px, y, pz) => ({ k: (0.55 + 0.5 * Math.min(1, y / 0.4)) * (0.88 + 0.2 * Math.sin(px * 7 + pz * 5 + seed)) })); s.box(CAST, 0x9a9ca4, 0, 0.84, 0, 3.6, 0.12, 3.6, { r: 0.035 }); s.box(SURF.cloth, 0x120d0b, 0, 0.88, 0, 2.86, 0.06, 2.86);
@@ -190,20 +192,16 @@ export function planter(s: Sculpt, x: number, z: number, seed: number) {
     s.limb(SURF.wood, bark, [0.03, y, 0], end, [[0, 0.065, 0.065], [0.5, 0.04, 0.04, 0.05], [1, 0.015, 0.015]], { seg: 6, smooth: 1 }); tips.push(end);
   }
   tips.push([0, 3.9, 0]);
-  // Blossom: a dark core gives each cloud its body, petals stand on it with their light coming from outside in
+  // Blossom: a dark core gives each cloud its body and its shadow, sprays of flowers stand on it
+  const f = new Foliage(), pinks = [0xffffff, 0xffe2ee, 0xf6d4f4, 0xffcfe0];
   for (const [tx, ty, tz] of tips) {
-    const g = new THREE.IcosahedronGeometry(0.5, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const n = 0.72 + 0.34 * Math.abs(Math.sin(p.getX(i) * 9 + tx * 5) * Math.sin(p.getY(i) * 11 + tz) + 0.5 * Math.sin(p.getZ(i) * 13)); p.setXYZ(i, p.getX(i) * n * 1.05, p.getY(i) * n * 0.62, p.getZ(i) * n * 1.05); }
-    g.deleteAttribute('normal'); g.deleteAttribute('uv'); s.add(g, SURF.cloth, 0x8a3a5c, { x: tx, y: ty + 0.08, z: tz, ry: r() * 6 }, 70); stain(s, (_x, y) => ({ k: 0.5 + 0.7 * Math.max(0, Math.min(1, (y - ty + 0.25) / 0.6)) }));
-    const pos: number[] = [], nor: number[] = [], M = new THREE.Matrix4(), v = new THREE.Vector3(), out = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
-    for (let k = 0; k < 230; k++) {
-      const a = r() * 6.28, u = r() * 2 - 0.85, h = Math.sqrt(Math.max(0, 1 - Math.min(1, u * u))), R = 0.42 + 0.2 * r(), w = 0.035 + r() * 0.045; out.set(Math.cos(a) * h, Math.max(-0.9, Math.min(1, u)), Math.sin(a) * h);
-      M.compose(v.set(out.x * R * 1.12, out.y * R * 0.72 + 0.08, out.z * R * 1.12), q.setFromEuler(e.set(r() * 6, r() * 6, r() * 6)), new THREE.Vector3(1, 1, 1)); const n = out.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.45, 0)).normalize();
-      for (const [px, py] of [[-w, -w * 0.7], [w, -w * 0.7], [0, w], [w, -w * 0.7], [-w, -w * 0.7], [0, w]]) { v.set(px, py, 0).applyMatrix4(M); pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); }
-    }
-    const petals = new THREE.BufferGeometry(); petals.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); petals.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    s.add(petals, SURF.leather, 0xf0a0c0, { x: tx, y: ty, z: tz }); let i = 0, k = 1, c: RGB = 0xffffff; stain(s, () => { if (i++ % 6 === 0) { k = 0.55 + r() * 0.6; c = pick(r, [0xffd9e6, 0xf07aa8, 0xffc0d6, 0xe65f92]); } return { k, mix: c, by: 0.7 }; });
+    const g = new THREE.IcosahedronGeometry(0.4, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const n = 0.72 + 0.34 * Math.abs(Math.sin(p.getX(i) * 9 + tx * 5) * Math.sin(p.getY(i) * 11 + tz)); p.setXYZ(i, p.getX(i) * n, p.getY(i) * n * 0.62, p.getZ(i) * n); }
+    g.deleteAttribute('normal'); g.deleteAttribute('uv'); s.add(g, SURF.cloth, DETAIL.lite ? 0xa8527e : 0x5a2440, { x: tx, y: ty + 0.06, z: tz, ry: r() * 6 }, 70); stain(s, (_x, y) => ({ k: 0.4 + 0.6 * Math.max(0, Math.min(1, (y - ty + 0.25) / 0.6)) }));
+    f.cloud(x + tx, ty + 0.1, z + tz, 0.68 + r() * 0.16, r, pinks);
   }
-  for (let i = 0; i < 9; i++) { const a = i * 2.4, d = 0.55 + (i % 3) * 0.28; leaves(s, Math.cos(a) * d, 0.9, Math.sin(a) * d, 9, 0.3 + r() * 0.16, r); }
+  for (let i = 0; i < 7; i++) { const a = i * 2.4, d = 0.5 + (i % 3) * 0.3; f.fern(x + Math.cos(a) * d, 0.9, z + Math.sin(a) * d, 7, 0.42 + r() * 0.2, r, [0xffffff, 0xd8ffe0, 0xe8e0ff][i % 3]); }
+  for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.4, d = 0.85 + r() * 0.2; f.herb(x + Math.cos(a) * d, 0.9, z + Math.sin(a) * d, 0.34 + r() * 0.2, r, 0xffffff); }
+  green(f.done());
   for (let i = 0; i < 26; i++) s.box(SURF.cloth, 0xe487ab, (r() - 0.5) * 2.7, 0.915, (r() - 0.5) * 2.7, 0.05, 0.006, 0.035, { ry: r() * 6, r: 0.002 });
   s.base = old; s.bake({ ground: true });
 }

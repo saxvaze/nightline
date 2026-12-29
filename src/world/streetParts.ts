@@ -3,6 +3,7 @@ import type { Batcher } from './Batcher';
 import type { Breakables } from './breakables';
 import { cooler } from './buildings';
 import type { Lamp, LightPool } from './LightPool';
+import { DETAIL } from './detail';
 import { hdr, type Materials } from './materials';
 import { pick, seeded } from './random';
 import { SURF, Sculpt, grid, place, tube, type Ring, type Surf, type V3 } from './sculpt';
@@ -172,12 +173,12 @@ export function meterBoard(s: Sculpt, seed = 1) {
   for (const x of [-0.42, 0, 0.42]) s.rod(SURF.metal, 0x6b7079, x, 0.6, 0.06, 0.02, 1.0, { seg: 7 }); s.rod(SURF.metal, 0x6b7079, 0, 0.12, 0.06, 0.045, 1.0, { axis: 'x', seg: 9 }); s.rod(SURF.metal, 0x6b7079, 0.55, 2.7, 0.07, 0.04, 1.3, { seg: 9 }); s.box(SURF.satin, 0x565b64, 0.55, 2.12, 0.09, 0.2, 0.18, 0.14, { r: 0.02 });
 }
 
-/** A pipe through a list of points, with collars at the bends and brackets to the wall. */
+/** A pipe through a list of points, with collars at the bends and brackets to a wall at z 0. Anywhere else ask for `brackets: 0`, or they reach through the air to it. */
 export function pipe(s: Sculpt, pts: V3[], rad: number, color: RGB, surf: Surf = SURF.satin, o: { brackets?: number } = {}) {
   for (let i = 0; i < pts.length - 1; i++) {
     const [a, b] = [pts[i], pts[i + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); s.limb(surf, color, a, b, [[0, rad, rad], [1, rad, rad]], { seg: 9, smooth: 1 });
     if (i) s.ball(surf, color, ...a, rad * 1.28, rad * 1.28, rad * 1.28, 8);
-    const n = o.brackets ?? Math.floor(len / 1.2); for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, m = [0, 1, 2].map((c) => a[c] + (b[c] - a[c]) * t) as V3, up = Math.abs(b[1] - a[1]) > len * 0.7; s.box(SURF.metal, 0x3a3d45, m[0], m[1], Math.max(0.02, m[2] - rad * 0.3), up ? rad * 3 : 0.035, up ? 0.035 : rad * 3, m[2] * 0.6 + rad * 1.5, { r: 0.004 }); }
+    const n = o.brackets ?? Math.floor(len / 1.2); for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, m = [0, 1, 2].map((c) => a[c] + (b[c] - a[c]) * t) as V3, up = Math.abs(b[1] - a[1]) > len * 0.7; if (m[2] > 0 && m[2] < 0.5) s.box(SURF.metal, 0x3a3d45, m[0], m[1], Math.max(0.02, m[2] - rad * 0.3), up ? rad * 3 : 0.035, up ? 0.035 : rad * 3, m[2] * 0.6 + rad * 1.5, { r: 0.004 }); }
   }
 }
 
@@ -211,12 +212,12 @@ export function pots(s: Sculpt, n: number, seed: number) {
 export function leaves(s: Sculpt, x: number, y: number, z: number, n: number, tall: number, r: () => number, tints = [0x2f6b3c, 0x21502c, 0x4d7d38, 0x6a8f3f]) {
   const wide = r() < 0.5;
   for (let i = 0; i < n; i++) {
-    const a = i * 2.4 + r(), lean = 0.2 + r() * 0.75, len = tall * (0.5 + 0.6 * r()), w = wide ? len * 0.3 : len * 0.1, rows: V3[][] = [];
-    for (let k = 0; k <= 3; k++) { const t = k / 3, out = Math.sin(lean) * len * t * (1 + t * 0.4), up = Math.cos(lean) * len * t - len * 0.35 * t * t * lean, q = w * Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.84)) + 0.002; rows.push([[Math.cos(a) * out - Math.sin(a) * q, up, Math.sin(a) * out + Math.cos(a) * q], [Math.cos(a) * out, up - q * 0.35, Math.sin(a) * out], [Math.cos(a) * out + Math.sin(a) * q, up, Math.sin(a) * out - Math.cos(a) * q]]); }
+    const a = i * 2.4 + r(), lean = 0.2 + r() * 0.75, len = tall * (0.5 + 0.6 * r()), w = wide ? len * 0.17 : len * 0.07, rows: V3[][] = [], m = DETAIL.lite ? 3 : 6;
+    for (let k = 0; k <= m; k++) { const t = k / m, out = Math.sin(lean) * len * t * (1 + t * 0.4), up = Math.cos(lean) * len * t - len * 0.35 * t * t * lean, q = w * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88)) ** 0.8 * (1 - 0.25 * t) + 0.0015; rows.push([[Math.cos(a) * out - Math.sin(a) * q, up, Math.sin(a) * out + Math.cos(a) * q], [Math.cos(a) * out, up - q * 0.6, Math.sin(a) * out], [Math.cos(a) * out + Math.sin(a) * q, up, Math.sin(a) * out - Math.cos(a) * q]]); }
     const g = grid(rows); g.computeVertexNormals(); { const m = g.attributes.normal; for (let k = 0; k < m.count; k++) if (m.getY(k) < 0) m.setXYZ(k, -m.getX(k), -m.getY(k), -m.getZ(k)); }
     // Both sides, so a leaf never disappears
     const back = g.clone(), ix = [...back.index!.array]; for (let k = 0; k < ix.length; k += 3) [ix[k + 1], ix[k + 2]] = [ix[k + 2], ix[k + 1]]; back.setIndex(ix);
-    const c = new THREE.Color(pick(r, tints)).multiplyScalar(0.6 + r() * 0.7); s.add(g, SURF.leather, c, { x, y, z }); s.add(back, SURF.leather, c.clone().multiplyScalar(0.7), { x, y, z });
+    const c = new THREE.Color(pick(r, tints)).multiplyScalar(0.6 + r() * 0.7); s.add(g, SURF.leather, c, { x, y, z }); s.tint((_x, py, _z, q) => q.multiplyScalar(0.55 + 0.55 * Math.min(1, Math.max(0, (py - y) / tall)))); s.add(back, SURF.leather, c.clone().multiplyScalar(0.7), { x, y, z });
   }
 }
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { noiseTexture } from './textures';
 
 /** What people walk on. Each draws its own joints, wear and dirt, and says where water collects. Shapes are worked out per pixel, so they stay sharp underfoot. */
-export type GroundKind = 'street' | 'pavement' | 'felt' | 'plate' | 'poured' | 'plain';
+export type GroundKind = 'street' | 'pavement' | 'felt' | 'plate' | 'poured' | 'garden' | 'plain';
 
 /** Every kind sets: `tone` (multiplies the colour), `ht` (height in metres), `rut` (more or less water), `gloss` (roughness), `dye` (paint of its own, with its strength in w). `p` is metres on the map. */
 const GROUND: Record<GroundKind, string> = {
@@ -51,6 +51,19 @@ const GROUND: Record<GroundKind, string> = {
     float k = near2; vec2 c = p / 0.075; vec2 id = floor(c), f = fract(c) - 0.5; if (mod(id.x + id.y, 2.0) > 0.5) f = vec2(-f.x, f.y); vec2 r = vec2(f.x + f.y, f.y - f.x) * 0.7071; float stud = 1.0 - smoothstep(0.75, 1.0, length(r / vec2(0.44, 0.115))); vec2 s = abs(fract(p / vec2(2.0, 1.6)) - 0.5) * vec2(2.0, 1.6); float seam = smoothstep(0.006, 0.0, min(1.0 - s.x, 0.8 - s.y)), rust = texture2D(uNoise, p * 0.31).r * 0.7 + texture2D(uNoise, p * 1.7).g * 0.3;
     tone = vec3(0.95, 1.0, 1.05) * (0.82 + 0.3 * texture2D(uNoise, p * 0.09).r) * (1.0 + 0.35 * stud * k); ht = 0.0035 * stud * k - 0.006 * seam; gloss = -0.28 - 0.2 * stud * k; float worn = smoothstep(0.52, 0.60, rust); tone = mix(tone, vec3(1.05, 0.56, 0.32), worn * 0.7); gloss += 0.35 * worn; tone *= 1.0 - 0.7 * seam;
     vec2 bolt = vec2(1.0 - s.x, 0.8 - s.y) - 0.07; float b = length(bolt); if (b < 0.022) { tone *= 1.3; ht += 0.004; }`,
+  garden: /* glsl */`
+    // Slate on pedestals with moss in the joints, and a walk of planks down the middle
+    float k = near2, damp = texture2D(uNoise, p * 0.07 + 0.3).r, grit2 = texture2D(uNoise, p * 3.3).g, side = abs(p.x) - 1.62;
+    if (side < 0.0) { // Planks run across, with two screws at each end and a gap the rain falls through
+      float v = p.y / 0.145, id = floor(v), f = fract(v), q = gh(vec2(id, 4.0)), gap = smoothstep(0.0, 0.05, min(f, 1.0 - f)), grain = texture2D(uNoise, vec2(p.x * 0.55 + q * 7.0, p.y * 6.0)).g * 0.6 + texture2D(uNoise, vec2(p.x * 1.7 + q * 3.0, p.y * 17.0)).g * 0.4;
+      tone = mix(vec3(1.22, 0.86, 0.62), vec3(0.94, 0.78, 0.70), q) * (0.55 + 0.75 * grain) * mix(0.75, mix(0.10, 1.0, gap), k); ht = 0.012 * gap + 0.0025 * grain * k; rut = -0.07 - 0.10 * (1.0 - gap); gloss = -0.12 - 0.12 * q;
+      vec2 s = vec2(abs(abs(p.x) - 1.5), abs(abs(f - 0.5) - 0.22) * 0.145); float screw = 1.0 - smoothstep(0.006, 0.009, length(s)); tone = mix(tone, vec3(1.5), screw * 0.6 * k); tone *= 1.0 - 0.8 * smoothstep(0.035, 0.0, -side);
+    } else {
+      vec2 size = vec2(1.20, 0.60), c = p / size; c.y += 0.5 * mod(floor(c.x), 2.0); vec2 id = floor(c), f = fract(c), e = min(f, 1.0 - f) * size; float q = gh(id + 31.0), seam = 1.0 - smoothstep(0.004, 0.013, min(e.x, e.y)), cleft = texture2D(uNoise, p * vec2(0.8, 1.5) + q * 5.0).r;
+      tone = mix(vec3(0.80, 0.88, 1.02), vec3(1.02, 0.94, 1.06), fract(q * 5.0)) * (0.62 + 0.40 * fract(q * 11.0)) * (0.72 + 0.5 * cleft) * (0.85 + 0.3 * grit2) * (1.0 - 0.7 * seam * mix(0.4, 1.0, k)); ht = floor(cleft * 5.0) * 0.0022 * k - 0.010 * seam; rut = 0.05 * (fract(q * 17.0) - 0.55); gloss = -0.18 * fract(q * 3.0);
+      float moss = smoothstep(0.052, 0.0, min(e.x, e.y) - 0.055 * (texture2D(uNoise, p * 1.1).r - 0.45) * 2.0) * smoothstep(0.42, 0.60, damp); moss = max(moss, smoothstep(0.66, 0.72, damp * 0.75 + texture2D(uNoise, p * 0.9 + 0.5).r * 0.35)); tone = mix(tone, vec3(0.42, 0.86, 0.46) * (0.5 + 0.8 * grit2), moss * 0.9); ht += 0.007 * moss * (0.5 + grit2) * k; gloss += 0.35 * moss; rut -= 0.10 * moss;
+      tone *= 1.0 - 0.55 * smoothstep(0.05, 0.0, side);
+    }`,
   poured: /* glsl */`
     // A fresh slab: trowel swirls, sawn joints, footprints of props, and what the builders wrote on it
     float k = near2, broad = texture2D(uNoise, p * 0.04).r, fine2 = texture2D(uNoise, p * 0.9).r, swirl = texture2D(uNoise, p * 0.24 + 0.1 * vec2(sin(p.y * 1.3), cos(p.x * 1.1))).r; tone = vec3(1.03, 1.0, 0.96) * (0.62 + 0.42 * broad + 0.20 * fine2 + 0.14 * swirl); ht = texture2D(uNoise, p * 2.7).g * 0.0018 * k; gloss = -0.30 * smoothstep(0.4, 0.7, swirl);

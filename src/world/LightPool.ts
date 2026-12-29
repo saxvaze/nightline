@@ -181,7 +181,7 @@ export function shadowed(o: THREE.Object3D, cast = true) {
       const g = m.geometry; if (!g.index && g.attributes.color && !(g instanceof THREE.InstancedBufferGeometry) && !Object.keys(g.morphAttributes).length && (g.attributes.position as THREE.BufferAttribute).usage === THREE.StaticDrawUsage) weld(g);
     }
     if (!(mat instanceof THREE.MeshStandardMaterial) || m.userData.noShadow) return;
-    m.receiveShadow = true; m.castShadow = cast && !mat.transparent;
+    m.receiveShadow = true; m.castShadow = cast && !mat.transparent && !mat.userData.noCast; // Leaves leave their shadow to the core inside them
     if (!Object.hasOwn(m, 'onBeforeShadow')) m.onBeforeShadow = solid;
   });
 }
