@@ -144,6 +144,7 @@ const rnd = (k: number) => (Math.random() - 0.5) * 2 * k, some = (a: number, b: 
  * What shots do to a map. The solid boxes have already decided what stops a bullet; this decides what the player
  * sees and hears of it: marks, splinters, breaking glass, dying lamps, smoking cars. It never changes a fight.
  */
+const FOAM = new THREE.Color(0.5, 0.6, 0.6);
 export class Damage {
   readonly surface: HitSurface;
   private list: Breakable[];
@@ -211,6 +212,7 @@ export class Damage {
   shot(o: P3, d: P3, dist: number, wall: RayHit | null, by: Shot): THREE.Vector3 {
     const near = this.map.loose?.shot(o, d, dist, by.power); if (near) this.thrown(near, d, by);
     const at = (t: number) => new THREE.Vector3(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t);
+    if (this.map.water !== undefined && wall && o.y + d.y * dist < this.map.water + 0.1) { const p = at(dist); this.fx.splash(p, FOAM, 1, this.map.water); if (!by.quiet) this.sound.impact('wet', p); return p; }
     let reach = dist;
     if (wall) { // As far as the far side of the box, but no more than a stride into a building
       const b = wall.box; let out = Infinity;

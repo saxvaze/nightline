@@ -233,6 +233,20 @@ export class Enemy {
   /** A jolt of the train knocks them about as well. */
   shove(power: number) { if (this.chase) this.chase.hit(99); else if (this.kind !== 'drone') this.stagger = Math.max(this.stagger, 0.35 + power * 0.35); }
 
+  /** Water is coming: run there with the gun down, and stay behind it for so many seconds. */
+  private haven: { at: Spot; left: number; low: boolean; asked: boolean } | null = null;
+  takeCover(at: Spot, secs: number, low = false) { if (this.dead || this.kind === 'drone') return; this.haven = { at, left: secs, low, asked: false }; this.shots = this.aiming = 0; }
+  get sheltering() { return !this.dead && this.haven !== null; }
+  /** How far it is down behind something, 0 to 1. */
+  get low() { return this.duck; }
+  /** Out of the fight until the water is gone. */
+  private shelter(dt: number, a: Arena) {
+    const h = this.haven!; if (!h.asked) { h.asked = true; this.path = a.map.nav.find(this.pos.x, this.pos.z, h.at.x, h.at.z); this.wantDuck = false; }
+    const p = this.path[0], there = !p && Math.hypot(h.at.x - this.pos.x, h.at.z - this.pos.z) < 1.2, want = p ? Math.atan2(this.pos.x - p.x, this.pos.z - p.z) : Math.PI / 2;
+    this.dashing = !!p; this.wantDuck = there && h.low; this.turn(turnTo(this.yaw, want), 6, dt); this.pitch = damp(this.pitch, 0, 6, dt);
+    if ((h.left -= dt) <= 0) { this.haven = null; this.wantDuck = this.dashing = false; this.path = []; }
+  }
+
   update(dt: number, a: Arena) {
     this.clock += dt;
     if (this.gone) { this.body?.dispose(); return; }
@@ -264,13 +278,14 @@ export class Enemy {
       if (this.alert) for (const e of a.enemies) if (!e.alert && e.group === this.group && e.pos.distanceTo(this.pos) < 24) e.alert = true;
       this.lost = this.sees ? 0 : this.lost + 0.28;
     }
-    if (!this.alert) this.wait(dt, a, dist); else if (this.gaze !== undefined) { this.gaze = undefined; this.odd = null; this.path = []; }
+    if (this.haven) this.gaze = undefined; else if (!this.alert) this.wait(dt, a, dist); else if (this.gaze !== undefined) { this.gaze = undefined; this.odd = null; this.path = []; }
     this.stagger = Math.max(0, this.stagger - dt); this.reel = damp(this.reel, 0, 3.2, dt); if (this.reel < 0.01) this.reel = 0;
     this.recoil = damp(this.recoil, 0, 12, dt);
     this.searching = this.alert && t.alive && a.blind && !this.sees;
     this.goal = this.searching ? this.trail.at ?? this.pos : t.pos;
     this.order = null; if (this.chase && (this.searching || !this.alert || !t.alive)) this.chase.reset();
-    if (this.searching) this.search(dt, a);
+    if (this.haven) this.shelter(dt, a);
+    else if (this.searching) this.search(dt, a);
     else if (this.chase && this.alert && t.alive) this.hunt(dt, a);
     else if (this.alert && t.alive) {
       const want = Math.atan2(-dx, -dz);
@@ -390,7 +405,7 @@ export class Enemy {
     if (this.path.length && this.stagger <= 0 && this.duck < 0.4) {
       const p = this.path[0], dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz);
       if (d < (this.path.length > 1 ? 0.5 : 0.3)) this.path.shift();
-      else { const s = !this.alert ? (this.odd ? CURIOUS : STROLL) : this.spec.speed * (this.busy ? 0.35 : this.vigil ? 0.42 : this.searching ? 0.6 : 1) * this.tempo * arriving(lengthOf(this.pos.x, this.pos.z, this.path, 2)); wx = (dx / d) * s; wz = (dz / d) * s; }
+      else { const s = this.haven ? this.spec.speed * 1.15 * this.tempo : !this.alert ? (this.odd ? CURIOUS : STROLL) : this.spec.speed * (this.busy ? 0.35 : this.vigil ? 0.42 : this.searching ? 0.6 : 1) * this.tempo * arriving(lengthOf(this.pos.x, this.pos.z, this.path, 2)); wx = (dx / d) * s; wz = (dz / d) * s; }
     }
     if (this.order) { wx = this.order.x; wz = this.order.z; }
     for (const e of a.enemies) {

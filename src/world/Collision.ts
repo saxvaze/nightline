@@ -51,8 +51,8 @@ export class CollisionWorld {
     const reach = Math.hypot(dx, dz) + r + 0.01;
     const near = NEAR; near.length = 0;
     for (const b of this.boxes) if (b.enabled && b.maxX > p.x - reach && b.minX < p.x + reach && b.maxZ > p.z - reach && b.minZ < p.z + reach) near.push(b);
-    // A top with too little room above it is a wall, or the roof would push the body out sideways through the side of a train.
-    const cramped = (b: Box) => near.some((c) => c.minY >= p.y + h - 0.01 && c.minY < b.maxY + h - 0.001 && c.maxX > b.minX && c.minX < b.maxX && c.maxZ > b.minZ && c.minZ < b.maxZ && overlaps(p, c, r));
+    // A top with too little room above it is a wall, or the roof would push the body out sideways through the side of a train. The floor itself never is: who stood up beside something low sank through it.
+    const cramped = (b: Box) => b.maxY > this.level + 0.001 && near.some((c) => c.minY >= p.y + h - 0.01 && c.minY < b.maxY + h - 0.001 && c.maxX > b.minX && c.minX < b.maxX && c.maxZ > b.minZ && c.minZ < b.maxZ && overlaps(p, c, r));
     for (let i = 0; i < n; i++) {
       const fromX = p.x, fromZ = p.z, trapped = near.some((b) => b.minY <= p.y + STEP && b.maxY > p.y + STEP && overlaps(p, b, r - 0.05));
       p.x += dx / n; p.z += dz / n;

@@ -58,7 +58,7 @@ export function provingGround(): MissionDef<Game> {
   };
 
   return {
-    id: 'proving-ground', title: 'Proving Ground', map: 'range',
+    id: 'proving-ground', title: 'Proving Ground', map: 'range', next: 'breakwater',
     brief: 'Orison tests its guards in a concrete bowl. The mast in the middle reaches every screen in the country. Hold it until the file is out.',
     kit: { weapon: 'mg', stims: 2, ammo: { mg: { mag: 1, reserve: 0 }, launcher: { mag: 1, reserve: 0 } } },
     objectives: [

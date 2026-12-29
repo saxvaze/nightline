@@ -24,6 +24,8 @@ export interface GameMap {
   readonly theirAim?: number;
   /** How much of a noise is lost here, 0 to 1: a stream, a transformer. Only maps where enemies go by ear have it. */
   muffle?(x: number, z: number): number;
+  /** The height of open water. A shot that goes in splashes and leaves no mark. */
+  readonly water?: number;
   mirror: WetMirror | null;
   /** Things that can be shot to pieces. */
   breakables?: Breakables;

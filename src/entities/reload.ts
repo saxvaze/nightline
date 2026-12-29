@@ -26,6 +26,8 @@ interface Reload {
   /** The magazine is out of sight between these. */
   gone: [number, number];
   sounds: [number, ReloadSound][];
+  /** Fed from a box of belt: how far the lid over the feed is open, and between which moments no belt lies in it. */
+  cover?: Key<number>[]; bare?: [number, number];
 }
 
 /** One line per moment, as shares of the reload time. Rest positions repeat at 0 and 1 so nothing jumps. */
@@ -76,7 +78,23 @@ const launcher: Reload = {
   slide: [[0, 0], [0.115, 0], [0.175, 1.95], [0.21, 1.8], [0.69, 1.8], [0.755, 0], [1, 0]],
   holds: [[0.25, 0.605]], gone: [0.001, 0.255], sounds: [[0.115, 'reload0'], [0.565, 'reload1'], [0.745, 'reload2']],
 };
-export const RELOADS: Record<WeaponId, Reload> = { ...LIGHT, mg, launcher };
+/** The hands do what they do on the Meridian, slower: a bigger magazine and a stiffer bolt. */
+const undertow: Reload = {
+  ...LIGHT.rifle, grab: [-0.006, -0.105, -0.114],
+  gun: LIGHT.rifle.gun.map(([at, x, y, z, rx, ry, rz]) => [at, x * 1.1, y * 0.9, z, rx * 0.9, ry, rz * 0.86] as Key<Six>),
+  hand: LIGHT.rifle.hand.map(([at, x, y, z, ...turn]) => [at, x, y, y === -0.105 ? -0.114 : z, ...turn] as Key<Six>),
+};
+/** Lid up, box off, box on, belt laid in, lid down, bolt back. The hand goes from the top of the gun to its left side and back again. */
+const monsoon: Reload = {
+  rest: [-0.004, -0.072, -0.292], grab: [-0.05, -0.105, -0.142], rack: [-0.081, 0.024, -0.045],
+  fingers: [[0, 'hold'], [0.05, 'open'], [0.1, 'rack'], [0.19, 'rack'], [0.24, 'open'], [0.29, 'mag'], [0.54, 'mag'], [0.58, 'open'], [0.61, 'rack'], [0.67, 'rack'], [0.7, 'open'], [0.82, 'rack'], [0.9, 'rack'], [0.94, 'open'], [1, 'hold']],
+  gun: [[0, ...still], [0.1, -0.03, 0.02, 0.03, 0.14, 0.2, -0.16], [0.2, -0.035, 0.0, 0.04, 0.2, 0.24, -0.24], [0.32, -0.04, 0.03, 0.04, 0.24, 0.3, -0.34], [0.5, -0.04, 0.03, 0.04, 0.24, 0.3, -0.34], [0.54, -0.04, 0.055, 0.035, 0.3, 0.28, -0.3], [0.64, -0.035, 0.0, 0.04, 0.2, 0.24, -0.2], [0.745, -0.03, -0.02, 0.03, 0.1, 0.2, -0.08], [0.8, -0.035, 0.0, 0.02, 0.12, 0.2, 0.06], [0.875, -0.035, 0.0, 0.05, 0.12, 0.2, 0.12], [0.91, -0.03, 0.0, -0.01, 0.05, 0.14, 0.08], [1, ...still]],
+  hand: [[0, -0.004, -0.072, -0.292, 0, 0, 0], [0.09, -0.036, 0.085, 0.03, 0, 0, 0], [0.12, -0.036, 0.085, 0.03, 0, 0, 0], [0.18, -0.036, 0.2, -0.03, 0.2, 0, 0], [0.28, -0.05, -0.105, -0.142, 0, 0, 0], [0.31, -0.052, -0.112, -0.142, 0, 0, 0], [0.39, -0.24, -0.46, 0.0, 0.3, 0.2, 0.4], [0.43, -0.24, -0.46, 0.0, 0.3, 0.2, 0.4], [0.52, -0.056, -0.15, -0.14, 0.05, 0, 0.05], [0.545, -0.05, -0.105, -0.142, 0, 0, 0], [0.6, -0.1, 0.0, -0.12, 0, 0, 0.2], [0.65, -0.062, 0.07, -0.135, 0, 0, 0], [0.7, -0.036, 0.2, -0.03, 0.2, 0, 0], [0.745, -0.036, 0.085, 0.03, 0, 0, 0], [0.82, -0.081, 0.024, -0.045, 0, 0, 0], [0.875, -0.081, 0.024, 0.02, 0, 0, 0], [0.91, -0.09, 0.02, 0.0, 0, 0, 0], [1, -0.004, -0.072, -0.292, 0, 0, 0]],
+  slide: [[0, 0], [0.82, 0], [0.875, 0.065], [0.885, 0.065], [0.9, 0], [1, 0]],
+  holds: [[0.295, 0.548]], gone: [0.39, 0.43], sounds: [[0.115, 'reload0'], [0.3, 'reload0'], [0.54, 'reload1'], [0.65, 'reload1'], [0.742, 'reload1'], [0.895, 'reload2']],
+  cover: [[0, 0], [0.11, 0], [0.18, 1.15], [0.21, 1.05], [0.69, 1.05], [0.745, 0], [1, 0]], bare: [0.28, 0.64],
+};
+export const RELOADS: Record<WeaponId, Reload> = { ...LIGHT, mg, launcher, undertow, monsoon };
 
 /** Value between two moments, easing in and out of each. */
 function track(keys: [number, ...number[]][], k: number): number[] {
@@ -91,6 +109,8 @@ export interface ReloadPose {
   fingers: [from: Fingers, to: Fingers, share: number];
   /** The magazine turns with the hand, about the point where it is held. */
   held: boolean;
+  /** Angle of the lid over the feed, and whether the belt is out of it. */
+  cover: number; bare: boolean;
 }
 
 /** Everything that moves, at a share `k` of the reload. */
@@ -98,7 +118,7 @@ export function reloadPose(id: WeaponId, k: number): ReloadPose {
   const r = RELOADS[id], hand = track(r.hand, k), held = r.holds.some(([a, b]) => k >= a && k <= b);
   let i = 0; while (i < r.fingers.length - 2 && k > r.fingers[i + 1][0]) i++;
   const [a, from] = r.fingers[i], [b, to] = r.fingers[i + 1], t = Math.min(1, Math.max(0, (k - a) / (b - a)));
-  const pose: ReloadPose = { fingers: [from, to, t * t * (3 - 2 * t)], gun: track(r.gun, k), hand, slide: track(r.slide, k)[0], mag: [0, 0, 0, 0, 0, 0], held, magShown: id === 'shotgun' ? held : k < r.gone[0] || k > r.gone[1] };
+  const pose: ReloadPose = { fingers: [from, to, t * t * (3 - 2 * t)], gun: track(r.gun, k), hand, slide: track(r.slide, k)[0], mag: [0, 0, 0, 0, 0, 0], held, magShown: id === 'shotgun' ? held : k < r.gone[0] || k > r.gone[1], cover: r.cover ? track(r.cover, k)[0] : 0, bare: !!r.bare && k > r.bare[0] && k < r.bare[1] };
   if (r.drop !== undefined && k > r.drop && k < r.gone[1]) { const t = (k - r.drop) / 0.15; pose.mag = [0, -0.02 * t - 0.36 * t * t, 0.02 * t, 0.35 * t, 0, 0.25 * t]; } // Falls free
   else if (held) pose.mag = hand;
   return pose;

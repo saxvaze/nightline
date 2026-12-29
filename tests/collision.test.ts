@@ -100,3 +100,14 @@ describe('CollisionWorld', () => {
     expect(w.raycast(body(0, 1, 0), body(0, 0, -1), 50)).toBeNull();
   });
 });
+
+describe('a floor made of a box', () => {
+  it('holds somebody who stands up beside something that hangs over it', () => {
+    for (const under of [1.05, 1.22, 1.6, 1.66]) {
+      const w = new CollisionWorld(); w.floorY = -5; w.add(0, -5, 0, 20, 5, 20); w.add(0, 0, 0, 2, under, 8); w.add(0, under, 0, 2, 0.6, 8);
+      const p = { x: 1.36, y: 0, z: 0 };
+      for (let h = 1; h < 1.9; h += 0.002) w.move(p, -0.02, -0.02, 0, 0.36, h);
+      expect([under, p.y > -0.001, p.x > 1.3]).toEqual([under, true, true]);
+    }
+  });
+});

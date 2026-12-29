@@ -36,8 +36,8 @@ export const SURF = {
   porcelain: [0.2, 0, 0, 2],
 } satisfies Record<string, Surf>;
 
-/** What the weather and the place do to every model: `wet` 0 to 1 for rain on it, `rim` for the light of the sky on its outline. */
-export interface Climate { wet: number; rim: THREE.ColorRepresentation }
+/** What the weather and the place do to every model: `wet` 0 to 1 for rain on it, `rim` for the light of the sky on its outline, `frost` 0 where it never freezes (1 when left out). */
+export interface Climate { wet: number; rim: THREE.ColorRepresentation; frost?: number }
 
 /**
  * One material for every detailed model. The surface type is stored per vertex, so a whole car or a
@@ -46,7 +46,7 @@ export interface Climate { wet: number; rim: THREE.ColorRepresentation }
  */
 export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }); mat.userData.dull = true;
-  const uniforms = { uWet: { value: climate.wet }, uRim: { value: new THREE.Color(climate.rim) } };
+  const uniforms = { uWet: { value: climate.wet }, uRim: { value: new THREE.Color(climate.rim) }, uFrost: { value: climate.frost ?? 1 } };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
@@ -54,7 +54,7 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = surf; vObj = position; vObjN = normal;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec4 vSurf; varying vec3 vObj, vObjN; uniform float uWet; uniform vec3 uRim;
+        varying vec4 vSurf; varying vec3 vObj, vObjN; uniform float uWet, uFrost; uniform vec3 uRim;
         float mHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
         float mNoise(vec3 p) {
           vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); i += 400.0;
@@ -86,7 +86,7 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
         if (wreck > 0.5) {
           float big = mNoise(vObj * 1.3 + 9.0) * 0.5 + mNoise(vObj * 4.7) * 0.32 + mNoise(vObj * 15.0) * 0.18, run = mNoise(vObj * vec3(17.0, 0.9, 17.0)) * steepness;
           rust = smoothstep(0.0, 0.1, big + run * 0.16 + edge * 0.2 + (fine * 0.12) - 0.80 + vSurf.y * 0.52);
-          frost = smoothstep(0.35, 0.95, vObjN.y) * smoothstep(0.34, 0.6, mNoise(vObj * 2.6 + 4.0) * 0.6 + mNoise(vObj * 13.0) * 0.4);
+          frost = uFrost * smoothstep(0.35, 0.95, vObjN.y) * smoothstep(0.34, 0.6, mNoise(vObj * 2.6 + 4.0) * 0.6 + mNoise(vObj * 13.0) * 0.4);
         }
         // Painted sheet: scratches both ways, dirt that ran down it, dust on what faces up
         float scuff = 0.0, grime = 0.0;
@@ -133,7 +133,7 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
         if (wreck > 0.5) {
           float tone = mNoise(vObj * 24.0) * 0.6 + mNoise(vObj * 7.0) * 0.4;
           diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + 0.6 * mNoise(vObj * vec3(3.0, 1.1, 3.0))), mix(vec3(0.045, 0.017, 0.009), vec3(0.30, 0.105, 0.032), smoothstep(0.2, 0.85, tone)) * (0.35 + 0.65 * smoothstep(0.0, 0.06, max(diffuseColor.r, diffuseColor.g))), rust);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.52, 0.64), max(frost * 0.7, 0.16 * smoothstep(0.4, 0.75, mNoise(vObj * 3.3 + 2.0)) * (1.0 - rust)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.52, 0.64), max(frost * 0.7, 0.16 * uFrost * smoothstep(0.4, 0.75, mNoise(vObj * 3.3 + 2.0)) * (1.0 - rust)));
         }
         if (poured > 0.5) {
           float board = mHash(vec3(floor(vObj.y * 5.0), floor((vObj.x + vObj.z) * 0.4), 3.0)), streak = smoothstep(0.42, 0.8, mNoise(vObj * vec3(6.0, 0.35, 6.0)) * 0.65 + mNoise(vObj * vec3(21.0, 0.8, 21.0)) * 0.35) * steepness;
@@ -434,8 +434,12 @@ export class Sculpt {
   /** Applied to everything added after it is set. */
   base: THREE.Matrix4 | null = null;
 
+  /** Set before any part is made: the snow that belongs to a model is left out. */
+  bare = false;
+
   /** `crease` is the angle in degrees above which an edge stays sharp. Shapes with their own normals keep them. */
   add(geo: THREE.BufferGeometry, surf: Surf, color: THREE.ColorRepresentation, at: Place | THREE.Matrix4 = {}, crease = 40): this {
+    if (this.bare && surf === SURF.snow) return this;
     let g = geo;
     if (!g.attributes.normal) g = toCreasedNormals(g, (crease * Math.PI) / 180);
     else g = g.index ? g.toNonIndexed() : g.clone();
@@ -454,6 +458,7 @@ export class Sculpt {
   /** Snow blown against things. A map whose ground can draw it sets `drifts` and gets the bare shapes, so that no seam shows between the two. */
   drifts: THREE.BufferGeometry[] | null = null;
   lay(g: THREE.BufferGeometry, at: THREE.Matrix4): this {
+    if (this.bare) return this;
     if (!this.drifts) return this.add(g, SURF.snow, 0xdde6f5, this.base && at ? this.base.clone().invert().multiply(at) : at, 80);
     this.drifts.push(g.applyMatrix4(at)); return this;
   }

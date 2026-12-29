@@ -8,6 +8,8 @@ import { LATIN, canvas, texture } from '../world/textures';
 import { Arm, grasp, surface, type Hold, type Pose, type Solid } from './hands';
 import { SIGHT, bonsho, lid, raise, ring } from './bonsho';
 import { belt, cicada } from './cicada';
+import { cells, lift, monsoon } from './monsoon';
+import { undertow } from './undertow';
 import { follower, followerAt, magazineRounds, magazineShell, meridian, reticle } from './meridian';
 import { RELOADS, type Fingers } from './reload';
 
@@ -33,7 +35,13 @@ export interface WeaponSpec {
   shove?: number;
   /** It throws a round that flies and blows up, see `rocket.ts`. */
   rocket?: boolean;
+  /** How many people a shot goes on through after the first. */
+  pierce?: number;
+  /** It is steadier on a knee: the share of spread and kick that crouching takes away, on top of what it does for every gun. */
+  brace?: number;
 }
+/** Everybody on the way of a shot whom it really hits, the nearest first. */
+export const met = <T extends { dist: number }>(hits: T[], spec: WeaponSpec): T[] => [...hits].sort((a, b) => a.dist - b.dist).slice(0, 1 + (spec.pierce ?? 0));
 
 export const WEAPONS: Record<WeaponId, WeaponSpec> = {
   pistol: { id: 'pistol', name: 'Kestrel 9', damage: 30, head: 2.4, pellets: 1, gap: 10 / 60, auto: false, mag: 12, maxReserve: 0, reload: 0.92, spread: 0.006, aimSpread: 0.0006, kick: 0.014, endless: true, tracer: '#3fd8ff', zoom: 0.78 },
@@ -42,12 +50,16 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
   rifle: { id: 'rifle', name: 'Meridian', damage: 34, head: 2.45, pellets: 1, gap: 7 / 60, auto: true, mag: 24, maxReserve: 168, reload: 1.5, spread: 0.0105, aimSpread: 0.0009, kick: 0.0098, endless: false, tracer: '#d6ff45', zoom: 0.55 },
   mg: { id: 'mg', name: 'Cicada', damage: 26, head: 1.6, pellets: 1, gap: 3 / 60, auto: true, mag: 1, maxReserve: 0, reload: 1, spread: 0.012, aimSpread: 0.0042, kick: 0.0036, endless: true, tracer: '#5b8cff', zoom: 0.8, weight: 0.8, spin: 0.3, belt: true },
   launcher: { id: 'launcher', name: 'Bonsho', damage: 340, head: 1, pellets: 1, gap: 14 / 60, auto: false, mag: 1, maxReserve: 0, reload: 2.4, spread: 0, aimSpread: 0, kick: 0.052, endless: true, tracer: '#f2f6ff', zoom: 0.72, weight: 0.5, sway: 0.02, shove: 3.4, rocket: true },
+  undertow: { id: 'undertow', name: 'Undertow', damage: 96, head: 2.2, pellets: 1, gap: 26 / 60, auto: false, mag: 8, maxReserve: 56, reload: 1.9, spread: 0.009, aimSpread: 0.0005, kick: 0.03, endless: false, tracer: '#2b6bff', zoom: 0.6, pierce: 1 },
+  monsoon: { id: 'monsoon', name: 'Monsoon', damage: 30, head: 1.7, pellets: 1, gap: 5 / 60, auto: true, mag: 150, maxReserve: 450, reload: 4, spread: 0.017, aimSpread: 0.0062, kick: 0.0062, endless: false, tracer: '#eaf2ff', zoom: 0.76, weight: 0.74, brace: 0.45 },
 };
 /** From this far an aimed shot of the pistol to the head puts a guard down, whatever is left of their health. */
 export const CLEAN_FROM = 16;
 export const WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'shotgun', 'rifle'];
 /** What stands ready on the proving ground, and nowhere else. */
 export const HEAVY_ORDER: WeaponId[] = ['mg', 'launcher'];
+/** What there is on the storm barrier, and nowhere else. The bag went with the first wave. */
+export const SEA_ORDER: WeaponId[] = ['pistol', 'undertow', 'monsoon'];
 
 export interface WeaponModel {
   root: THREE.Group; mag: THREE.Group; slide: THREE.Group;
@@ -70,6 +82,8 @@ export interface WeaponModel {
   open?(by: number): void; aside?: number;
   /** Launcher only: folds its sight up, 0 to 1. */
   fold?(up: number): void;
+  /** Belt-fed machine gun: opens the lid over its feed by an angle, and says whether the belt lies in it. */
+  cover?(by: number, bare: boolean): void;
 }
 
 /** The screen on the back of a gun. Redrawn only when what it says changes. */
@@ -184,7 +198,7 @@ function grain(g: THREE.BufferGeometry) {
 
 /** The barrel points to -z and the origin is the top of the grip. The player mostly sees the left side, the top and the back. */
 export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponModel {
-  const body = new Sculpt(), mag = new Sculpt(), slide = new Sculpt(), beam = WEAPONS[id].tracer, near = hands, print = near ? new Print(id === 'rifle' || id === 'launcher' ? 1024 : 512) : null;
+  const body = new Sculpt(), mag = new Sculpt(), slide = new Sculpt(), beam = WEAPONS[id].tracer, near = hands, print = near ? new Print(id === 'rifle' || id === 'launcher' || id === 'undertow' ? 1024 : 512) : null;
   // A gun on the ground is seen from a distance: plain boxes, fewer sides, no small parts
   body.plain = mag.plain = slide.plain = !near;
   // Edges finer than half a millimetre cannot be seen even in the hand, so those boxes stay sharp too
@@ -222,9 +236,9 @@ export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponM
   const rail = (y: number, z0: number, z1: number, w = 0.021) => { body.box(alu, DARK, 0, y - 0.0012, (z0 + z1) / 2, w * 0.76, 0.0056, z1 - z0, { r: 0.0008 }); const n = Math.floor((z1 - z0) / 0.01); for (let i = 0; i < n; i++) body.box(alu, DARK, 0, y + 0.0028, z0 + 0.005 + i * 0.01, w, 0.0048, 0.0054, { r: 0.0016 }); };
 
   let axis: number | undefined, hot: THREE.BufferGeometry | null = null, handle: Sculpt | null = null, right: [Hold, Solid[]] | null = null, left: Partial<Record<Fingers, [Hold, Solid[]]>> = {};
-  if (id === 'mg' || id === 'launcher') {
+  if (id === 'mg' || id === 'launcher' || id === 'undertow' || id === 'monsoon') {
     const bench = { body, mag, slide, near, beam, print, profile, bar, lathe, pierced, slot, both, mirror, screw, trigger, grip, rail, screen: (at: typeof screen, from: V3) => { screen = at; if (near) counterBox(from); } };
-    if (id === 'mg') ({ muzzle, sight, axis, heat: hot, right, left } = cicada(bench)); else ({ muzzle, sight, heat: hot, handle, right, left } = bonsho(bench));
+    if (id === 'mg') ({ muzzle, sight, axis, heat: hot, right, left } = cicada(bench)); else if (id === 'undertow') ({ muzzle, sight, heat: hot, right, left } = undertow(bench)); else if (id === 'monsoon') ({ muzzle, sight, heat: hot, handle, right, left } = monsoon(bench)); else ({ muzzle, sight, heat: hot, handle, right, left } = bonsho(bench));
   } else if (id === 'pistol') {
     // Slide: a solid rear block, an open port over the barrel, then thin walls with windows
     const half: P2[] = [[-0.0146, 0.0266], [-0.0152, 0.0475], [-0.0112, 0.0582], [-0.0078, 0.0614]];
@@ -428,7 +442,7 @@ export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponM
     const { rest } = RELOADS[id], poses = Object.fromEntries(Object.entries(left).map(([k, [h, s]]) => [k, grasp(-1, h, s)])) as Record<Fingers, Pose>;
     const trigger = grasp(1, ...right); arms = { right: new Arm(m.model, 1, trigger), left: new Arm(m.model, -1, poses.hold), trigger, poses };
     hand.add(arms.left.root); hand.position.set(...rest); root.add(hand, arms.right.root);
-    counter = new Counter(beam, screen[5], id === 'rifle' || id === 'mg' || id === 'launcher' ? 0.8 : 1.35); /* Yellow-green looks twice as bright as violet, white more still */ counter.mesh.position.set(screen[0], screen[1], screen[2]); counter.mesh.rotation.set(screen[3], screen[4], 0, 'YXZ'); root.add(counter.mesh);
+    counter = new Counter(beam, screen[5], id === 'rifle' || id === 'mg' || id === 'launcher' || id === 'monsoon' ? 0.8 : 1.35); /* Yellow-green looks twice as bright as violet, white more still */ counter.mesh.position.set(screen[0], screen[1], screen[2]); counter.mesh.rotation.set(screen[3], screen[4], 0, 'YXZ'); root.add(counter.mesh);
     if (WEAPONS[id].belt) counter.endless(); (id === 'pistol' ? slideGroup : root).add(print!.build());
     // Hot metal round the muzzle after a burst, in the colour of the gun's own energy
     heat = new THREE.Mesh(hot ?? new THREE.CylinderGeometry(vent[1], vent[1] * 0.92, 0.02, 20, 1, true).rotateX(Math.PI / 2).translate(0, muzzle.y, vent[0]), new THREE.MeshBasicMaterial({ color: beam, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); heat.visible = false; (id === 'mg' ? slideGroup : root).add(heat);
@@ -436,6 +450,8 @@ export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponM
   const extra: Partial<WeaponModel> = {};
   if (id === 'mg') { extra.axis = axis; if (hands) { const { mesh, move } = belt(m.model); root.add(mesh); extra.load = move; } }
   if (id === 'launcher') { extra.aside = -SIGHT.x; extra.open = (by) => lid(slideGroup, by); extra.fold = (up) => raise(handleGroup, up); extra.fold(hands ? 0 : 1); if (hands) handleGroup.add((extra.reticle = ring(beam)), print!.onMag(new THREE.PlaneGeometry(1e-5, 1e-5))); }
+  if (id === 'undertow' && hands) { const sees = (extra.reticle = reticle('#9db8ff')); /* Its own blue is too dark to be found in a second */ sees.position.set(0, sight - 0.0004, -0.018); root.add(sees); }
+  if (id === 'monsoon') { extra.cover = (by) => lift(handleGroup, by); extra.cover(0, false); if (hands) { const { mesh, show } = cells(m.model); root.add(mesh); extra.load = show; extra.cover = (by, bare) => { lift(handleGroup, by); mesh.visible = !bare; }; } }
   if (id === 'rifle') {
     extra.handle = handleGroup;
     if (hands) {

@@ -12,25 +12,27 @@ import { BEATS, LastLook, MENU_AT, SKIP_FROM, darkAt, howItEnded, pace, type Kil
 import { HIT, Plunge, SKIP_AFTER, Wake, type OwnEyes } from '../entities/plunge';
 import { Mako } from '../entities/mako';
 import { Player, STILL } from '../entities/Player';
-import { CLEAN_FROM, HEAVY_ORDER, WEAPONS, WEAPON_ORDER, weaponModel, type WeaponSpec } from '../entities/weapons';
+import { CLEAN_FROM, HEAVY_ORDER, SEA_ORDER, WEAPONS, WEAPON_ORDER, met, weaponModel, type WeaponSpec } from '../entities/weapons';
 import { Flight, ROCKET, harmAt, rocketModel } from '../entities/rocket';
 import { RIDE_SECS, TURNS, turnSoon } from '../maps/bargeRide';
 import { buildCity, type CityMap } from '../maps/city';
 import { disposeMap, free, type GameMap } from '../maps/GameMap';
 import { PLACE, buildSkyline, type SkylineMap } from '../maps/skyline';
 import { buildMountain, type MountainMap } from '../maps/mountain';
+import { buildBreakwater, type BreakwaterMap } from '../maps/breakwater';
+import { CROSSES, TIDE, dry, type TidePhase } from '../maps/tide';
 import { buildRange, type RangeMap } from '../maps/range';
 import { buildValley, type ValleyMap } from '../maps/valley';
 import { streamZ } from '../maps/valleyShape';
 import { STORM, StormShake, guardView } from '../maps/storm';
-import { TrainShake } from '../maps/TrainShake';
+import { TrainShake, type ShakeFrame } from '../maps/TrainShake';
 import { buildTrain, type TrainMap } from '../maps/train';
 import { TRAIN_SPEED } from '../maps/trainRoute';
 import { padUnder, type Pad } from '../world/boost';
 import type { Box, P3 } from '../world/Collision';
 import { Damage } from '../world/damage';
 import { surroundings } from '../world/materials';
-import { lerp } from '../world/random';
+import { lerp, smooth } from '../world/random';
 import { shadowed } from '../world/LightPool';
 import type { Walker } from '../world/loose';
 import { FALL_DEPTH, SafeSpot, afterFall } from '../world/falling';
@@ -53,7 +55,12 @@ interface Pickup { kind: 'ammo' | 'stim' | WeaponId; object: THREE.Object3D; pos
 /** Damage is counted in pistol shots when it hits a thing and not a person. */
 const PISTOL = WEAPONS.pistol.damage;
 const STEAM = new THREE.Color('#ffd9b0').multiplyScalar(0.07);
-const MAPS = { city: buildCity, skyline: buildSkyline, train: buildTrain, mountain: buildMountain, valley: buildValley, range: buildRange };
+const MAPS = { city: buildCity, skyline: buildSkyline, train: buildTrain, mountain: buildMountain, valley: buildValley, range: buildRange, breakwater: buildBreakwater };
+/** The guns that belong to a map. */
+const GUNS = { city: WEAPON_ORDER, skyline: WEAPON_ORDER, train: WEAPON_ORDER, mountain: WEAPON_ORDER, valley: WEAPON_ORDER, range: HEAVY_ORDER, breakwater: SEA_ORDER };
+/** What one box of ammunition holds. */
+const BOX = { smg: 34, shotgun: 7, rifle: 24, undertow: 8, monsoon: 60 } as const, FIRST = { smg: 96, shotgun: 18, rifle: 72, undertow: 32, monsoon: 300 } as const;
+const BOXED = Object.keys(BOX) as (keyof typeof BOX)[];
 /** A fall: black after a moment, back on the roof, then the picture returns. */
 const DARK_BY = 0.22, BACK_AT = 0.5, LIGHT_BY = 0.95;
 /** Seconds in which what somebody drops jumps to its place. */
@@ -133,8 +140,8 @@ export class Game {
     this.player = new Player(this.map.mats, {
       fire: (spec, spread, muzzle) => this.fire(spec, spread, muzzle),
       step: (run) => sound.step(this.map.footstep, run),
-      sound: (n) => { if (n === 'land') this.loudly(NOISE.land); if (n === 'empty') sound.empty(); else if (n === 'stim') sound.stim(); else if (n === 'land') { if (this.player.boost && this.player.boost !== 'dash') sound.land(this.map.footstep); else sound.step(this.map.footstep, true); } else if (this.player.weapon === 'launcher') sound.loadShell(Number(n.at(-1)) as 0); else sound.reload(Number(n.at(-1)) as 0, this.player.weapon === 'rifle'); },
-    }, mapOf(def, start?.checkpoint ?? 0) === 'range' ? HEAVY_ORDER : WEAPON_ORDER);
+      sound: (n) => { if (n === 'land') this.loudly(NOISE.land); if (n === 'empty') sound.empty(); else if (n === 'stim') sound.stim(); else if (n === 'pocket') sound.pocket(); else if (n === 'land') { if (this.player.boost && this.player.boost !== 'dash') sound.land(this.map.footstep); else sound.step(this.map.footstep, true); } else if (this.player.weapon === 'launcher') sound.loadShell(Number(n.at(-1)) as 0); else sound.reload(Number(n.at(-1)) as 0, this.player.weapon === 'rifle' || this.player.weapon === 'undertow' || this.player.weapon === 'monsoon'); },
+    }, GUNS[mapOf(def, start?.checkpoint ?? 0)]);
     this.fx = new Effects(this.map.mats.dot);
     sound.prepare(SPACES_OF[mapOf(def, start?.checkpoint ?? 0)]); sound.blocked = (at) => this.wallTo(at);
     this.damage = new Damage(this.map, this.fx, sound); // Before anybody walks in: it only knows what belongs to the map
@@ -154,6 +161,7 @@ export class Game {
     this.player.stims = Math.max(this.player.stims, 1);
     if (this.map.loose) this.map.loose.onKnock = (kind, at, k) => sound.impact(kind, at, k);
     if (this.isRange()) this.map.onDoor = (at, what) => { if (what === 'warns') sound.siren(at); else sound.slam(at, what === 'open'); };
+    if (this.isSea()) this.map.on = (what, at) => { if (what === 'door') sound.slam(at, true); else if (what === 'gate') { sound.slam(at, false); this.jolt = 0.6 * save.data.settings.shake; } else sound.siren(at); };
     if (this.isTrain()) { this.map.distance = 240; this.map.onDoor = () => sound.door(); }
     if (this.isValley()) this.map.onBurst = (at) => { this.explode(at, 7.5, 46); sound.strike(); };
 
@@ -193,7 +201,7 @@ export class Game {
   private cast() {
     const g = new THREE.Group(), { mats } = this.map;
     for (const kind of ['guard', 'heavy', 'drone', 'runner'] as const) g.add(new Enemy(kind, mats, 0, 0, 0, 0).object);
-    if (this.isRange()) g.add(rocketModel(mats.model).root); else { g.add(new Mako(mats, 0, 0, 0).root); for (const id of ['smg', 'shotgun', 'rifle'] as const) g.add(this.pickup(id)); }
+    if (this.isRange()) g.add(rocketModel(mats.model).root); else if (this.isSea()) g.add(this.pickup('undertow'), this.pickup('monsoon')); else { g.add(new Mako(mats, 0, 0, 0).root); for (const id of ['smg', 'shotgun', 'rifle'] as const) g.add(this.pickup(id)); }
     if (this.isSky()) { const ship = new Gunship(mats, new THREE.Vector3()); g.add(ship.root, ship.lights); }
     shadowed(g); g.traverse((o) => { o.frustumCulled = false; }); return g;
   }
@@ -202,6 +210,8 @@ export class Game {
   isMountain(): this is { map: MountainMap } { return 'storm' in this.map; }
   get mountain() { return this.map as MountainMap; }
   isRange(): this is { map: RangeMap } { return 'sent' in this.map; }
+  isSea(): this is { map: BreakwaterMap } { return 'tide' in this.map; }
+  get sea() { return this.map as BreakwaterMap; }
   isValley(): this is { map: ValleyMap } { return 'muffle' in this.map; }
   get valley() { return this.map as ValleyMap; }
   get city() { return this.map as CityMap; }
@@ -303,9 +313,9 @@ export class Game {
     if (spec.belt) { this.burst = this.time - this.lastFed > 0.12 ? 0 : this.burst + 1; this.lastFed = this.time; this.sound.cicada(this.burst); } else this.sound.shot(spec.id);
     this.loudly(NOISE.shot);
     // Smaller when aiming, so the flash never hides what you are shooting at.
-    this.fx.muzzle(muzzle, base, spec.tracer, { pistol: 0.6, smg: 0.5, shotgun: 0.8, rifle: 0.62, mg: 0.62, launcher: 1 }[spec.id] * (1 - this.player.aim * (spec.id === 'rifle' ? 0.8 : 0.65)), { pistol: 22, smg: 13, shotgun: 34, rifle: 7 * (1 - this.player.aim * 0.6), mg: 12, launcher: 40 }[spec.id]);
+    this.fx.muzzle(muzzle, base, spec.tracer, { pistol: 0.6, smg: 0.5, shotgun: 0.8, rifle: 0.62, mg: 0.62, launcher: 1, undertow: 1.15, monsoon: 0.78 }[spec.id] * (1 - this.player.aim * (spec.id === 'rifle' || spec.id === 'undertow' ? 0.8 : 0.65)), { pistol: 22, smg: 13, shotgun: 34, rifle: 7 * (1 - this.player.aim * 0.6), mg: 12, launcher: 40, undertow: 34 * (1 - this.player.aim * 0.6), monsoon: 11 }[spec.id]);
     // Seen through the sight of the rifle, a beam that began at the muzzle would cross the target
-    const tail = spec.id === 'rifle' ? this.player.aim * 7 : 0;
+    const tail = spec.id === 'rifle' || spec.id === 'undertow' ? this.player.aim * 7 : 0;
     this.stats.shots++;
     const dealt = new Map<Enemy, { amount: number; head: boolean }>();
     for (let i = 0; i < spec.pellets; i++) {
@@ -313,10 +323,13 @@ export class Game {
       const d = base.clone().addScaledVector(right, Math.cos(a) * k).addScaledVector(up, Math.sin(a) * k).normalize();
       const wall = this.map.collision.raycast(o, d, 160);
       let dist = wall?.dist ?? 160, target: Enemy | null = null, head = false;
-      for (const e of this.enemies) { const h = e.hitTest(o, d, dist); if (h) { dist = h.dist; target = e; head = h.head; } }
+      const all: { dist: number; head: boolean; e: Enemy }[] = []; for (const e of this.enemies) { const h = e.hitTest(o, d, dist); if (!h) continue; if (spec.pierce) all.push({ ...h, e }); else { dist = h.dist; target = e; head = h.head; } }
+      // Through the first and into the next: the last one hit is where the shot ends
+      const way = met(all, spec), through = way.slice(0, -1), last = way.at(-1); if (last) { dist = last.dist; target = last.e; head = last.head; }
+      for (const h of through) { const at = o.clone().addScaledVector(d, h.dist), was = dealt.get(h.e) ?? { amount: 0, head: false }; dealt.set(h.e, { amount: was.amount + this.worth(spec, h.dist, h.head, h.e), head: was.head || h.head }); this.fx.bodyHit(at, d.clone().negate(), this.middle(h.e), spec.tracer, h.head); }
       const hull = this.ship?.hitTest(o, d, dist); if (hull) { dist = hull.dist; target = null; }
       const end = hull ? o.clone().addScaledVector(d, dist) : this.damage.shot(o, d, dist, target ? null : wall, { tint: spec.tracer, power: spec.damage / PISTOL, mine: true, quiet: i > 0 });
-      if (target && head && spec.pellets === 1 && !spec.belt && this.showcase(target, spec, o, end, this.worth(spec, dist, true, target))) continue;
+      if (target && head && spec.pellets === 1 && !spec.belt && !through.length && this.showcase(target, spec, o, end, this.worth(spec, dist, true, target))) continue;
       if (spec.pellets === 1 || i % 3 === 0) this.fx.tracer(tail ? muzzle.clone().lerp(end, Math.min(0.35, tail / Math.max(1, dist))) : muzzle, end, spec.tracer);
       if (hull) this.hitShip(hull.part, spec, end, d);
       else if (target) {
@@ -372,7 +385,7 @@ export class Game {
 
   /** Damage of one hit. */
   private worth(spec: WeaponSpec, dist: number, head: boolean, e: Enemy) {
-    const fall = spec.id === 'shotgun' ? Math.max(0.25, 1 - Math.max(0, dist - 6) / 16) : spec.id === 'rifle' ? Math.max(0.8, 1 - Math.max(0, dist - 60) / 250) : Math.max(0.6, 1 - Math.max(0, dist - 30) / 60), n = spec.damage * fall * (head ? spec.head : 1);
+    const fall = spec.id === 'shotgun' ? Math.max(0.25, 1 - Math.max(0, dist - 6) / 16) : spec.id === 'rifle' ? Math.max(0.8, 1 - Math.max(0, dist - 60) / 250) : spec.id === 'undertow' ? Math.max(0.9, 1 - Math.max(0, dist - 60) / 250) : Math.max(0.6, 1 - Math.max(0, dist - 30) / 60), n = spec.damage * fall * (head ? spec.head : 1);
     return head && spec.id === 'pistol' && e.kind === 'guard' && dist >= CLEAN_FROM && this.player.aim > 0.5 ? Math.max(n, e.health) : n;
   }
 
@@ -471,10 +484,13 @@ export class Game {
     const roll = Math.random(), low = this.player.health < 45 || this.player.stims === 0;
     const from = this.middle(e);
     if (this.isRange()) { if (e.kind === 'heavy' || roll < (low ? 0.2 : 0.06)) this.drop('stim', p.x, p.z, 0, from); return; } // Nothing here needs ammunition
+    if (this.isSea() && this.map.boats.some((q) => q.state !== 'away')) { if (e.kind === 'heavy' || roll < (low ? 0.2 : 0.07)) this.drop('stim', p.x, p.z, this.floorOf(p), from); else if (roll < 0.36) this.drop('ammo', p.x, p.z, this.floorOf(p), from); return; }
     if (e.kind === 'heavy') { this.drop('stim', p.x, p.z, 0, from); this.drop('ammo', p.x + 0.5, p.z + 0.4, 0, from); }
     else if (roll < (low ? 0.34 : 0.14)) this.drop('stim', p.x, p.z, 0, from);
     else if (roll < 0.8) this.drop('ammo', p.x, p.z, 0, from);
   }
+
+  private floorOf(p: { x: number; z: number }) { return this.isSea() ? this.map.floorAt(p.x, p.z) : 0; }
 
   private enemyFire(e: Enemy, from: THREE.Vector3, hit: boolean) {
     const aim = this.player.eye().add(new THREE.Vector3(0, -0.22, 0));
@@ -533,6 +549,7 @@ export class Game {
       if (storm.update(dt) === 'soon') sound.gale(STORM.warn);
       this.frame = this.wind.update(dt, { strength: this.map.indoors(player.pos.x, player.pos.z) ? 0 : storm.strength, moving: Math.min(1, player.speed / 4), brace: player.crouch, sheltered: this.map.sheltered(player.pos), exposure: this.map.exposure(player.pos.x, player.pos.z), amount: set.shake });
     }
+    if (this.isSea()) this.frame = this.swept(dt);
     this.jolt = Math.max(0, this.jolt - dt * 3);
     const waits = !!this.feat || !!this.scene || this.landed, was = this.scene?.t ?? 0; this.feat?.update(real); this.scene?.update(real);
     if (this.scene instanceof Plunge && was < HIT && this.scene.t >= HIT) { this.sound.drop('snow'); this.sound.strike(); } this.shelling(dt);
@@ -577,6 +594,43 @@ export class Game {
     sound.update(dt);
   }
 
+  /** 1 when a wave has just thrown the player over, 0 once they stand again. */
+  private down = 0;
+  /** The sea: its siren, who runs for a dry place, and what the wave does to everybody it meets. */
+  private swept(dt: number): ShakeFrame {
+    const m = this.sea, { tide } = m, p = this.player, { sound } = this, shake = this.save.data.settings.shake; if (this.feat || this.scene) return STILL;
+    // Nobody should get into the sea, but whoever does must not stay there
+    this.safe.note(p.pos, p.grounded, m.collision);
+    if (p.pos.y < -2.2 && p.alive) { const at = this.safe.at, home = this.runner.current?.spawn; this.falls++; sound.soaked(); this.hurtGlow = 0.5; p.health = afterFall(p.health); if (at && m.nav.isFree(at.x, at.z)) p.place(at); else if (home) p.place(home); }
+    tide.update(dt); const said = tide.phase === this.water ? null : (this.water = tide.phase); // Compared, not returned: a mission may have called this wave
+    if (said === 'soon') {
+      for (const h of [...m.horns].sort((a, b) => Math.abs(a.z - p.pos.z) - Math.abs(b.z - p.pos.z)).slice(0, 2)) sound.wail(h, TIDE.warn - 0.4);
+      const taken: { x: number; z: number }[] = [];
+      for (const e of this.enemies) { // About half of them think of it in time
+        if (e.dead || e.kind === 'drone' || e.kind === 'heavy' || !m.wet(e.pos.x, e.pos.z) || Math.random() > 0.62) continue;
+        const spot = m.refuges.filter((q) => Math.hypot(q.x - e.pos.x, q.z - e.pos.z) < 13 && !taken.some((t) => Math.hypot(t.x - q.x, t.z - q.z) < 0.9) && Math.hypot(q.x - p.pos.x, q.z - p.pos.z) > 1.6).sort((a, b) => Math.hypot(a.x - e.pos.x, a.z - e.pos.z) - Math.hypot(b.x - e.pos.x, b.z - e.pos.z))[0];
+        if (spot) { taken.push(spot); e.takeCover(spot, TIDE.warn + CROSSES * 0.72, spot.low); }
+      }
+    }
+    if (tide.phase === 'soon' && tide.left <= 1.9 && !this.roars) { this.roars = true; sound.wave(1.9 + (TIDE.from + 16 < 0 ? 0.9 : 0), m.surge); } if (said === 'wave') this.roars = false;
+    if (tide.front !== null) {
+      if (this.exposed && tide.passes(p, p.pos.x) && m.wet(p.pos.x, p.pos.z) && !dry(m.collision, p.pos, p.crouch)) {
+        this.down = 1; p.vel.set(TIDE.shove, 2.4, p.vel.z * 0.3); p.grounded = false; p.boost = null; this.jolt = Math.max(this.jolt, 0.9 * shake); sound.soaked();
+        const harm = Math.min(TIDE.hurt, (p.health - TIDE.least) / (this.save.data.settings.easy ? 0.6 : 1)); if (harm > 0) this.wound(harm, { x: p.pos.x - 6, y: p.pos.y, z: p.pos.z }, 'guard');
+      }
+      for (const e of this.enemies) {
+        if (e.dead || e.kind === 'drone' || !tide.passes(e, e.pos.x) || !m.wet(e.pos.x, e.pos.z) || dry(m.collision, e.pos, e.low)) continue;
+        if (e.kind === 'heavy') { e.shove(1.6); continue; }
+        e.damage(999, { x: e.pos.x - 5, y: 0, z: e.pos.z }); e.fling({ x: 1, y: 0, z: (Math.random() - 0.5) * 0.3 }, 1.9); this.stats.kills++; this.loot(e);
+      }
+      if (tide.passes(m, p.pos.x)) m.loose?.loose.jerk(p.pos, 18, 2.2, 0, 0.8);
+    }
+    this.down = Math.max(0, this.down - dt * 0.95); if (this.down <= 0) return STILL;
+    const k = Math.sin(Math.min(1, (1 - this.down) * 4) * 1.5708) * smooth(0, 0.55, this.down) * shake;
+    return { ...STILL, roll: -0.42 * k, pitch: -0.1 * k, y: -0.95 * k, spread: 0.02 * this.down };
+  }
+  private roars = false;
+  private water: TidePhase = 'calm';
   private aimed = 0;
   private carried: WeaponId | null = null;
   /** Touch screens only: makes up for what a thumb cannot do, and fires by itself if that is what the player chose. */
@@ -687,6 +741,9 @@ export class Game {
       s.bed('wind', inside ? 0.03 : 0.075, inside ? 260 : 430); s.bed('rain', near * near * 0.3, 2400); s.bed('hum', this.map.hum(pos) * 0.9 + (inside ? 0.18 : 0)); s.bed('rail', this.map.train === 'coming' ? 0.45 * this.map.nearing : 0, 170);
     } else if (this.isRange()) {
       s.place(spaceAt('range', !this.map.within(this.player.pos.x, this.player.pos.z))); s.bed('wind', 0.12, 400); s.bed('hum', 0.3 + this.map.sent * 0.5);
+    } else if (this.isSea()) {
+      const { pos } = this.player, m = this.map, inside = m.indoors(pos.x, pos.z), post = inside && pos.z > -40, near = m.tide.front === null ? 0 : Math.max(0, 1 - Math.abs(m.tide.front - pos.x) / 24);
+      s.place(post ? 'hut' : spaceAt('breakwater', inside)); s.bed('wind', inside ? 0.05 : 0.17, inside ? 240 : 520); s.bed('rain', inside ? 0.03 : 0.085, inside ? 700 : 2600); s.bed('rail', (inside ? 0.16 : 0.3) + near * 0.35, 150 + near * 240); s.bed('hum', inside && !post ? (m.running ? 0.85 : 0.25) : 0.08);
     } else { s.place('street'); s.bed('rain', 0.07); s.bed('hum', 0.35); }
   }
 
@@ -699,10 +756,9 @@ export class Game {
       let text = '';
       if (p.kind === 'stim') { if (pl.giveStim()) text = this.input.touch ? 'Med stim' : 'Med stim  [Q]'; }
       else if (p.kind === 'ammo') {
-        const id = (['smg', 'shotgun', 'rifle'] as const).filter((w) => pl.ammo[w] && pl.ammo[w]!.reserve < WEAPONS[w].maxReserve).sort((a, b) => pl.ammo[a]!.reserve / WEAPONS[a].maxReserve - pl.ammo[b]!.reserve / WEAPONS[b].maxReserve)[0];
-        if (id && pl.give(id, { smg: 34, shotgun: 7, rifle: 24 }[id])) text = `${WEAPONS[id].name} ammo`;
-        else if (!pl.ammo.smg && !pl.ammo.shotgun && !pl.ammo.rifle) text = '';
-      } else { const isNew = !pl.ammo[p.kind]; if (pl.give(p.kind, p.kind === 'smg' ? 96 : p.kind === 'rifle' ? 72 : 18)) text = isNew ? `New weapon: ${WEAPONS[p.kind].name}` : `${WEAPONS[p.kind].name} ammo`; }
+        const id = BOXED.filter((w) => pl.ammo[w] && pl.ammo[w]!.reserve < WEAPONS[w].maxReserve).sort((a, b) => pl.ammo[a]!.reserve / WEAPONS[a].maxReserve - pl.ammo[b]!.reserve / WEAPONS[b].maxReserve)[0];
+        if (id && pl.give(id, BOX[id])) text = `${WEAPONS[id].name} ammo`;
+      } else { const isNew = !pl.ammo[p.kind]; if (pl.give(p.kind, FIRST[p.kind as keyof typeof FIRST] ?? 18)) text = isNew ? `New weapon: ${WEAPONS[p.kind].name}` : `${WEAPONS[p.kind].name} ammo`; }
       if (!text) continue;
       this.toast(text); this.sound.pickup(); this.map.scene.remove(p.object); this.pickups.splice(i, 1);
     }
@@ -769,6 +825,7 @@ export class Game {
       else this.hud.quietLine();
     }
     if (this.isValley()) this.hud.ear(this.noise, this.suspected, this.enemies.some((e) => e.alert && !e.dead));
+    if (this.isSea()) { const { tide } = this.map, q = p.pos; if (tide.plan === 'off' && tide.phase === 'calm') this.hud.quietLine(); else this.hud.tide(tide.phase, tide.left, !this.map.wet(q.x, q.z) || dry(this.map.collision, q, p.crouch)); }
     if (this.isMountain()) this.hud.storm(this.map.storm.phase, this.map.storm.left);
     const a = p.ammo[p.weapon]!;
     this.hud.update(dt, {
