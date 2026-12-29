@@ -1,3 +1,4 @@
+import { INJECT } from '../entities/inject';
 import * as THREE from 'three';
 import type { App } from '../core/App';
 import type { WeaponId } from '../core/Save';
@@ -7,7 +8,7 @@ import { PROWL, RAISE_A, RAISE_B, RUNNER, SPRINT, STAND, slash } from '../entiti
 import { Mako } from '../entities/mako';
 import { droneModel } from '../entities/drone';
 import { STILL } from '../entities/Player';
-import { WEAPONS, WEAPON_ORDER, weaponModel } from '../entities/weapons';
+import { SEA_ORDER, WEAPONS, WEAPON_ORDER, weaponModel } from '../entities/weapons';
 import { carModel, motorbike, type CarKind } from '../world/cars';
 import { makeMaterials, neonEnvironment } from '../world/materials';
 import { flyerModel, type FlyerKind } from '../world/flyers';
@@ -58,7 +59,7 @@ export function makeLook(app: App) {
       const key = new THREE.PointLight('#ffd9a8', 60, 30, 1.7), rim = new THREE.PointLight('#58c8ff', 50, 30, 1.7);
       key.position.set(-3, 4, 4); rim.position.set(4, 3, -3.5); scene.add(key, rim, new THREE.HemisphereLight(0x4a62a0, 0x1a0f1c, 1.1));
       // A floor to stand on and one hard light, so shape and shadow can be judged. Guns float.
-      const flat = what === 'guns' || what === 'drone' || what === 'pistol' || what === 'smg' || what === 'shotgun' || what === 'rifle' || what === 'mg' || what === 'launcher' || what === 'flyers', sun = new THREE.SpotLight('#fff1de', 420, 40, 0.7, 0.5, 1.8);
+      const flat = what === 'guns' || what === 'drone' || what in WEAPONS || what === 'flyers', sun = new THREE.SpotLight('#fff1de', 420, 40, 0.7, 0.5, 1.8);
       sun.position.set(-5, 8, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.02; sun.shadow.bias = -0.0004; scene.add(sun, sun.target); if (flat) sun.intensity = 160;
       if (!flat) { const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshStandardMaterial({ color: 0x3c424d, roughness: 0.55, metalness: 0 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.002; scene.add(floor); }
       scene.background = new THREE.Color(0x2a303b);
@@ -68,11 +69,11 @@ export function makeLook(app: App) {
       if (what === 'cars') { row.push(...(['coupe', 'sedan', 'hatch', 'wedge', 'van'] as const).map(car)); gap = 3.4; size = 2.4; }
       else if (what === 'people') { row.push(...GUARDS.map((l) => humanoid(mats, l)), humanoid(mats, HEAVY), humanoid(mats, RUNNER), (() => { const m = new Mako(mats, 0, 0, 0, 0); m.update(0.03, { eye: new THREE.Vector3(0, 1.6, -4), line: null, threat: null }); return m.root; })()); gap = 1.05; eye = 0.95; size = 1.05; }
       else if (what === 'runner') { row.push(...[STAND, PROWL, SPRINT, RAISE_A, slash(0, 0.5), slash(0, 1), RAISE_B, slash(1, 0.5)].map((p) => humanoid(mats, RUNNER, p))); gap = 1.15; eye = 0.95; size = 1.05; }
-      else if (what === 'guns') { row.push(...WEAPON_ORDER.map((w) => weaponModel(w, mats, false).root)); gap = 0.7; eye = 0; size = 0.3; }
+      else if (what === 'guns') { row.push(...[...WEAPON_ORDER, ...SEA_ORDER.slice(1)].map((w) => weaponModel(w, mats, false).root)); gap = 0.7; eye = 0; size = 0.3; }
       else if (what === 'props') { row.push(prop((s) => roadBarrier(s, 0, 0, false, 3)), prop((s) => shieldBarrier(s, 0, 0, false)), prop((s) => crate(s, 'case', 0, 0, 0, 1.6, 1.1, 1.2, 0x2f5a4c)), prop((s) => crate(s, 'wood', 0, 0, 0, 1.4, 1.3, 1.4, 0x7a5230)), prop((s) => vendingMachine(s, 0, 0, 0, '#35e0ff', 2)), (() => { let g!: THREE.BufferGeometry; const o = prop((s) => planter(s, 0, 0, 5, (q) => { g = q; })); o.add(new THREE.Mesh(g, foliageMaterial())); return o; })(), prop((s) => motorbike(s, 0, 0, 0, 0.5, 0x8f1420, '#35e0ff'))); gap = 3; size = 2.4; }
       else if (what === 'flyers') { row.push(...(['courier', 'taxi', 'police', 'racer', 'sedan', 'bus', 'hauler'] as FlyerKind[]).map((k) => { const g = new THREE.Group(); g.add(new THREE.Mesh(flyerModel(k), mats.model)); return g; })); gap = 5; eye = 1; size = 4; }
       else if (what === 'drone') { row.push(droneModel(mats)); eye = 0; size = 0.5; }
-      else if (what === 'pistol' || what === 'smg' || what === 'shotgun' || what === 'rifle' || what === 'mg' || what === 'launcher') { row.push(weaponModel(what as WeaponId, mats, true).root); eye = 0; size = what === 'mg' || what === 'launcher' ? 0.4 : 0.25; }
+      else if (what in WEAPONS) { row.push(weaponModel(what as WeaponId, mats, true).root); eye = 0; size = what === 'mg' || what === 'launcher' || what === 'monsoon' ? 0.4 : 0.25; }
       else if (what === 'army' || what === 'power' || EXHIBITS[what]) { const names = EXHIBITS[what] ? [what] : Object.keys(EXHIBITS).filter((k) => EXHIBITS[k].group === what); gap = Math.max(...names.map((k) => EXHIBITS[k].wide)) * 0.8; row.push(...names.map((k) => prop((s) => EXHIBITS[k].draw(s)))); size = gap * 0.55; eye = 1.1; }
       else { row.push(car(what as CarKind)); size = 1.4; }
       row.forEach((o, i) => { o.position.x += (i - (row.length - 1) / 2) * gap; o.rotation.y = turn; scene.add(o); });
@@ -87,13 +88,14 @@ export function makeLook(app: App) {
       if (app.game) app.game.player.rig.visible = false; app.view.setScene(scene, null, []); hold(() => aim(from, to, o.fov ?? 50)); return tris;
     },
     /** Your own hands during a mission: `reload` from 0 to 1, `aim` from 0 to 1, or a sprint at some point of a stride. */
-    hands(id: WeaponId, o: { reload?: number; aim?: number; sprint?: number; stride?: number; at?: V; yaw?: number; pitch?: number } = {}) {
+    hands(id: WeaponId, o: { reload?: number; aim?: number; sprint?: number; stride?: number; stim?: number; at?: V; yaw?: number; pitch?: number } = {}) {
       const g = app.game!, p = g.player as unknown as Record<string, number>, kit = g.player;
       kit.ammo[id] ??= { mag: id === 'rifle' ? 17 : 6, reserve: 40 }; kit.weapon = id; kit.rig.visible = true;
       if (o.at) kit.pos.set(...o.at);
       kit.yaw = o.yaw ?? kit.yaw; kit.pitch = o.pitch ?? 0;
       hold((dt) => {
         p.swap = p.kickBack = p.recoil = p.thud = 0; p.aim = o.aim ?? 0; p.sprint = o.sprint ?? 0; p.stride = o.stride ?? 0; kit.grounded = true; kit.vel.set(0, 0, o.sprint ? 7 : 0);
+        p.stimAnim = o.stim ? INJECT.secs * (1 - o.stim) : 0;
         p.reloadLeft = o.reload ? kit.spec.reload * (1 - o.reload) : 0;
         g.map.update(dt, time, kit.eye()); kit.pose(0, app.view.camera, app.save.data.settings, STILL); app.view.camera.updateMatrixWorld(true);
       });

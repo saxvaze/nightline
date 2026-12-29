@@ -103,7 +103,7 @@ export function buildRange(renderer: THREE.WebGLRenderer): RangeMap {
   const nav = new NavGrid(world, { minX: -54, maxX: 54, minZ: -54, maxZ: 54 }, 0.6, floorAt), tint = new THREE.Color();
   let sent = 0, hostile = false, shown = -1;
   const map: RangeMap = {
-    scene, collision: world, nav, lights, mats, pads, mirror: null, loose: litter, unmirrored: [], tint: [0.98, 1, 1.05], footstep: 'metal', reach: 30, theirAim: 0.6, probe: { at: new THREE.Vector3(0, 4.4, 3), power: 0.8 },
+    scene, collision: world, nav, lights, mats, pads, mirror: null, loose: litter, unmirrored: [], tint: [0.98, 1, 1.05], footstep: 'metal', reach: 30, theirAim: 0.59, probe: { at: new THREE.Vector3(0, 4.4, 3), power: 0.8 },
     within: (x, z) => within(x, z), doors, plug: new THREE.Vector3(0, DECK.y + 1, 0),
     get sent() { return sent; }, set sent(q) { sent = q; }, get hostile() { return hostile; }, set hostile(q) { hostile = q; },
     door(no, state, atOnce = false) {

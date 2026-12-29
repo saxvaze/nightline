@@ -36,6 +36,7 @@ You are a courier. Paracetamol, a fixer, has data that proves the Orison Group i
 | 5 | Whiteout | Mountain | First playable; follows Northbound |
 | 6 | Treeline | Mountain, then valley | First playable; design in `2026-12-26-treeline-design.md` |
 | 7 | Proving Ground | The range behind the power station | First playable; design in `2026-12-27-proving-ground-design.md` |
+| 8 | Breakwater | The storm barrier, home | First playable; design in `2026-12-29-breakwater-design.md` |
 
 ### Dead Drop
 Walk from the alley to the noodle bar, talk to Paracetamol, survive the ambush, fight up the avenue, pull the data in the plaza while it is attacked, reach the station gates.

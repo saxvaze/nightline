@@ -1,5 +1,6 @@
 import { pageSize } from '../core/device';
 import type { StormPhase } from '../maps/storm';
+import type { TidePhase } from '../maps/tide';
 import type { Surface } from '../maps/trainRoute';
 import { el } from './dom';
 import type { TouchPad } from './TouchPad';
@@ -108,6 +109,12 @@ export class Hud {
     const [jp, en] = found ? ['発見', 'They have found you'] : suspected > 0.05 ? ['気配', 'Somebody heard you'] : metres < 3 ? ['静か', metres < 0.5 ? 'Silent' : 'Quiet'] : metres < 12 ? ['足音', 'Heard close by'] : ['騒音', 'Heard far off'], key = jp + en;
     if (key === this.last) return;
     this.last = key; this.lineEl.className = `line on${!found && suspected > 0.05 ? ' soon' : ''}`; this.lineEl.replaceChildren(el('b', '', jp), el('span', '', en));
+  }
+  /** Barrier only: the sea. Counts down to a wave. `dry` is how the player stands. */
+  tide(phase: TidePhase, left: number, dry: boolean) {
+    const secs = Math.max(1, Math.ceil(left)), key = `${phase}${phase === 'soon' ? secs : ''}${dry}`; if (key === this.last) return;
+    this.last = key; this.lineEl.className = `line on${phase === 'calm' ? '' : ' soon'}`;
+    this.lineEl.replaceChildren(...(phase === 'calm' ? [el('b', '', '荒海'), el('span', '', 'Rough sea')] : [el('b', '', '高波'), el('span', '', phase === 'soon' ? `Wave in ${secs}` : 'Wave'), el('em', '', dry ? 'You are safe here' : 'Get behind a wall')]));
   }
   /** Mountain only: the weather. Counts down to a gust, and then to the end of it. */
   storm(phase: StormPhase, left: number) {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { gait } from '../src/entities/gait';
 import { RELOADS, reloadPose } from '../src/entities/reload';
 import { followerAt, magazineRounds } from '../src/entities/meridian';
-import { HEAVY_ORDER, WEAPONS, WEAPON_ORDER } from '../src/entities/weapons';
+import { HEAVY_ORDER, SEA_ORDER, WEAPONS, WEAPON_ORDER } from '../src/entities/weapons';
 
 const size = (g: ReturnType<typeof gait>) => Math.max(...Object.values(g).map(Math.abs));
 const worst = (walk: number, run: number, shake: number, key?: 'x' | 'y' | 'roll' | 'pitch' | 'yaw') =>
@@ -40,7 +40,7 @@ describe('the rifle', () => {
 });
 
 describe('reloading', () => {
-  const loaded = [...WEAPON_ORDER, ...HEAVY_ORDER.filter((id) => !WEAPONS[id].belt)];
+  const loaded = [...WEAPON_ORDER, ...HEAVY_ORDER.filter((id) => !WEAPONS[id].belt), ...SEA_ORDER.filter((id) => id !== 'pistol')];
   it('leaves a gun alone that is fed by a belt', () => {
     const what = (k: number) => { const { gun, hand, slide, held, magShown } = reloadPose('mg', k); return { gun, hand, slide, held, magShown }; }, still = what(0); for (const k of [0.2, 0.5, 0.9, 1]) expect(what(k)).toEqual(still);
     expect(still.gun.every((v) => v === 0) && still.slide === 0 && still.magShown).toBe(true); expect(RELOADS.mg.sounds).toEqual([]);
@@ -68,4 +68,15 @@ describe('reloading', () => {
     const t = RELOADS[id].sounds.map((s) => s[0]);
     expect(t).toEqual([...t].sort((a, b) => a - b)); expect(t.at(-1)).toBeLessThan(1);
   });
+});
+
+describe('the guns of the barrier', () => {
+  const { undertow, monsoon, rifle } = WEAPONS;
+  it('Undertow: slow and heavy, one shot for a guard, and through him into the next', () => {
+    expect(undertow.damage).toBeGreaterThan(82); expect(undertow.pierce).toBe(1); expect(undertow.gap).toBeGreaterThan(rifle.gap * 2); expect(undertow.auto).toBe(false);
+  });
+  it('Monsoon: a crowd falls before its box is empty, but one far target is work for the rifle', () => {
+    expect(monsoon.mag * monsoon.damage).toBeGreaterThan(82 * 24); expect(monsoon.damage / monsoon.gap).toBeGreaterThan((undertow.damage / undertow.gap) * 1.4); expect(monsoon.aimSpread).toBeGreaterThan(undertow.aimSpread * 8); expect(monsoon.reload).toBeGreaterThan(undertow.reload * 1.8);
+  });
+  it('makes both fire in whole sixtieths of a second', () => { for (const g of [undertow, monsoon]) expect(Math.abs(g.gap * 60 - Math.round(g.gap * 60))).toBeLessThan(1e-9); });
 });

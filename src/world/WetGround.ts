@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { noiseTexture } from './textures';
 
 /** What people walk on. Each draws its own joints, wear and dirt, and says where water collects. Shapes are worked out per pixel, so they stay sharp underfoot. */
-export type GroundKind = 'street' | 'pavement' | 'felt' | 'plate' | 'poured' | 'garden' | 'plain';
+export type GroundKind = 'street' | 'pavement' | 'felt' | 'plate' | 'poured' | 'garden' | 'barrier' | 'plain';
 
 /** Every kind sets: `tone` (multiplies the colour), `ht` (height in metres), `rut` (more or less water), `gloss` (roughness), `dye` (paint of its own, with its strength in w). `p` is metres on the map. */
 const GROUND: Record<GroundKind, string> = {
@@ -51,6 +51,25 @@ const GROUND: Record<GroundKind, string> = {
     float k = near2; vec2 c = p / 0.075; vec2 id = floor(c), f = fract(c) - 0.5; if (mod(id.x + id.y, 2.0) > 0.5) f = vec2(-f.x, f.y); vec2 r = vec2(f.x + f.y, f.y - f.x) * 0.7071; float stud = 1.0 - smoothstep(0.75, 1.0, length(r / vec2(0.44, 0.115))); vec2 s = abs(fract(p / vec2(2.0, 1.6)) - 0.5) * vec2(2.0, 1.6); float seam = smoothstep(0.006, 0.0, min(1.0 - s.x, 0.8 - s.y)), rust = texture2D(uNoise, p * 0.31).r * 0.7 + texture2D(uNoise, p * 1.7).g * 0.3;
     tone = vec3(0.95, 1.0, 1.05) * (0.82 + 0.3 * texture2D(uNoise, p * 0.09).r) * (1.0 + 0.35 * stud * k); ht = 0.0035 * stud * k - 0.006 * seam; gloss = -0.28 - 0.2 * stud * k; float worn = smoothstep(0.52, 0.60, rust); tone = mix(tone, vec3(1.05, 0.56, 0.32), worn * 0.7); gloss += 0.35 * worn; tone *= 1.0 - 0.7 * seam;
     vec2 bolt = vec2(1.0 - s.x, 0.8 - s.y) - 0.07; float b = length(bolt); if (b < 0.022) { tone *= 1.3; ht += 0.004; }`,
+  barrier: /* glsl */`
+    // The storm barrier: old slabs that the sea has washed for forty years, drains across, weed towards the west. In the hall a painted floor
+    float k = near2, broad = texture2D(uNoise, p * 0.045 + 0.1).r, mid2 = texture2D(uNoise, p * 0.21).r, fine2 = texture2D(uNoise, p * 1.7).g; bool hall = p.y < -92.8 && p.y > -127.2;
+    vec2 slab2 = vec2(4.5, 5.8), c = p / slab2 + 0.5, id = floor(c), e = (0.5 - abs(fract(c) - 0.5)) * slab2; float q = gh(id + 7.0), joint = 1.0 - smoothstep(0.012, 0.028, min(e.x, e.y));
+    if (hall) {
+      float worn = smoothstep(0.50, 0.66, mid2 * 0.7 + texture2D(uNoise, p * 0.62 + 0.3).r * 0.42 + 0.10 * exp(-abs(p.x) * 0.6)); tone = mix(vec3(0.56, 0.78, 0.66), vec3(1.02, 0.98, 0.90), worn) * (0.70 + 0.5 * broad) * (0.86 + 0.24 * fine2) * (1.0 - 0.45 * joint); gloss = mix(-0.34, 0.02, worn); ht = -0.0015 * worn - 0.004 * joint;
+      float way = abs(abs(p.x) - 3.0), line = (1.0 - smoothstep(0.045, 0.055, way)) * step(0.36, texture2D(uNoise, p * 1.3).r) * step(abs(p.y + 110.0), 16.0); dye = vec4(0.42, 0.25, 0.03, 0.85 * line);
+      float oil = smoothstep(0.62, 0.72, texture2D(uNoise, p * 0.13 + 0.45).r); tone *= 1.0 - 0.55 * oil; gloss -= 0.3 * oil;
+    } else {
+      tone = mix(vec3(1.02, 1.03, 1.0), vec3(0.84, 0.92, 0.93), q) * (0.58 + 0.42 * broad + 0.22 * mid2) * (0.80 + 0.34 * fine2) * (1.0 - 0.72 * joint * mix(0.5, 1.0, k)); ht = fine2 * 0.004 * k - 0.012 * joint + (q - 0.5) * 0.004; rut = 0.05 * (mid2 - 0.5) + 0.03 * joint; gloss = 0.10 * (fine2 - 0.5);
+      // Stones show where the skin of the concrete is gone
+      float bare = smoothstep(0.56, 0.64, texture2D(uNoise, p * 0.17 + 0.63).r); vec2 g = p * 21.0; float h = gh(floor(g)), st = 1.0 - smoothstep(0.28, 0.44, length(fract(g) - 0.5 - (vec2(h, fract(h * 17.0)) - 0.5) * 0.4)); tone *= mix(1.0, mix(0.72, 1.25 + 0.4 * h, st), bare * k); ht += bare * k * 0.006 * st;
+      float weed = smoothstep(0.50, 0.66, mid2 * 0.55 + texture2D(uNoise, p * 0.9 + 0.5).r * 0.34 + 0.20 * smoothstep(2.0, -9.0, p.x) + 0.10 * joint); tone = mix(tone, vec3(0.30, 0.52, 0.36) * (0.6 + 0.7 * fine2), 0.72 * weed); gloss -= 0.18 * weed; ht += 0.004 * weed * fine2 * k;
+      float salt = smoothstep(0.60, 0.70, texture2D(uNoise, vec2(p.x * 0.10, p.y * 0.34) + 0.2).r); tone = mix(tone, vec3(1.42, 1.46, 1.44), 0.35 * salt * (1.0 - weed));
+      // Drains from side to side, a grate over each
+      float dz = abs(mod(p.y + 4.0, 23.2) - 11.6); if (dz < 0.24) { float bar = smoothstep(0.30, 0.42, abs(fract(p.x / 0.075) - 0.5) * 2.0), rim = step(0.19, dz), rust = texture2D(uNoise, p * 0.8).r; tone = mix(vec3(0.95, 0.72, 0.56) * (0.55 + 0.6 * rust), vec3(0.08), (1.0 - rim) * bar * mix(0.7, 1.0, k)); ht = -0.05 * (1.0 - rim) * bar; gloss = -0.2; rut = -0.1; }
+      // What is left of the lines for the maintenance trucks
+      float road = step(p.y, -34.0) * step(-92.0, p.y) + step(p.y, -262.0), line = (1.0 - smoothstep(0.055, 0.065, abs(abs(p.x) - 7.2))) * road + (1.0 - smoothstep(0.055, 0.065, abs(p.x))) * road * step(fract(p.y / 6.0), 0.5); dye = vec4(0.40, 0.42, 0.40, 0.62 * clamp(line, 0.0, 1.0) * smoothstep(0.40, 0.56, texture2D(uNoise, p * 0.8 + 0.2).r));
+    }`,
   garden: /* glsl */`
     // Slate on pedestals with moss in the joints, and a walk of planks down the middle
     float k = near2, damp = texture2D(uNoise, p * 0.07 + 0.3).r, grit2 = texture2D(uNoise, p * 3.3).g, side = abs(p.x) - 1.62;

@@ -11,7 +11,8 @@ export function unreachable(g: Game, spots: [number, number][]) {
   if (g.isTrain()) g.map.doors.forEach((d) => d.unlock());
   else if (g.isMountain()) g.map.gate.set(true);
   else if (g.isValley()) { g.map.blow(); g.map.setLine(true, true); }
-  else if (!g.isSky()) { g.city.roadblock.set(true, g.map.nav); g.city.gate.set(true, g.map.nav); }
+  else if (g.isSea()) { g.map.door('north', true, true); g.map.bar.set(true, g.map.nav); }
+  else if (!g.isSky() && !g.isRange()) { g.city.roadblock.set(true, g.map.nav); g.city.gate.set(true, g.map.nav); }
   return spots.filter(([x, z]) => !g.map.nav.find(g.player.pos.x, g.player.pos.z, x, z).length);
 }
 
@@ -24,7 +25,7 @@ export function makeBot(app: App) {
   return (seconds: number, o: { immortal?: boolean; until?: string } = {}) => {
     const render = app.view.render, input = app.input, dt = 1 / 30, log: string[] = [];
     app.view.render = () => {}; const hurried = app.instant; app.instant = true;
-    let last = '', path: { x: number; z: number }[] = [], replan = 0, stuck = 0, before = { x: 0, z: 0 }, trigger = 0, runUp: Pad | null = null, charge = false;
+    let last = '', path: { x: number; z: number }[] = [], replan = 0, stuck = 0, before = { x: 0, z: 0 }, trigger = 0, runUp: Pad | null = null, charge = false; const chased = new Map<object, number>(); // Seconds spent on each pickup: one behind a detour is given up, or it runs to and fro for ever
     for (let t = 0; t < seconds; t += dt) {
       const g = app.game;
       if (!g || app.paused) { log.push(`stopped: ${g?.over}`); break; }
@@ -39,7 +40,8 @@ export function makeBot(app: App) {
       const sight = g.isMountain() && g.map.storm.blind ? 11 : 45; // It has no eyes, so a gust has to be explained to it
       const flee = (last === 'edge' && g.time > 8) || last === 'railway'; // More of them come for ever: only shoot what is in the way
       const target = living.find((e) => e.pos.distanceTo(p.pos) < (flee ? 6 : sight) && g.map.collision.clear(eye, e.eye()) && (e.kind === 'drone' || e.pos.distanceTo(p.pos) < 16 || !g.isSky() || g.map.nav.find(p.pos.x, p.pos.z, e.pos.x, e.pos.z).length > 0)), near = target?.pos.distanceTo(p.pos) ?? 99;
-      const use = inner.use, deck = (v: number) => Math.max(-4.6, Math.min(4.6, v)), want = inner.pickups.find((k) => k.pos.distanceTo(p.pos) < 14 && (!g.isRange() || k.pos.y > 2) && g.map.nav.find(p.pos.x, p.pos.z, k.pos.x, k.pos.z).length > 0 && (k.kind === 'smg' || k.kind === 'shotgun' || k.kind === 'rifle' || (k.kind === 'stim' && p.stims < 3)));
+      const use = inner.use, deck = (v: number) => Math.max(-4.6, Math.min(4.6, v)), want = inner.pickups.find((k) => (chased.get(k) ?? 0) < 12 && k.pos.distanceTo(p.pos) < 14 && (!g.isRange() || k.pos.y > 2) && g.map.nav.find(p.pos.x, p.pos.z, k.pos.x, k.pos.z).length > 0 && (k.kind === 'undertow' || k.kind === 'monsoon' || k.kind === 'smg' || k.kind === 'shotgun' || k.kind === 'rifle' || (k.kind === 'stim' && p.stims < 3)));
+      if (want) chased.set(want, (chased.get(want) ?? 0) + dt);
       const open = g.ship?.mind.open ? ([0, 1] as const).filter((i) => g.ship!.mind.engines[i] > 0 && g.map.collision.clear(eye, g.ship!.engineAt(i))).map((i) => g.ship!.engineAt(i))[0] : undefined;
       // Under the gunship: keep running round the pad
       const ring = g.ship && !g.ship.down ? (() => { const c = { x: 0, z: -226 }, a = Math.atan2(p.pos.z - c.z, p.pos.x - c.x) + 0.7; return { x: c.x + Math.cos(a) * 8.6, z: c.z + Math.sin(a) * 8.6 }; })() : undefined;
@@ -49,8 +51,17 @@ export function makeBot(app: App) {
       const sky = g.isSky() ? g.sky.flight : 0, turn = sky > 0 ? turnSoon(sky) : null; if (turn && turn.secs < 0.5) input.press('crouch');
       const loaded = (w: 'smg' | 'shotgun' | 'rifle') => !!p.ammo[w] && p.ammo[w].mag + p.ammo[w].reserve > 0;
       if (p.health < 45) input.press('stim');
-      p.select(near < 6 && loaded('shotgun') ? 'shotgun' : near >= 6 && loaded('rifle') ? 'rifle' : loaded('smg') ? 'smg' : loaded('rifle') ? 'rifle' : 'pistol');
+      if (!g.isSea()) p.select(near < 6 && loaded('shotgun') ? 'shotgun' : near >= 6 && loaded('rifle') ? 'rifle' : loaded('smg') ? 'smg' : loaded('rifle') ? 'rifle' : 'pistol');
       if (g.isRange()) { const crowd = target ? living.filter((e) => e.pos.distanceTo(target.pos) < 5).length : 0; p.select((crowd > 2 && near > 13) || (p.weapon === 'launcher' && near > 22) ? 'launcher' : 'mg'); }
+      if (g.isSea()) {
+        const has = (w: 'undertow' | 'monsoon') => !!p.ammo[w] && p.ammo[w].mag + p.ammo[w].reserve > 0, crowd = living.filter((e) => e.alert && e.pos.distanceTo(p.pos) < 32).length;
+        p.select(has('monsoon') && (crowd > 3 || near < 9) ? 'monsoon' : has('undertow') ? 'undertow' : has('monsoon') ? 'monsoon' : 'pistol');
+        // It cannot hear the siren: tell it. It runs for the nearest wall and ducks there until the water is gone
+        const m = g.map, { tide } = m; if (tide.phase !== 'calm' && !(tide.front !== null && tide.front > p.pos.x + 4)) {
+          const at = m.wet(p.pos.x, p.pos.z) && p.pos.y < 0.85 ? m.refuges.slice().sort((a, b) => Math.hypot(a.x - p.pos.x, a.z - p.pos.z) - Math.hypot(b.x - p.pos.x, b.z - p.pos.z))[0] : null;
+          if (at) { if (Math.hypot(at.x - p.pos.x, at.z - p.pos.z) < 0.5) input.press('crouch'); else { const w = m.nav.find(p.pos.x, p.pos.z, at.x, at.z)[0] ?? at; p.yaw = Math.atan2(p.pos.x - w.x, p.pos.z - w.z); input.press('forward'); input.press('sprint'); app.step(dt); continue; } }
+        }
+      }
       if (target || open) {
         const a = open ?? target!.eye(); if (!open && target!.kind !== 'drone') a.y -= p.weapon === 'launcher' ? 1.3 : 0.35;
         const dx = a.x - eye.x, dy = a.y - eye.y, dz = a.z - eye.z, yaw = Math.atan2(-dx, -dz) + Math.sin(t * 2.1) * 0.012, off = Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw));

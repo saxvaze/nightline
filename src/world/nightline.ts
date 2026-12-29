@@ -33,3 +33,16 @@ export function carriages(b: Batcher, s: Sculpt, mats: Materials, Z: number, at:
     for (const e of [-7, 0, 7]) lamp(cx + e, 1.6, Z - 1.1);
   }
 }
+
+/** The engine: a round nose with a plough, one big lamp and two small ones. It starts at `x`, the end of the last carriage, `Z` is its middle and `dir` the way it looks along x. */
+export function engineNose(s: Sculpt, x: number, Z: number, dir: 1 | -1) {
+  const at = (d: number) => x + dir * d, tilt = -dir * 0.52;
+  s.limb(SURF.paint, 0x2c4a44, [at(0), 1.05, Z], [at(4), 0.55, Z], [[0, 1.5, 1.82], [0.3, 1.5, 1.8], [0.55, 1.46, 1.55], [0.75, 1.36, 1.18], [0.92, 1.2, 0.98], [1, 1.02, 0.82]], { seg: 40, square: 4.2 });
+  s.limb(SURF.paint, 0xd8c79a, [at(0.05), 0.75, Z], [at(4.02), 0.62, Z], [[0, 1.52, 0.07], [0.55, 1.48, 0.07], [0.75, 1.385, 0.07], [0.92, 1.22, 0.07], [1, 1.05, 0.07]], { seg: 40, square: 5 });
+  for (const e of [-1, 1]) {
+    s.box(SURF.glass, 0x101e26, at(1.9), 2.2, Z + e * 0.62, 1.0, 0.1, 1.06, { r: 0.04, rz: tilt }); s.box(SURF.chrome, 0xb8a27c, at(1.9), 2.17, Z + e * 0.62, 1.1, 0.08, 1.16, { r: 0.03, rz: tilt });
+    s.rod(SURF.chrome, 0xb8a27c, at(4.02), 0.3, Z + e * 0.72, 0.17, 0.16, { axis: 'x', seg: 18 }); s.rod(SURF.glow, hdr('#ffe9c0', 3), at(4.1), 0.3, Z + e * 0.72, 0.12, 0.04, { axis: 'x', seg: 18 });
+    s.limb(SURF.metal, 0x23272d, [at(4.7), -0.6, Z], [at(3.2), -0.52, Z + e * 1.55], [[0, 0.09, 0.4], [1, 0.06, 0.34]], { seg: 10 });
+  }
+  s.rod(SURF.chrome, 0xb8a27c, at(4), 1.05, Z, 0.3, 0.3, { axis: 'x', seg: 24 }); s.rod(SURF.glow, hdr('#fff3d8', 5), at(4.16), 1.05, Z, 0.23, 0.04, { axis: 'x', seg: 24 });
+}

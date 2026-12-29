@@ -1,4 +1,4 @@
-export type WeaponId = 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'mg' | 'launcher';
+export type WeaponId = 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'mg' | 'launcher' | 'undertow' | 'monsoon';
 export interface Ammo { mag: number; reserve: number }
 
 export interface Progress {
@@ -58,7 +58,7 @@ const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null
 const num = (v: unknown, min: number, max: number, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
-const WEAPONS: WeaponId[] = ['pistol', 'smg', 'shotgun', 'rifle', 'mg', 'launcher'];
+const WEAPONS: WeaponId[] = ['pistol', 'smg', 'shotgun', 'rifle', 'mg', 'launcher', 'undertow', 'monsoon'];
 
 function readSettings(v: unknown, d: Settings): Settings {
   const o = isObject(v) ? v : {};
@@ -86,7 +86,7 @@ function readProgress(v: unknown): Progress | null {
   const raw = isObject(v.ammo) ? v.ammo : {};
   for (const id of WEAPONS) {
     const a = raw[id];
-    if (isObject(a)) ammo[id] = { mag: num(a.mag, 0, 99, 0), reserve: num(a.reserve, 0, 999, 0) };
+    if (isObject(a)) ammo[id] = { mag: num(a.mag, 0, 999, 0), reserve: num(a.reserve, 0, 999, 0) };
   }
   ammo.pistol ??= { mag: 12, reserve: 0 };
   const weapon = WEAPONS.find((w) => w === v.weapon && ammo[w]) ?? 'pistol';

@@ -10,7 +10,7 @@ import { plantForest } from '../world/forest';
 import { lettering, spot, type Solid } from '../world/forge';
 import { DETAIL } from '../world/detail';
 import { hdr, makeMaterials, neonEnvironment } from '../world/materials';
-import { carriages } from '../world/nightline';
+import { carriages, engineNose } from '../world/nightline';
 import { NavGrid } from '../world/Nav';
 import { PadField } from '../world/pads';
 import * as power from '../world/powerStation';
@@ -188,11 +188,7 @@ export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
   for (const [x, z, w, h, d] of [[-9, -334.4, 2.2, 1.2, 1.1], [-5.6, -336, 1.2, 1.2, 1.2], [6, -334.8, 2.4, 1.1, 1], [10.5, -336.4, 1.3, 1.5, 1.3], [-18, -335, 2.2, 1.3, 1.2], [19, -334.6, 1.6, 1.4, 1.2]]) { crateShape(s, w > 2 ? 'wood' : 'case', x, 0, z, w, h, d, w > 2 ? 0x7a5230 : 0x55606f); snowCap(s, x, h - 0.02, z, w, d, 0.12, Math.round(x + z)); solid(x, 0, z, w, h, d, 'metal'); }
   b.box(mats.metal, 0, -0.62, -341.3, 200, 0.14, 0.09, { color: 0x8f9aa8 }); b.box(mats.metal, 0, -0.62, -342.75, 200, 0.14, 0.09, { color: 0x8f9aa8 });
   const train = new THREE.Group(), tb = new Batcher(), ts = new Sculpt(), warm: { lamp: Lamp; x: number }[] = []; carriages(tb, ts, mats, 0, [-23.6, 0, 23.6], (x) => warm.push({ x: -x, lamp: lights.add({ x: 400, y: 1.6, z: -339.2, color: '#ffb873', power: 16, range: 9, on: false }) }));
-  // The engine: a round nose with a plough, one big lamp and two small ones
-  ts.limb(SURF.paint, 0x2c4a44, [-34.4, 1.05, 1.5], [-38.4, 0.55, 1.5], [[0, 1.5, 1.82], [0.3, 1.5, 1.8], [0.55, 1.46, 1.55], [0.75, 1.36, 1.18], [0.92, 1.2, 0.98], [1, 1.02, 0.82]], { seg: 40, square: 4.2 });
-  ts.limb(SURF.paint, 0xd8c79a, [-34.45, 0.75, 1.5], [-38.42, 0.62, 1.5], [[0, 1.52, 0.07], [0.55, 1.48, 0.07], [0.75, 1.385, 0.07], [0.92, 1.22, 0.07], [1, 1.05, 0.07]], { seg: 40, square: 5 });
-  for (const e of [-1, 1]) { ts.box(SURF.glass, 0x101e26, -36.3, 2.2, 1.5 + e * 0.62, 1.0, 0.1, 1.06, { r: 0.04, rz: 0.52 }); ts.box(SURF.chrome, 0xb8a27c, -36.3, 2.17, 1.5 + e * 0.62, 1.1, 0.08, 1.16, { r: 0.03, rz: 0.52 }); ts.rod(SURF.chrome, 0xb8a27c, -38.42, 0.3, 1.5 + e * 0.72, 0.17, 0.16, { axis: 'x', seg: 18 }); ts.rod(SURF.glow, hdr('#ffe9c0', 3), -38.5, 0.3, 1.5 + e * 0.72, 0.12, 0.04, { axis: 'x', seg: 18 }); ts.limb(SURF.metal, 0x23272d, [-39.1, -0.6, 1.5], [-37.6, -0.52, 1.5 + e * 1.55], [[0, 0.09, 0.4], [1, 0.06, 0.34]], { seg: 10 }); }
-  ts.rod(SURF.chrome, 0xb8a27c, -38.4, 1.05, 1.5, 0.3, 0.3, { axis: 'x', seg: 24 }); ts.rod(SURF.glow, hdr('#fff3d8', 5), -38.56, 1.05, 1.5, 0.23, 0.04, { axis: 'x', seg: 24 });
+  engineNose(ts, -34.4, 1.5, -1);
   ts.into(tb, mats.model); train.add(tb.build()); train.rotation.y = Math.PI; train.position.set(-260, 0, -340.35); train.visible = false; scene.add(train); const head = bulb(0, 1.02, -341.85, 'train', { color: '#fff0d0', power: 70, reach: 26, size: 1.9, glow: 1.3 }); head.power = 0; head.level = 0;
   let coming = -1, far0 = 1, here = false; const boarding = new THREE.Vector3(2, 0, -338.4);
 

@@ -476,6 +476,14 @@ export class Arm {
     }
   }
 
+  /** The hand itself, for something it carries: moves with it, in hand space. */
+  get palm(): THREE.Object3D { return this.bones[HAND]; }
+  /** A point on the forearm `z` metres behind the wrist, in the space this arm lives in; `way` gets the direction to the elbow. */
+  along(z: number, out: THREE.Vector3, way: THREE.Vector3) {
+    const h = this.bones[HAND]; way.copy(BACK).applyQuaternion(this.bones[FORE].quaternion).applyQuaternion(h.quaternion);
+    out.copy(h.position).addScaledVector(way, z); out.x *= this.side; way.x *= this.side; return out;
+  }
+
   /** Turns the forearm towards the elbow, given in the space this arm lives in. A wrist only bends so far. */
   reach(elbow: THREE.Vector3) {
     const h = this.bones[HAND]; W.copy(elbow); W.x *= this.side; W.sub(h.position).applyQuaternion(Q.copy(h.quaternion).invert()).normalize();

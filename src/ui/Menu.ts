@@ -63,7 +63,7 @@ export class Menu {
   private missions() {
     const { completed } = this.save.data;
     this.show('title', el('header', '', el('h2', '', 'Missions'), el('p', '', 'Starting a mission replaces your current checkpoint.')), this.board([
-      ...MISSION_LIST.map((m, i) => ({ time: `${i + 1}`, name: m.title, note: m.brief, mark: completed.includes(m.id) ? 'Complete' : { city: 'City', skyline: 'Roofs', train: 'Train', mountain: 'Mountain', valley: 'Forest', range: 'Range' }[m.map], go: () => this.act.start(m.id) })),
+      ...MISSION_LIST.map((m, i) => ({ time: `${i + 1}`, name: m.title, note: m.brief, mark: completed.includes(m.id) ? 'Complete' : { city: 'City', skyline: 'Roofs', train: 'Train', mountain: 'Mountain', valley: 'Forest', range: 'Range', breakwater: 'Sea' }[m.map], go: () => this.act.start(m.id) })),
       { time: '', name: 'Back', go: () => this.title() }], ['No.', 'Mission', 'Status']));
   }
 
