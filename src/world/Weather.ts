@@ -10,6 +10,8 @@ export interface FallOpts {
   color: THREE.ColorRepresentation; alpha: number;
   /** 0 is a hard streak, 1 a soft flake. */
   soft: number;
+  /** Places under a roof that stay dry: x from and to, height of the roof, z from and to. */
+  dry?: [x0: number, x1: number, top: number, z0: number, z1: number][];
 }
 
 /** Rain or snow. All motion happens on the graphics card. */
@@ -27,6 +29,7 @@ export class Weather {
     g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
     g.instanceCount = count;
     this.velocity = new THREE.Vector3(...o.velocity);
+    const f = (v: number) => v.toFixed(2), dry = (o.dry ?? []).map(([x0, x1, top, z0, z1]) => `if (p.y < ${f(top)} && p.x > ${f(x0)} && p.x < ${f(x1)} && p.z > ${f(z0)} && p.z < ${f(z1)}) vA = 0.0;`).join('\n          ');
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       uniforms: {
@@ -48,6 +51,7 @@ export class Weather {
           float d = length(p - uEye);
           vA = smoothstep(0.4, 2.0, d) * (1.0 - smoothstep(uBox.x * 0.32, uBox.x * 0.5, d));
           if (uRoof.x > 0.0 && abs(p.x) < uRoof.x && p.y < uRoof.y && (p.z < uRoof.z || p.z > uRoof.w)) vA = 0.0;
+          ${dry}
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: `

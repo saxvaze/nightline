@@ -16,6 +16,7 @@ import { Weather } from '../world/Weather';
 import type { GameMap } from './GameMap';
 import { MOON, SNOW_FOG, TrainExterior } from './trainExterior';
 import { container, gangwayGuard, snowCap, tieDown, wagonDeck, DESK_SCREENS, cabScreens, cabinets, cableTray, dieselBlock, driverDesk, flange, generator, pipe, tipUpSeat, transformer, turbine, valve, windscreen, DOME, cage, cratedPump, drums, mailSacks, steelEnd, steelMaterials, steelShell, stencil, tarped, whiteUnit, woodCrate, Assembly, BAY_LEN, BOWL, backBar, barCounter, bottles, dressedTable, espresso, goblet, picture, setting, stool, tumbler, Fragile, HALF, PALETTES, ROOF, Room, SHADE, SWAY, arch, bench, book, bowlMount, cabinEnvironment, carriageMaterials, cup, curtain, doorLeaf, endPanel, floorStrip, foldedCoat, guitarCase, hatBox, hooks, hungCoat, lampFoot, onWall, opal, paneMaterial, paper, post, rack, rucksack, sidePanel, suitcase, tableTop, vault, washRound, windowBay, type CarMats, type Palette } from './trainParts';
+import { deckPowder, engineNose } from './trainSnow';
 import { CAR_LENGTH, CAR_STEP, TRAIN_SPEED, carZ, sectionAt, tunnelFactor, type Section } from './trainRoute';
 
 export { CAR_LENGTH, CAR_STEP, carZ };
@@ -80,7 +81,7 @@ export function buildTrain(renderer: THREE.WebGLRenderer): TrainMap {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SNOW_FOG);
   scene.environment = neonEnvironment(renderer, 'snow');
-  scene.environmentIntensity = 0.32;
+  scene.environmentIntensity = 0.32; scene.userData.coarse = 40; // The carriages ahead are seen through doors and windows only: from a copy with fewer triangles
   const mats = makeMaterials({ wet: 0, rim: 0x16202e }), world = new CollisionWorld(), lights = new LightPool(9), breakables = new Breakables();
   const cm = carriageMaterials(mats, { wet: 0, rim: 0x0a0c10 }), outdoors = scene.environment, cabin = cabinEnvironment(renderer), sm = steelMaterials(), rooms: Room[] = [];
   const b = new Batcher(), signs = new SignAtlas();
@@ -274,11 +275,11 @@ export function buildTrain(renderer: THREE.WebGLRenderer): TrainMap {
   const FC = carZ(4);
   {
     const L = CAR_LENGTH, room = new Room(cm, FC + L / 2, FC - L / 2), { a } = room, { s } = a, bulbs = new Fragile(opal([[0.001, 0.17], [0.05, 0.155], [0.07, 0.1], [0.07, 0]], '#ffc98a', [1.7, 2.6], 14), cm.fixture);
-    b.box(mats.metal, 0, -0.42, FC, 5.1, 0.36, L, { color: 0x23272e }); room.take(cm.model, wagonDeck(L).translate(0, 0, FC));
+    b.box(mats.metal, 0, -0.42, FC, 5.1, 0.36, L, { color: 0x23272e }); room.take(cm.model, wagonDeck(L).translate(0, 0, FC)); const powder = deckPowder(L); powder.position.z = FC;
     for (const e of [-1, 1]) {
       // Hurricane lamps on the rail
       for (const z of [8, 0, -8]) { const x = e * 2.62, zz = FC + z; s.rod(SURF.steel, 0x343c46, x, 1.02, zz, 0.085, 0.05, { seg: 16 }); s.rod(SURF.steel, 0x343c46, x, 1.245, zz, 0.05, 0.05, { top: 0.03, seg: 16 }); s.rod(SURF.steel, 0x343c46, x, 1.222, zz, 0.095, 0.014, { seg: 18 }); s.ball(SURF.snow, 0xc3d0e2, x, 1.265, zz, 0.07, 0.03, 0.07, 10); for (let k = 0; k < 4; k++) { const t = k * 1.571 + 0.785; s.rod(SURF.steel, 0x59616c, x + Math.cos(t) * 0.082, 1.13, zz + Math.sin(t) * 0.082, 0.005, 0.19, { seg: 5 }); }
-        bulbs.add(new THREE.Matrix4().makeTranslation(x, 1.045, zz), { kind: 'lamp', hits: 1, color: '#ffbf7a', lamp: lights.add({ x: e * 2.3, y: 1.6, z: zz, color: '#ffbf7a', power: 6.5, range: 8 }) }); }
+        bulbs.add(new THREE.Matrix4().makeTranslation(x, 1.045, zz), { kind: 'lamp', hits: 1, color: '#ffbf7a', lamp: lights.add({ x: e * 2.3, y: 1.6, z: zz, color: '#ffbf7a', power: e > 0 && z < 0 ? 3.2 : 6.5, range: 8 }) }); } // That one hangs right over the snow on a crate
       world.add(e * 2.85, 0, FC, 0.4, 5, L + 1.6, { bulletproof: false, kind: 'metal' });
       for (const z of [L / 2 + 0.5, -L / 2 - 0.5]) world.add(e * 1.9, 0, FC + z, 1.7, 5, 0.3, { bulletproof: false, kind: 'metal' });
     }
@@ -291,7 +292,9 @@ export function buildTrain(renderer: THREE.WebGLRenderer): TrainMap {
     for (const [x, z, d] of [[-1.35, 6.6, 3.2], [1.45, -0.6, 3.0]]) for (const e of [-1, 1]) { const end = FC + z + e * (d / 2), out = Math.sign(x) * 2.52; tieDown(s, [out, 0.09, end + e * 0.75], [x + Math.sign(x) * 0.9, 1.95, end + e * 0.03]); tieDown(s, [x - Math.sign(x) * 0.55, 0.05, end + e * 0.42], [x + Math.sign(x) * 0.55, 1.2, end + e * 0.03]); }
     const guard = gangwayGuard(cm); for (const g of [FC + L / 2 + 0.8, FC - L / 2 - 0.8]) for (const e of [-1, 1]) room.stamp(guard, new THREE.Matrix4().makeTranslation(e * 0.79, 0, g));
     room.stamp(steelEnd(cm, sm, 0x3f4a56, 3, true), new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0, carZ(3) - L / 2 - 0.002)); room.stamp(steelEnd(cm, sm, 0x3f4a56, 6, true), new THREE.Matrix4().makeTranslation(0, 0, carZ(5) + L / 2 + 0.002));
-    const group = room.finish(); bulbs.into(group, breakables); scene.add(group);
+    // A lamp beside the door at each end: without it both walls are a black hole
+    for (const [z, e] of [[carZ(3) - L / 2 - 0.002, -1], [carZ(5) + L / 2 + 0.002, 1]]) { a.s.base = new THREE.Matrix4().makeRotationX((-e * Math.PI) / 2).setPosition(e * 1.18, 2.02, z + e * 0.07); cage(a, 0, 0, 0); a.s.base = null; bulbs.add(new THREE.Matrix4().makeRotationX((e * Math.PI) / 2).setPosition(e * 1.18, 2.02, z + e * 0.06), { kind: 'lamp', hits: 1, color: '#ffbf7a', lamp: lights.add({ x: e * 1.0, y: 2.0, z: z + e * 0.95, color: '#ffbf7a', power: 6, range: 7 }) }); }
+    const group = room.finish(); bulbs.into(group, breakables); group.add(powder); scene.add(group);
   }
 
   // ---- 5: engine ----------------------------------------------------------
@@ -314,7 +317,7 @@ export function buildTrain(renderer: THREE.WebGLRenderer): TrainMap {
     const group = done(); front.into(group, breakables); const read = cabScreens(), show = new THREE.MeshBasicMaterial({ map: read }); show.color.setScalar(1.15);
     DESK_SCREENS.forEach((x, i) => { const g = new THREE.PlaneGeometry(0.46, 0.26), uv = g.attributes.uv; for (let q = 0; q < 4; q++) uv.setX(q, (i + uv.getX(q)) / 4); const m = new THREE.Mesh(g, show); m.rotation.x = 0.405 - Math.PI / 2; m.position.set(x, 0.955 + 0.034 * Math.cos(0.405) + 0.03 * Math.sin(0.405) + 0.002, consolePos.z - 0.81 + 0.034 * Math.sin(0.405) - 0.03 * Math.cos(0.405)); group.add(m); breakables.add({ kind: 'screen', at: { x, y: 0.99, z: consolePos.z - 0.82 }, size: { x: 0.46, y: 0.14, z: 0.26 }, hits: 1, mesh: m }); });
     // Nose of the train, seen over the desk
-    b.box(mats.paint, 0, -0.4, z - 1.6, 4.4, 1.2, 3, { rx: 0.12, color: 0x1c3a33 }); for (const x of [-1.4, 1.4]) { b.box(mats.glow, x, 0.35, z - 3.1, 0.5, 0.2, 0.1, { color: hdr('#fff1d6', 6) }); }
+    const nose = new THREE.Mesh(engineNose(), cm.model); nose.position.z = z - 0.12; scene.add(nose);
   }
   const beam = new THREE.Mesh(new THREE.PlaneGeometry(26, 70), mats.halo.clone());
   (beam.material as THREE.MeshBasicMaterial).vertexColors = false; (beam.material as THREE.MeshBasicMaterial).color.set('#ffe6c0').multiplyScalar(0.5);

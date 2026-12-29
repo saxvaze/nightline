@@ -19,6 +19,7 @@ import { ScreenWall, screenMaterial } from '../world/screens';
 import { PrintAtlas, SignAtlas } from '../world/signs';
 import { HAZE_FLOOR } from '../world/facadeMaterial';
 import { Beacons, Steam, alley, drain, lanternPaper, litter, manhole, noodleBar, prints, type Vent } from '../world/streetParts';
+import { kerb, pier as pierShape, stationHall, streetLamp } from '../world/cityWorks';
 import { brickwork, grit } from '../world/textures';
 import { Weather } from '../world/Weather';
 import { WetMirror, type GroundKind } from '../world/WetGround';
@@ -126,6 +127,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   scene.fog = new THREE.FogExp2(FOG, 0.0085);
   scene.environment = neonEnvironment(renderer, 'city');
   scene.environmentIntensity = 0.42;
+  scene.userData.coarse = 26; // Cars and barriers further off are drawn from a copy with fewer triangles
   const mats = makeMaterials({ wet: 1, rim: 0x1c2a4c });
   const world = new CollisionWorld();
   const lights = new LightPool(11);
@@ -154,7 +156,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   };
   slabBox(-FRONT, -8, 41, 58); slabBox(-FRONT, -8, -29, 36); slabBox(-FRONT, -8, -66, -43);
   slabBox(8, FRONT, -10, 58); slabBox(8, FRONT, -29, -14); slabBox(8, FRONT, -66, -43);
-  for (const x of [-7.98, 7.98]) for (let z = 57; z > -66; z -= 1.5) if (r() > 0.05) b.box(mats.matte, x, 0, z, 0.2, 0.17, 1.44, { color: 0x666b76 });
+  for (const e of [-1, 1] as const) kerb(props, e * 7.98, 57, -66, -e as 1 | -1, r);
   for (let z = 56; z > -64; z -= 7) b.box(line, 0, 0, z, 0.16, 0.012, 3.4);
   for (const x of [-4, 4]) for (let z = 56; z > -64; z -= 5) b.box(line, x, 0, z, 0.1, 0.012, 1.8);
   for (const z of [3, -61]) for (let x = -7; x <= 7; x += 1.4) b.box(line, x, 0, z, 0.7, 0.012, 3.4);
@@ -232,11 +234,8 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   }
   for (let x = -60; x <= 60; x += 6) b.box(mats.concrete, x, 8.1, HZ, 0.5, 0.52, 12.4, { color: 0x6d737f });
   const pier = (x: number, w: number, d: number, cap: number) => {
-    const c = 0x868c98; world.add(x, 0, HZ, w, 8.6, d);
-    // Eight sides, a wider foot, and a head that spreads under the road
-    b.box(mats.concrete, x, 0, HZ, w, 8.6, d * 0.72, { color: c }); b.box(mats.concrete, x, 0, HZ, w * 0.72, 8.6, d, { color: c });
-    for (const [y, h, k] of [[7.5, 0.9, 1], [7.0, 0.5, 0.72], [6.6, 0.4, 0.46]] as const) b.box(mats.concrete, x, y, HZ, w + (cap - w) * k, h, d + (11 - d) * k, { color: c });
-    b.box(mats.sheet, x, 0, HZ, w + 0.03, 0.5, d + 0.03, { color: 0x2b2e36 });
+    world.add(x, 0, HZ, w, 8.6, d);
+    pierShape(props, x, HZ, w, d, cap, 8.6);
     for (let i = 0; i < 6; i++) for (const s of [-1, 1]) b.box(mats.matte, x + (i / 5 - 0.5) * w * 0.6, 0.56, HZ + s * (d / 2 + 0.008), w * 0.07, 0.5, 0.012, { rz: 0.5, color: i % 2 ? 0x17181b : 0xd99a1c });
     for (const s of [-1, 1]) { b.box(mats.glow, x, 1.2, HZ + s * (d / 2 + 0.01), w * 0.7, 0.07, 0.02, { color: hdr('#ffc21a', 1.2) }); b.box(mats.sheet, x + w * 0.2, 1.9, HZ + s * (d / 2 + 0.06), 0.44, 0.7, 0.14, { color: 0x8b919d }); b.box(mats.glow, x + w * 0.2 + 0.12, 2.42, HZ + s * (d / 2 + 0.135), 0.06, 0.06, 0.01, { color: hdr('#4dff9d', 2) }); }
     b.cyl(mats.metal, x - w * 0.3, 2.6, HZ + d / 2 + 0.08, 0.05, 5, { seg: 8, color: 0x565b66 });
@@ -254,11 +253,12 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   for (const s of [-1, 1]) { b.box(mats.shops, s * 20, 0, -131, 27, 4.2, 18, { uvShift: [0.2 + s * 0.2, 0] }); b.box(mats.sheet, s * 20, 4.2, -131, 27.1, 2, 18.1, { color: 0x4a5164 }); b.box(mats.glow, s * 20, 4.3, -121.93, 27, 0.06, 0.04, { color: hdr('#ffcf5e', 2) }); world.add(s * 20, 0, -131, 28, 20, 18); }
   b.box(mats.sheet, 0, 6.2, -121.5, 66, 0.5, 4.5, { color: 0x454b5a }); for (let x = -32; x <= 32; x += 4) b.box(mats.sheet, x, 5.95, -121.4, 0.18, 0.3, 4.2, { color: 0x59606f });
   b.box(mats.glow, 0, 6.12, -119.4, 66, 0.1, 0.1, { color: hdr('#ffcf5e', 3.2) });
-  b.box(pave, 0, 0, -131, 12.6, 0.1, 18); b.box(mats.matte, 0, 0, -139.6, 13, 7, 0.5, { color: 0x99a1b5 }); world.add(0, 0, -139.6, 14, 8, 0.6);
+  b.box(pave, 0, 0, -131, 12.6, 0.1, 18); world.add(0, 0, -139.6, 14, 8, 0.6);
   for (let i = 0; i < 5; i++) { b.box(mats.glow, 0, 5.9, -124 - i * 3.2, 9, 0.08, 0.35, { color: hdr('#fff1d6', 2.4) }); }
-  for (const x of [-4.5, -1.5, 1.5, 4.5]) { b.box(mats.metal, x, 0, -125.5, 0.5, 1.05, 2, { color: 0xaab2c2 }); b.box(mats.glow, x, 1.05, -125, 0.4, 0.03, 0.5, { color: hdr('#38ffb0', 2.4) }); world.add(x, 0, -125.5, 0.5, 1.1, 2, { kind: 'metal' }); }
+  for (const x of [-4.5, -1.5, 1.5, 4.5]) { world.add(x, 0, -125.5, 0.5, 1.1, 2, { kind: 'metal' }); }
+  const hall = stationHall({ s: props, b, mats, scene, lamp: (x, y, z, color, power, range) => { lights.add({ x, y, z, color, power, range }); } });
   lights.add({ x: 0, y: 5, z: -127, color: '#ffe3b0', power: 60, range: 22 });
-  for (const x of [-22, -8, 8, 22]) { b.cyl(mats.concrete, x, 0, -119.8, 0.5, 6.0, { seg: 20, color: 0xa0a7ba }); b.cyl(mats.sheet, x, 0, -119.8, 0.62, 0.5, { seg: 20, color: 0x3c414e }); b.cyl(mats.concrete, x, 5.5, -119.8, 0.5, 0.5, { top: 0.85, seg: 20, color: 0xa0a7ba }); b.cyl(mats.glow, x, 0.52, -119.8, 0.56, 0.04, { seg: 20, color: hdr('#ffcf5e', 1.6) }); world.add(x, 0, -119.8, 1, 6.2, 1); lights.add({ x, y: 5.2, z: -118, color: '#ffd08a', power: 26, range: 14 }); }
+  for (const x of [-22, -8, 8, 22]) { b.cyl(mats.concrete, x, 0, -119.8, 0.5, 6.0, { seg: 36, color: 0xa0a7ba }); b.cyl(mats.sheet, x, 0, -119.8, 0.62, 0.5, { seg: 36, color: 0x3c414e }); b.cyl(mats.concrete, x, 5.5, -119.8, 0.5, 0.5, { top: 0.85, seg: 36, color: 0xa0a7ba }); b.cyl(mats.glow, x, 0.52, -119.8, 0.56, 0.04, { seg: 20, color: hdr('#ffcf5e', 1.6) }); world.add(x, 0, -119.8, 1, 6.2, 1); lights.add({ x, y: 5.2, z: -118, color: '#ffd08a', power: 26, range: 14 }); }
 
   // ---- Screens ------------------------------------------------------------
   const frame = (x: number, y: number, z: number, w: number, h: number, ry: number, seed: number, glow: string, power = 50) => {
@@ -294,7 +294,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   let k = 0;
   for (const side of [-1, 1]) for (let z = 55; z > -64; z -= 4.6) {
     if ((z < 42 && z > 35 && side < 0) || (z < -28 && z > -44) || (side > 0 && z < -9 && z > -15) || (side > 0 && z > 12 && z < 27)) continue;
-    const n = made[k++ % made.length], w = n.h * n.s.aspect, y = 5.4 + r() * 5 + n.h / 2;
+    const n = made[k++ % made.length], w = n.h * n.s.aspect, y = 5.4 + (n.h < 2 ? (k % 4 < 2 ? 0.2 : 3.4) + r() * 1.4 : r() * 5) + n.h / 2; // Wide ones reach over the road, so they hang on two levels and do not cover each other
     const sx = side * (FRONT - 0.35 - w / 2), sz = z + r() * 1.6;
     signs.place(b, mats.metal, n.s, sx, y, sz, n.h, 0, 0.24, 0.65 + r() * 0.5);
     keep.signs.push([sx - w / 2, sx + w / 2, y - n.h / 2, y + n.h / 2, sz - 0.5, sz + 0.5]);
@@ -354,8 +354,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   });
   b.cyl(cone, 8.6, 0.2, BZ - 4.9, 0.8, 2.6, { top: 0.12, seg: 20, open: true, color: hdr('#ffc88a', 1.5) });
   const lamp = (x: number, z: number, side: number, color: string, flicker = 0) => {
-    b.cyl(mats.metal, x, 0, z, 0.09, 6.4, { top: 0.06, color: 0x3a3e49 }); b.box(mats.metal, x - side * 0.8, 6.35, z, 1.8, 0.1, 0.14, { color: 0x3a3e49 });
-    b.box(mats.glow, x - side * 1.4, 6.28, z, 0.7, 0.07, 0.22, { color: hdr(color, 5) });
+    streetLamp(props, x, z, side, color);
     b.cyl(cone, x - side * 1.4, 0.05, z, 2.3, 6.2, { top: 0.16, seg: 20, color });
     lights.add({ x: x - side * 1.4, y: 5.8, z, color, power: 52, range: 15, flicker });
     world.add(x, 0, z, 0.22, 6, 0.22, { kind: 'metal' });
@@ -395,7 +394,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
     if (z < 40 && z > -8) for (let i = 1; i < 9; i++) { const p = c.getPoint(i / 9); b.geo(paper.mat, paper.long, p.x, p.y - 0.4, p.z, { ry: i * 1.7, color: i % 2 ? 0xffffff : 0xffd9a0 }); b.cyl(mats.matte, p.x, p.y - 0.18, p.z, 0.07, 0.03, { seg: 8, color: 0x0d0b0b }); b.cyl(mats.matte, p.x, p.y - 0.64, p.z, 0.07, 0.03, { seg: 8, color: 0x0d0b0b }); }
   }
   // Billboards at the south end, so turning round is not a dead end
-  b.box(mats.metal, 0, 0, 58.6, 26, 1.1, 0.5, { color: 0x8a8d96 }); world.add(0, 0, 58.6, 26, 1.1, 0.5); world.add(0, 1.1, 58.6, 26, 7, 0.5, { bulletproof: false });
+  for (let i = 0; i < 10; i++) roadBarrier(props, -11.7 + i * 2.6, 58.6, false, 70 + i); world.add(0, 0, 58.6, 26, 1.1, 0.5); world.add(0, 1.1, 58.6, 26, 7, 0.5, { bulletproof: false });
   world.add(-46.2, 0, 38.5, 0.5, 8, 8);
 
   // ---- Data kiosk ---------------------------------------------------------
@@ -429,7 +428,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   const beacons = new Beacons(masts); scene.add(beacons.object);
   const skyline = far.build(); skyline.traverse((o) => { o.userData.noShadow = true; }); // Too far off for shadows, and one draw call per surface
   scene.add(b.build(34), skyline, small, wall.build());
-  const rain = new Weather({ count: 5200, box: [44, 26, 44], velocity: [2.4, -21, 1.2], width: 0.0065, length: 0.75, color: '#a9c4ff', alpha: 0.34, soft: 0 });
+  const rain = new Weather({ count: 5200, box: [44, 26, 44], velocity: [2.4, -21, 1.2], width: 0.0065, length: 0.75, color: '#a9c4ff', alpha: 0.34, soft: 0, dry: [[-150, 150, 9, HZ - 6.2, HZ + 6.2], [-33, 33, 6.2, -148, -119.4]] });
   scene.add(rain.mesh);
 
   // ---- Small things in the way ----------------------------------------------
@@ -481,6 +480,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
       for (const { o: { position: p }, speed, range } of movers) { p.x += speed * dt; if (p.x > range) p.x -= range * 2; if (p.x < -range) p.x += range * 2; }
       flyers.update(dt, time, eye);
       for (const { o, ball } of thin) o.visible = ball.distanceToPoint(eye) < until;
+      hall.visible = eye.z < -38; // From the avenue the highway is in the way
       lights.update(dt, eye); loose.see(eye);
     },
   };

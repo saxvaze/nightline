@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { DETAIL } from '../world/detail';
 import { BOUGH, FAR_PIXEL, FAR_VERTEX, TREES, boughSheet, farShape, farUniforms, setFar, treeHeight, treeKind, treeShape, type FarTree } from '../world/forest';
 import { clamp, lerp, seeded, smooth } from '../world/random';
+import { SURF, Sculpt } from '../world/sculpt';
 import { bridgePiece, fencePiece, hutPiece, loopPiece, mastPiece, polePiece, portalPiece, sleeperPiece, signalPiece, trackPiece, tunnelPiece, wirePiece, haltPiece } from './trainParts';
 import { CAR_LENGTH, CAR_STEP, CHUNK, RAIL_Y, bridgeFactor, carZ, sectionAt } from './trainRoute';
 
@@ -30,7 +31,7 @@ export const riverX = (s: number) => Math.sin(s * 0.0131 + 0.6) * 74 + Math.sin(
 export function groundHeight(x: number, s: number): number {
   const d = Math.abs(x), n = ridge(x * 0.0085 + 7, s * 0.0085);
   // Flat bed, a ditch, the bank thrown up by the plough, then hummocks and buried rocks
-  const bank = Math.exp(-(((d - 7.7) / 1.15) ** 2)) * (0.5 + noise(x > 0 ? 3 : 9, s * 0.06) * 1.1), rocks = smooth(0.66, 0.8, noise(x * 0.055 + 40, s * 0.055)) * (2 + noise(x * 0.3, s * 0.3) * 2.6);
+  const bank = Math.exp(-(((d - 7.7) / (d < 7.7 ? 0.95 : 1.5)) ** 2)) * (0.5 + noise(x > 0 ? 3 : 9, s * 0.06) * 1.1) * (0.8 + noise(x * 0.9, s * 0.24 + 60) * 0.42), rocks = smooth(0.66, 0.8, noise(x * 0.055 + 40, s * 0.055)) * (2 + noise(x * 0.3, s * 0.3) * 2.6);
   const small = (noise(x * 0.11, s * 0.11) * 1.5 + (noise(x * 0.31 + 5, s * 0.23) - 0.5) * 0.5 + rocks) * smooth(9, 16, d) + bank - smooth(2.4, 3.6, d) * smooth(7.5, 5.5, d) * 0.22;
   // One side climbs at once; the other drops to a valley before the far peaks.
   const h = x > 0
@@ -122,10 +123,12 @@ function groundMaterial(): THREE.ShaderMaterial {
         vec4 big = texture2D(uCrag, vR / 160.0), mid = texture2D(uCrag, vR.yx / 53.3333 + 0.31), soft = texture2D(uDrift, vR / 40.0), fine = texture2D(uDrift, vR.xy / 10.0 + 0.4);
         vec2 slope = -N.xz / max(N.y, 0.2); slope.y = -slope.y; // Along the route, not along z
         slope += (big.xy - 0.5) * (1.5 * wild + 2.4 * steep) + (mid.xy - 0.5) * (0.35 + 1.5 * steep) * (0.25 + 0.75 * wild) + (soft.xy - 0.5) * 1.0 * (1.0 - 0.75 * steep) + (fine.xy - 0.5) * 0.42 * (1.0 - 0.7 * steep) * (1.0 - smoothstep(20.0, 90.0, dist));
+        // What the plough has thrown up: broken crusts, lying as they fell
+        float thrown = smoothstep(5.2, 6.6, abs(vR.x)) * smoothstep(11.0, 8.6, abs(vR.x)) * (1.0 - smoothstep(60.0, 140.0, dist)); vec4 torn = texture2D(uCrag, vR.yx / 8.0 + 0.17); slope += (torn.xy - 0.5) * 2.1 * thrown;
         vec3 n = normalize(vec3(-slope.x, 1.0, slope.y));
         float bare = smoothstep(0.70, 0.52, n.y + (mid.b - 0.5) * 0.24 + (big.b - 0.45) * 0.2 + (1.0 - wild) * 0.1); // Snow slides off what is steep
         vec3 rock = mix(vec3(0.055, 0.060, 0.075), vec3(0.17, 0.175, 0.19), mid.a) * (0.65 + 0.7 * fine.b), snow = vec3(0.70, 0.77, 0.90) * (0.82 + 0.30 * soft.a);
-        vec3 c = mix(snow, rock, bare); float hollow = mix(1.0, 0.55 + 0.9 * big.a, wild * 0.7) * (0.8 + 0.4 * mid.a);
+        vec3 c = mix(snow, rock, bare); float hollow = mix(1.0, 0.55 + 0.9 * big.a, wild * 0.7) * (0.8 + 0.4 * mid.a) * mix(1.0, 0.55 + 0.9 * torn.a, thrown);
         vec3 light = lit(n, vW, mix(0.12, 0.0, bare), 1.0); vec3 o = c * light * hollow; vec3 eye = normalize(cameraPosition - vW);
         // Crystals that catch the moon one by one
         if (dist < 45.0) { vec2 g = vR * 26.0; float q = h21(floor(g)), tw = step(0.985, q) * smoothstep(0.42, 0.1, length(fract(g) - 0.5)); o += MOONLIGHT * tw * (1.0 - bare) * pow(max(0.0, sin(q * 900.0 + dot(eye, vec3(37.0, 51.0, 43.0)))), 6.0) * 0.9 * (1.0 - smoothstep(12.0, 45.0, dist)) * (light.b * 2.0); }
@@ -180,7 +183,7 @@ function builtMaterial(inside: boolean): THREE.ShaderMaterial {
           vec3 o = c * (l + trainLight(vW, n)); float wet = smoothstep(0.55, 0.75, t.b); o += l * wet * 0.10 * pow(1.0 - max(0.0, dot(n, normalize(cameraPosition - vW))), 3.0);
           gl_FragColor = vec4(mix(o, vec3(0.012, 0.012, 0.014), 1.0 - exp(-dist * 0.006)), 1.0);
         #else
-          float snowy = is(0.76); vec3 o = c * lit(n, vW, snowy * 0.15, 1.0);
+          float snowy = is(0.76); vec3 o = c * (lit(n, vW, snowy * 0.15, 1.0) + vec3(1.0, 0.60, 0.29) * vS.z * 2.6);
           if (vS.y > 0.6) { vec3 eye = normalize(cameraPosition - vW); o += MOONLIGHT * pow(max(0.0, dot(reflect(-eye, n), uDir)), 24.0) * 0.35 * (1.0 - trainShade(vW)); }
           gl_FragColor = vec4(air(o, vW), 1.0);
         #endif
@@ -217,7 +220,7 @@ function shadeSkin(renderer: THREE.WebGLRenderer): THREE.ShaderMaterial {
   });
 }
 
-const COLUMNS = [340, 285, 235, 192, 156, 126, 102, 83, 68, 56, 46, 38, 31, 25.5, 21, 17.5, 14.6, 12.2, 10.4, 9, 8.1, 7.3, 6.4, 5.4, 4.2, 3.0, 1.7];
+const COLUMNS = [340, 285, 235, 192, 156, 126, 102, 83, 68, 56, 46, 38, 31, 25.5, 21, 17.5, 14.6, 12.2, 10.4, 9.3, 8.6, 8.0, 7.5, 7.0, 6.4, 5.7, 5.0, 4.2, 3.0, 1.7];
 const XS = [...COLUMNS.map((x) => -x), 0, ...[...COLUMNS].reverse()], ROWS = 33, STEP = CHUNK / (ROWS - 1);
 interface Tree extends FarTree { close: boolean }
 
@@ -328,6 +331,12 @@ function casterShape(): THREE.BufferGeometry {
   return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
 }
 
+/** A lump of crust, flat on the side where it broke off. */
+const CLODS = 90;
+function clodShape(): THREE.BufferGeometry {
+  const s = new Sculpt(), g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(0.86 + 0.2 * Math.sin(v.x * 4.1 + 1) * Math.sin(v.y * 3.3 + 2) + 0.12 * Math.sin(v.z * 5.7)); v.y = Math.min(v.y, 0.55 + v.x * 0.2); p.setXYZ(i, v.x, v.y, v.z); }
+  s.add(g, SURF.snow, 0xd3e0f2, {}, 30); return s.merge()!;
+}
 const NEAR_MAX = 60, SHADES = 520, SHADE_ROWS = 9;
 /** The moving world outside the train. */
 export class TrainExterior {
@@ -338,6 +347,7 @@ export class TrainExterior {
   private route = new THREE.Group();
   private chunks: Chunk[] = [];
   private sleepers: THREE.InstancedMesh;
+  private clods: THREE.InstancedMesh;
   private near: THREE.InstancedMesh[];
   private far: THREE.InstancedBufferGeometry;
   private shades = new THREE.BufferGeometry();
@@ -365,6 +375,8 @@ export class TrainExterior {
     this.sleepers = new THREE.InstancedMesh(sleeperPiece(), built, 200); this.sleepers.frustumCulled = false; this.sleepers.userData.noShadow = true;
     for (let i = 0; i < 200; i++) this.sleepers.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, 0, 55 - i * 1.25));
     this.group.add(this.sleepers);
+    // Lumps of crust along the bank
+    this.clods = new THREE.InstancedMesh(clodShape(), built, CLODS * 3); this.clods.frustumCulled = false; this.clods.count = 0; this.clods.userData.noShadow = true; this.route.add(this.clods);
 
     const skin = treeSkin(); this.near = TREES.map((k) => { const m = new THREE.InstancedMesh(treeShape(k), skin, NEAR_MAX); m.frustumCulled = false; m.count = 0; m.userData.noShadow = true; this.route.add(m); return m; });
     this.far = farShape(COUNT * 420); const far = new THREE.Mesh(this.far, farSkin(renderer)); far.frustumCulled = false; far.userData.noShadow = true; this.route.add(far);
@@ -398,6 +410,10 @@ export class TrainExterior {
     }
     this.near.forEach((n, i) => { n.count = count[i]; n.visible = count[i] > 0; n.instanceMatrix.needsUpdate = true; });
     setFar(this.far, far); this.shades.setDrawRange(0, shades * (SHADE_ROWS - 1) * 6); pos.needsUpdate = cell.needsUpdate = true; this.casters.count = casters; this.casters.instanceMatrix.needsUpdate = true;
+    let clods = 0; for (const c of this.chunks) {
+      const away = c.index - here; if (away < -1 || away > 1 || sectionAt(c.index * CHUNK + 1).surface !== 'snow') continue; const r = seeded(c.index * 331 + 5), n = DETAIL.lite ? CLODS / 2 : CLODS;
+      for (let i = 0; i < n; i++) { const side = r() < 0.5 ? -1 : 1, x = side * (6.0 + r() * 1.6 + r() * r() * 3.2), z = r() * CHUNK, k = 0.09 + r() ** 3 * 0.42; if (side < 0 && Math.abs(x) < 6.6) continue; m.compose(at.set(x, c.height(x, z) + k * 0.12, -((c.index - this.from) * CHUNK + z)), q.setFromEuler(e.set((r() - 0.5) * 0.9, r() * 6.3, (r() - 0.5) * 0.9)), size.set(k * (0.8 + r() * 0.8), k * (0.5 + r() * 0.5), k)); this.clods.setMatrixAt(clods++, m); }
+    } this.clods.count = clods; this.clods.instanceMatrix.needsUpdate = true;
     for (const p of this.pieces) {
       let n = 0; for (const c of this.chunks) for (const z of p.at(c.index)) { const turned = z < 0, d = turned ? -z - 1 : z; if (n < p.mesh.instanceMatrix.count) p.mesh.setMatrixAt(n++, m.makeRotationY(turned ? Math.PI : 0).setPosition(0, 0, -((c.index - this.from) * CHUNK + d))); }
       p.mesh.count = n; p.mesh.visible = n > 0; p.mesh.instanceMatrix.needsUpdate = true;
