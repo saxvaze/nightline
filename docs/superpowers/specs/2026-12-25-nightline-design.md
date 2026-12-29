@@ -40,11 +40,34 @@ You are a courier. Paracetamol, a fixer, has data that proves the Orison Group i
 ### Dead Drop
 Walk from the alley to the noodle bar, talk to Paracetamol, survive the ambush, fight up the avenue, pull the data in the plaza while it is attacked, reach the station gates.
 
+The second pass (2026-12-29) kept the layout, the solid boxes and the fights, and made again what the player sees:
+
+| What | Now |
+|---|---|
+| Station hall | Ticket gates with readers and lit arrows, a ceiling of long panels, yellow guide strips. At the end platform doors of glass, and behind them the night train with its lamps on: the player sees what they cannot reach. |
+| Highway | Legs poured in one piece, with a head that opens under the road |
+| Street | Rounded kerb stones, lamps with a bent arm, bolts and a hatch, road barriers instead of a plain wall at the south end |
+| Signs | The wide ones hang on two levels, so none covers another |
+| Rain | Stops under the highway and inside the hall |
+
+Cars, barriers and walls further off are drawn from a coarse copy. That took 15 to 23% of the triangles off the busiest streets.
+
 ### Skyline
 The gates shut again, so the way to the train is over the roofs: an unfinished tower and its lift, three rooftops crossed on big pads, a rubbish barge that leans when it turns, a gunship over a helipad, and a jump onto the Nightline as it leaves. Falling costs health, never progress. Full design: `2026-12-26-skyline-design.md`.
 
 ### Northbound
 Board at the rear. Fight forward through passenger, dining and cargo carriages, cross an open flatcar in the snow, take the engine, and override its controls.
+
+The second pass (2026-12-29) kept the layout, the solid boxes and the fights, and made again what the player sees:
+
+| What | Now |
+|---|---|
+| Snow by the track | A steep bank with crusts and lumps the plough has thrown up |
+| Flatcar | Snow blown over the planks in streaks, thick only where nobody walks; a tarpaulin with pleats, eyelets and a knotted rope; strapped drums; rust in patches and runs; a caged lamp by the door at each end |
+| Engine | A sculpted nose with louvres, hatches, hand rails, ringed headlamps, buffers and a plough |
+| Halt and hut | A platform of slabs under lumpy snow, lit by its own lamps |
+
+The carriages ahead are drawn from a coarse copy.
 
 ### Whiteout
 Orison has cut the network, so the proof cannot leave the train. An old radio station above the line can still reach the city. The Nightline is stopped by snow at Kazamine-guchi, and you climb.

@@ -2,8 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Breakable, Breakables } from '../world/breakables';
 import { hdr, whole, type Materials } from '../world/materials';
+import { DETAIL } from '../world/detail';
+import { cap } from '../world/forge';
+import { snowRoof } from '../world/alpine';
+import { tiled } from '../world/relief';
 import { lerp, seeded, smooth } from '../world/random';
-import { SURF, Sculpt, grid, modelMaterial, outward, place, profile, tube, type Climate, type Place, type Ring, type Surf, type V3 } from '../world/sculpt';
+import { SURF, Sculpt, grid, modelMaterial, outward, place, profile, sides, swell, tube, type Climate, type Place, type Ring, type Surf, type V3 } from '../world/sculpt';
 import { JP, LATIN, canvas, texture } from '../world/textures';
 import { CAR_LENGTH, CHUNK, RAIL_Y } from './trainRoute';
 
@@ -17,7 +21,12 @@ type RGB = THREE.ColorRepresentation;
 const STONE: Surf = [0.94, 0, 0, 0.5], BALLAST: Surf = [0.92, 0, 0, 0.5];
 const WHITE = 0xd3e0f2, IRON = 0x4c525e, RED_LEAD = 0x5f3530;
 
-const piece = (f: (s: Sculpt) => void, bake = false) => { const s = new Sculpt(); s.plain = true; f(s); if (bake) s.bake(); return s.merge(); };
+/** `lamps` [x, y, z, power] shine on the piece itself: how much of their light each point gets is written into the surface, where only glowing parts use that number. */
+const piece = (f: (s: Sculpt) => void, bake = false, lamps: [number, number, number, number][] = []) => {
+  const s = new Sculpt(); s.plain = true; f(s); if (bake) s.bake(); const g = s.merge(); if (!lamps.length || !g) return g; const p = g.attributes.position, n = g.attributes.normal, q = g.attributes.surf;
+  for (let i = 0; i < p.count; i++) { if (q.getZ(i) > 0) continue; let l = 0; for (const [x, y, z, k] of lamps) { const a = x - p.getX(i), b = y - p.getY(i), c = z - p.getZ(i), d = Math.hypot(a, b, c) || 1; l += (k * (0.1 + 0.9 * Math.max(0, (a * n.getX(i) + b * n.getY(i) + c * n.getZ(i)) / d))) / (1 + d * d * 0.42); } q.setZ(i, Math.min(0.49, l * 0.3)); }
+  return g;
+};
 /** Flat bar between two points; cheaper than a rounded limb. */
 function bar(s: Sculpt, surf: Surf, c: RGB, a: V3, b: V3, w: number, d = w) {
   const v = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = v.length(), g = new THREE.BoxGeometry(w, len, d);
@@ -87,10 +96,12 @@ export const hutPiece = () => piece((s) => {
   s.plain = false; const x = 7.1, y0 = -2.3, w = 2.1, d = 3.2, h = 2.7; s.box(SURF.concrete, 0x6a6e78, x, y0 + 0.35, 0, w + 0.2, 0.7, d + 0.2);
   s.box(SURF.wood, 0x2c2320, x, y0 + h / 2 + 0.3, 0, w - 0.06, h - 0.4, d - 0.06); for (let i = 0; i < 16; i++) { const z = -d / 2 + 0.1 + i * 0.2; if (Math.abs(z - 0.55) > 0.42 && Math.abs(z + 0.75) > 0.44) s.box(SURF.wood, i % 3 ? 0x4b3a30 : 0x3e3029, x - w / 2, y0 + h / 2 + 0.35, z, 0.05, h - 0.5, 0.18, { r: 0.01 }); } for (const e of [-1, 1]) for (let i = 0; i < 10; i++) s.box(SURF.wood, i % 3 ? 0x4b3a30 : 0x3e3029, x - w / 2 + 0.12 + i * 0.205, y0 + h / 2 + 0.35, e * d / 2, 0.18, h - 0.5, 0.05, { r: 0.01 });
   s.box(SURF.wood, 0x5a6a62, x - w / 2 - 0.01, y0 + 1.25, 0.55, 0.05, 1.75, 0.8, { r: 0.012 }); s.box(SURF.glow, hdr('#ffbe72', 1.5), x - w / 2, y0 + 1.72, -0.75, 0.03, 0.6, 0.72); for (const z of [-1.13, -0.75, -0.37]) s.box(SURF.wood, 0x241c18, x - w / 2 - 0.03, y0 + 1.72, z, 0.05, 0.72, 0.045); for (const y of [1.38, 1.74, 2.06]) s.box(SURF.wood, 0x241c18, x - w / 2 - 0.03, y0 + y, -0.75, 0.05, 0.045, 0.8); s.box(SURF.snow, WHITE, x - w / 2 - 0.08, y0 + 1.4, -0.75, 0.14, 0.07, 0.84, { r: 0.03 });
-  for (const e of [-1, 1]) { s.box(SURF.metal, 0x2c3038, x + e * 0.62, y0 + h + 0.36, 0, 1.5, 0.05, d + 0.7, { rz: -e * 0.42, r: 0.01 }); s.box(SURF.snow, WHITE, x + e * 0.6, y0 + h + 0.52, 0, 1.5, 0.27, d + 0.66, { rz: -e * 0.42, r: 0.12 }); } for (const e of [-1, 1]) s.add(profile([[-w / 2, 0], [w / 2, 0], [0, 0.5]], 0.05, { front: true, bevel: 0.005 }), SURF.wood, 0x3e3029, { x, y: y0 + h + 0.08, z: e * d / 2 });
+  for (const e of [-1, 1]) { s.box(SURF.metal, 0x2c3038, x + e * 0.62, y0 + h + 0.36, 0, 1.5, 0.05, d + 0.7, { rz: -e * 0.42, r: 0.01 }); } for (const e of [-1, 1]) s.add(profile([[-w / 2, 0], [w / 2, 0], [0, 0.5]], 0.05, { front: true, bevel: 0.005 }), SURF.wood, 0x3e3029, { x, y: y0 + h + 0.08, z: e * d / 2 });
   for (let i = 0; i < 12; i++) icicle(s, x - w / 2 - 0.28, y0 + h + 0.03, -1.7 + i * 0.3 + (i % 3) * 0.05, 0.14 + ((i * 37) % 10) * 0.03, 0.025); s.rod(SURF.metal, 0x2a2622, x + 0.4, y0 + h + 1.1, -0.9, 0.07, 1.1, { seg: 8 }); s.box(SURF.metal, 0x2a2622, x + 0.4, y0 + h + 1.7, -0.9, 0.24, 0.04, 0.24);
   s.box(SURF.satin, 0x8d97a5, x - w / 2 - 0.35, y0 + 1.3, 1.95, 0.5, 1.2, 0.4, { r: 0.03 }); s.box(SURF.snow, WHITE, x - w / 2 - 0.35, y0 + 1.95, 1.95, 0.54, 0.14, 0.44, { r: 0.05 }); s.box(SURF.glow, hdr('#ffe0b0', 3), x - w / 2 - 0.16, y0 + 2.4, 0.55, 0.12, 0.09, 0.16);
-}, true);
+  // The two slopes in one coat, thick at the eaves, swept off the ridge
+  const rows: V3[][] = []; for (let i = 0; i <= 14; i++) { const t = i / 14, zz = (t - 0.5) * (d + 0.9), end = Math.min(1, Math.min(t, 1 - t) * 9), row: V3[] = []; for (let j = 0; j <= 18; j++) { const u = (j / 18) * 2 - 1, q = Math.abs(u), rim = smooth(1, 0.86, q), lump = 0.03 * Math.sin(zz * 2.6 + u * 3) + 0.025 * Math.sin(zz * 5.3 - u * 7); row.push([x + u * 1.42, y0 + h + 0.64 - q * 0.6 + (0.13 + 0.16 * smooth(0, 0.7, q) + lump) * rim * (0.35 + 0.65 * end) - (1 - rim) * 0.06, zz]); } rows.push(row); } s.add(outward(grid(rows), [x, y0, 0]), SURF.snow, WHITE, {}, 70);
+}, true, [[4.9, 0.1, 0.55, 2.4], [5.2, -0.6, -0.75, 1.0]]);
 /** Colour-light signal with a ladder and a back plate. Green for us. */
 export const signalPiece = () => piece((s) => {
   const x = 3.2; s.rod(SURF.metal, 0x8a919d, x, 1.1, 0, 0.075, 6.2, { seg: 8 }); s.box(SURF.concrete, 0x7d818a, x, RAIL_Y - 0.3, 0, 0.7, 0.5, 0.7); for (const e of [-1, 1]) bar(s, SURF.metal, 0x767d8a, [x + e * 0.17, RAIL_Y, -0.5], [x + e * 0.17, 3.5, -0.18], 0.03); for (let i = 0; i < 14; i++) s.box(SURF.metal, 0x767d8a, x, RAIL_Y + 0.3 + i * 0.34, -0.48 + i * 0.021, 0.34, 0.025, 0.025);
@@ -103,12 +114,15 @@ export const fencePiece = () => piece((s) => {
 });
 /** A halt nobody uses at this hour: platform, shelter, two lamps. Goes past in two seconds. */
 export const haltPiece = () => piece((s) => {
-  s.plain = false; const x0 = 2.75, x1 = 6.4, z0 = -27, z1 = -53, zc = (z0 + z1) / 2, y = -0.45, xc = (x0 + x1) / 2; s.box(STONE, 0x767b86, xc, y - 0.75, zc, x1 - x0, 1.4, z0 - z1, { r: 0.03 }); s.box(SURF.concrete, 0xb9bdc6, x0 + 0.2, y, zc, 0.5, 0.12, z0 - z1 + 0.1, { r: 0.03 }); s.box(SURF.satin, 0xc79a24, x0 + 0.62, y + 0.006, zc, 0.16, 0.12, z0 - z1, { r: 0.01 }); s.box(SURF.snow, WHITE, xc + 0.6, y + 0.07, zc, x1 - x0 - 1.4, 0.2, z0 - z1 - 0.2, { r: 0.07 });
+  s.plain = false; const x0 = 2.75, x1 = 6.4, z0 = -27, z1 = -53, zc = (z0 + z1) / 2, y = -0.45, xc = (x0 + x1) / 2; s.box(STONE, 0x767b86, xc, y - 0.75, zc, x1 - x0, 1.4, z0 - z1, { r: 0.03 });
+  // Slabs along the edge, each a little out of line, a yellow strip, and the snow nobody has cleared behind it
+  for (let i = 0; i < 20; i++) { const z = z0 - 0.65 - i * 1.3, k = Math.sin(i * 7.3) * 0.008; s.box(SURF.concrete, i % 3 ? 0xb9bdc6 : 0xa4a9b3, x0 + 0.2 + k, y + k * 0.6, z, 0.5, 0.12, 1.275, { r: 0.02 }); s.box(SURF.satin, 0xc79a24, x0 + 0.62, y + 0.006, z, 0.16, 0.12, 1.29, { r: 0.008 }); }
+  { const rows: V3[][] = []; for (let i = 0; i <= 52; i++) { const z = z0 - 0.08 - (i / 52) * (z0 - z1 - 0.16), row: V3[] = []; for (let j = 0; j <= 11; j++) { const t = j / 11, edge = 0.09 * Math.sin(i * 0.9) + 0.06 * Math.sin(i * 2.3 + 1), px = x0 + 0.82 + edge * (1 - t) + t * (x1 - x0 - 0.85), rim = smooth(0, 0.16, Math.min(t, (1 - t) * 1.4)); row.push([px, y + 0.055 + rim * (0.1 + 0.16 * t * t + 0.03 * Math.sin(z * 1.7 + px * 2) + 0.02 * Math.sin(z * 4.1 - px * 3)), z]); } rows.push(row); } s.add(outward(grid(rows), [xc, -9, zc]), SURF.snow, WHITE, {}, 70); }
   const zs = -40, xs = 5.5; for (const e of [-1, 1]) for (const xx of [xs - 0.8, xs + 0.7]) s.box(SURF.wood, 0x3b2d24, xx, y + 1.3, zs + e * 3, 0.13, 2.6, 0.13); for (let i = 0; i < 26; i++) s.box(SURF.wood, i % 4 ? 0x4b3a2e : 0x3c2e25, xs + 0.72, y + 1.15, zs - 3 + i * 0.24, 0.04, 2.1, 0.22, { r: 0.008 }); s.box(SURF.wood, 0x5e4635, xs + 0.4, y + 0.5, zs, 0.45, 0.06, 4.2, { r: 0.012 }); s.box(SURF.glow, hdr('#ffc98a', 0.55), xs + 0.69, y + 1.7, zs, 0.02, 0.7, 2.4);
-  s.box(SURF.metal, 0x23272f, xs - 0.15, y + 2.72, zs, 2.5, 0.06, 7.2, { rz: 0.12, r: 0.01 }); s.box(SURF.snow, WHITE, xs - 0.15, y + 2.88, zs, 2.5, 0.28, 7.1, { rz: 0.12, r: 0.12 }); for (let i = 0; i < 16; i++) icicle(s, xs - 1.38, y + 2.55, zs - 3.4 + i * 0.45, 0.12 + ((i * 53) % 9) * 0.035, 0.025);
-  for (const z of [z0 - 3, z1 + 3]) { s.rod(SURF.metal, 0x2e4a43, xs + 0.2, y + 1.6, z, 0.05, 3.2, { seg: 8 }); s.rod(SURF.paint, 0x2f5548, xs + 0.2 - 0.5, y + 3.1, z, 0.26, 0.16, { top: 0.07, seg: 14 }); bar(s, SURF.metal, 0x2e4a43, [xs + 0.2, y + 3.0, z], [xs - 0.3, y + 3.2, z], 0.03); s.ball(SURF.glow, hdr('#ffc27a', 3.5), xs - 0.3, y + 3.0, z, 0.09); s.add(new THREE.CircleGeometry(1.7, 20).rotateX(-Math.PI / 2), SURF.glow, hdr('#8a5a30', 0.55), { x: xs - 0.3, y: y + 0.175, z }); }
+  s.box(SURF.metal, 0x23272f, xs - 0.15, y + 2.72, zs, 2.5, 0.06, 7.2, { rz: 0.12, r: 0.01 }); s.base = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(xs - 0.15, y + 2.77, zs); snowRoof(s, 0, 0, 0, 7.1, 2.5, 0.26, 9, 0.12); s.base = null; for (let i = 0; i < 16; i++) icicle(s, xs - 1.38, y + 2.55, zs - 3.4 + i * 0.45, 0.12 + ((i * 53) % 9) * 0.035, 0.025);
+  for (const z of [z0 - 3, z1 + 3]) { s.rod(SURF.metal, 0x2e4a43, xs + 0.2, y + 1.6, z, 0.05, 3.2, { seg: 8 }); s.rod(SURF.paint, 0x2f5548, xs + 0.2 - 0.5, y + 3.1, z, 0.26, 0.16, { top: 0.07, seg: 14 }); bar(s, SURF.metal, 0x2e4a43, [xs + 0.2, y + 3.0, z], [xs - 0.3, y + 3.2, z], 0.03); s.ball(SURF.glow, hdr('#ffc27a', 3.5), xs - 0.3, y + 3.0, z, 0.09); }
   s.box(SURF.satin, 0xeef0f3, xs - 0.3, y + 1.7, zs + 4.6, 0.05, 0.55, 1.7, { r: 0.01 }); s.box(SURF.satin, 0x1f6a55, xs - 0.33, y + 1.55, zs + 4.6, 0.02, 0.09, 1.7, { r: 0.004 }); for (const [z, w] of [[-0.35, 0.22], [0, 0.22], [0.35, 0.22]]) s.box(SURF.satin, 0x14161b, xs - 0.33, y + 1.78, zs + 4.6 + z, 0.02, 0.2, w, { r: 0.02 }); for (const e of [-1, 1]) s.box(SURF.wood, 0x3b2d24, xs - 0.28, y + 1.0, zs + 4.6 + e * 0.8, 0.08, 2.0, 0.08); s.box(SURF.snow, WHITE, xs - 0.3, y + 2.02, zs + 4.6, 0.14, 0.1, 1.76, { r: 0.04 });
-}, true);
+}, true, [[5.2, 2.4, -30, 5], [5.2, 2.4, -50, 5], [5.6, 1.2, -40, 1.6]]);
 
 /** 80 m of riveted through-truss on stone piers. The deck is open: between the sleepers you look down at the river. */
 export const bridgePiece = () => piece((s) => {
@@ -479,7 +493,7 @@ export function hungCoat(a: Assembly, x: number, y: number, z: number, c: RGB, l
   });
 }
 /** Turned shape from a list of [radius, height]. */
-export const lathe = (pts: [number, number][], seg = 16) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+export const lathe = (pts: [number, number][], seg = 16) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), sides(Math.max(...pts.map((q) => q[0])), seg));
 export function cup(s: Sculpt, x: number, y: number, z: number, c: RGB = 0xd8d0be) { s.add(lathe([[0.001, 0.004], [0.075, 0.008], [0.082, 0.018], [0.05, 0.008]]), LACQUER, c, { x, y, z }); s.add(lathe([[0.02, 0.012], [0.034, 0.02], [0.042, 0.05], [0.044, 0.075], [0.041, 0.075], [0.038, 0.05], [0.001, 0.046]]), LACQUER, c, { x, y, z }); s.rod(SURF.leather, 0x1a0d06, x, y + 0.056, z, 0.037, 0.004, { seg: 14 }); s.add(new THREE.TorusGeometry(0.018, 0.004, 5, 10), LACQUER, c, { x: x + 0.052, y: y + 0.045, z }); }
 export function paper(s: Sculpt, x: number, y: number, z: number, ry: number, w = 0.3, h = 0.4) {
   for (let i = 0; i < 3; i++) s.box(LINEN, 0xb0aa98, x + i * 0.004, y + 0.003 + i * 0.004, z, w, 0.004, h, { ry: ry + i * 0.03, r: 0.001 }); s.plain = true; const c = Math.cos(ry), q = Math.sin(ry), at = (u: number, v: number, pw: number, ph: number, col: RGB) => s.box(LINEN, col, x + u * c + v * q, y + 0.0155, z - u * q + v * c, pw, 0.002, ph, { ry: ry + 0.06 });
@@ -597,10 +611,20 @@ export function boards(seed: number, base: string): THREE.Texture {
   for (let i = 0; i < 6; i++) { const x = i * 85.33, joint = r() * 1024; g.fillStyle = `rgba(${r() < 0.5 ? '20,12,6' : '190,170,140'},${0.06 + r() * 0.2})`; g.fillRect(x, 0, 86, 1024); for (let k = 0; k < 60; k++) { g.fillStyle = `rgba(${r() < 0.7 ? '18,10,5' : '200,180,150'},${r() * 0.22})`; g.fillRect(x + r() * 84, r() * 1024, 1 + r() * 2, 60 + r() * 420); } g.fillStyle = '#0b0704'; g.fillRect(x, 0, 5, 1024); g.fillRect(x, joint, 86, 4); for (const d of [-14, 16]) for (const q of [18, 66]) { g.beginPath(); g.arc(x + q, joint + d, 3, 0, 7); g.fill(); } }
   for (let i = 0; i < 70; i++) { g.strokeStyle = `rgba(${r() < 0.5 ? '10,8,6' : '205,195,180'},${0.08 + r() * 0.2})`; g.lineWidth = 1 + r() * 3; const x = r() * 512, y = r() * 1024; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 60, y + r() * 240); g.stroke(); } return texture(c);
 }
-/** Paint over steel that has stood in salt and snow: rust runs down from bolts and seams. Tinted per object. */
+/** Paint over steel that has stood in salt and snow: chalky where the sun was, scraped, blistered in patches, and brown water run down from every blister. Tinted per object. */
 function rusted(): THREE.Texture {
-  const [c, g] = canvas(512, 512), r = seeded(77); g.fillStyle = '#c4c6c8'; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(${r() < 0.6 ? '30,28,30' : '240,240,240'},${r() * 0.09})`; g.fillRect(r() * 512, r() * 512, 4 + r() * 60, 2 + r() * 14); }
-  for (let i = 0; i < 90; i++) { const x = r() * 512, y = r() * 512, h = 20 + r() * r() * 240, w = 2 + r() * 9, q = g.createLinearGradient(0, y, 0, y + h); q.addColorStop(0, `rgba(96,42,16,${0.35 + r() * 0.45})`); q.addColorStop(1, 'rgba(96,42,16,0)'); g.fillStyle = q; g.fillRect(x, y, w, h); g.fillStyle = `rgba(62,26,12,${0.4 + r() * 0.4})`; g.beginPath(); g.ellipse(x + w / 2, y, w * (0.6 + r()), 2 + r() * 6, 0, 0, 7); g.fill(); } return texture(c);
+  const S = Math.round(512 * DETAIL.paper), [c, g] = canvas(S, S), r = seeded(77), img = g.createImageData(S, S), n = (k: number, l = k) => tiled(k, l, r), chalk = n(3), stain = n(6, 2), where = n(4), blister = n(13), crumb = n(37), dust = n(110), column = n(40, 1), reach = n(16, 1), run = new Float32Array(S);
+  // Twice from top to bottom, so what runs off the foot of the picture comes in again at its head
+  for (let pass = 0; pass < 2; pass++) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, sick = where(u, v) * 0.62 + blister(u, v) * 0.42 + crumb(u, v) * 0.2, core = smooth(0.42, 0.56, sick), halo = smooth(0.24, 0.46, sick);
+    run[x] = Math.max(run[x] * (1 - (512 / S) * (0.007 + 0.016 * (0.5 + 0.5 * reach(u, 0)))), core * smooth(-0.35, 0.5, column(u, 0))); if (!pass) continue;
+    const i = (y * S + x) * 4, wet = run[x] * run[x] * (0.72 + 0.28 * crumb(u, v)) * (1 - core), pale = 194 + chalk(u, v) * 26 + stain(u, v) * 14 + dust(u, v) * 9, deep = 0.55 + 0.45 * (0.5 + 0.5 * dust(u, v)) + crumb(u, v) * 0.25;
+    const a = halo * 0.4 + wet * 0.52, put = (k: number, warm: number, brown: number) => { img.data[i + k] = Math.max(0, Math.min(255, (pale * (1 - a) + warm * a) * (1 - core) + brown * deep * core)); }; put(0, 126, 104); put(1, 72, 52); put(2, 40, 30); img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  // Scrapes from loading: bright, with a thread of rust below
+  const k = S / 512; for (let i = 0; i < 26; i++) { const x = r() * S, y = r() * S, w = (12 + r() * 60) * k, h = (r() - 0.5) * 10 * k; for (const [q, col] of [[0, `rgba(226,228,230,${0.2 + r() * 0.3})`], [1.4 * k, 'rgba(92,46,22,0.35)']] as const) { g.strokeStyle = col; g.lineWidth = (0.7 + r()) * k; g.beginPath(); g.moveTo(x, y + q); g.lineTo(x + w, y + h + q); g.stroke(); } }
+  return texture(c);
 }
 /** Bar grating over a dark pit. */
 function grating(): { map: THREE.Texture; bump: THREE.Texture } { const [a, m] = canvas(128, 128), [b, h] = canvas(128, 128); m.fillStyle = '#050608'; m.fillRect(0, 0, 128, 128); h.fillStyle = '#000'; h.fillRect(0, 0, 128, 128); for (const [g, f, f2] of [[m, '#9aa1ab', '#6c737d'], [h, '#fff', '#bbb']] as const) { g.fillStyle = f2; for (let i = 0; i < 2; i++) g.fillRect(0, i * 64 + 26, 128, 9); g.fillStyle = f; for (let i = 0; i < 8; i++) g.fillRect(i * 16 + 5, 0, 5, 128); } return { map: texture(a), bump: texture(b, false) }; }
@@ -673,11 +697,29 @@ export function mailSacks(m: CarMats, k: SteelMats, w: number, h: number, d: num
   const lash = (across: boolean, at: number) => { const half = (across ? w : d) / 2, side: [number, number][] = [[half - 0.05, 0.13], [half + 0.004, h * 0.34], [half - 0.004, h * 0.72], [half * 0.86, h * 0.95], [half * 0.45, h + 0.002]], pts = [...side.map(([u, y]) => [-u, y]), ...[...side].reverse()]; for (let i = 0; i < pts.length - 1; i++) { const p = (q: number[]): V3 => (across ? [q[0], q[1], at] : [at, q[1], q[0]]); bar(s, SURF.webbing, 0x2c3038, p(pts[i]), p(pts[i + 1]), across ? 0.008 : 0.045, across ? 0.045 : 0.008); } };
   for (const z of [-0.33, 0, 0.33]) lash(true, z * d); for (const x of [-0.27, 0.27]) lash(false, x * w); void k; return a.seal(true);
 }
-export function drums(m: CarMats, w: number, h: number, d: number): Assembly { const a = new Assembly(m), { s } = a, r = Math.min(w, d) / 4 - 0.012, H = h - 0.15, k = H / 0.955, shape = lathe([[0.001, 0], [r - 0.015, 0], [r, 0.015], [r - 0.008, 0.03], [r - 0.008, 0.3 * k], [r, 0.315 * k], [r - 0.008, 0.33 * k], [r - 0.008, 0.62 * k], [r, 0.635 * k], [r - 0.008, 0.65 * k], [r - 0.008, 0.93 * k], [r, 0.945 * k], [r - 0.012, H], [r - 0.02, H - 0.02], [0.001, H - 0.022]], 26); pallet(s, w, d); [[-1, -1, 0x274a63], [1, -1, 0x7a3a1c], [-1, 1, 0x3b4148], [1, 1, 0x2f5a48]].forEach(([x, z, c]) => { s.add(shape.clone(), SURF.armour, c, { x: (x * w) / 4, y: 0.14, z: (z * d) / 4 }); s.rod(SURF.metal, 0x8a9099, (x * w) / 4 + r * 0.55, h - 0.022, (z * d) / 4, 0.036, 0.02, { seg: 12 }); s.rod(SURF.metal, 0x8a9099, (x * w) / 4 - r * 0.5, h - 0.024, (z * d) / 4 + 0.05, 0.02, 0.014, { seg: 10 }); s.add(new THREE.CylinderGeometry(r - 0.005, r - 0.005, 0.17, 26, 1, true), LINEN, 0xa89c7c, { x: (x * w) / 4, y: 0.14 + 0.475 * k, z: (z * d) / 4 }); }); round4(s, w - 0.02, d - 0.02, (span) => s.box(SURF.webbing, 0x8a6a1c, 0, h * 0.78, -0.006, span - r * 1.7, 0.05, 0.006, { r: 0.002 })); return a.seal(true); }
+/** A strap pulled round four drums whose middles stand `x` and `z` from the centre: round the outer ones, straight between them. */
+function girth(s: Sculpt, x: number, z: number, r: number, y: number, wide: number, c: RGB) {
+  const n = 9, line = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([a, b], k) => Array.from({ length: n }, (_, i) => { const t = (k + i / (n - 1)) * Math.PI / 2; return [a * x, b * z, Math.cos(t), Math.sin(t)]; })), row = (q: number, h: number) => line.map(([a, b, u, v]): V3 => [a + u * q, y + h * wide / 2, b + v * q]);
+  s.add(outward(grid([row(r - 0.004, -1), row(r + 0.002, -1), row(r + 0.002, 1), row(r - 0.004, 1)], { ring: true }), [0, y, 0]), SURF.webbing, c, {}, 40);
+}
+export function drums(m: CarMats, w: number, h: number, d: number): Assembly { const a = new Assembly(m), { s } = a, r = Math.min(w, d) / 4 - 0.012, H = h - 0.15, k = H / 0.955, shape = lathe([[0.001, 0], [r - 0.015, 0], [r, 0.015], [r - 0.008, 0.03], [r - 0.008, 0.3 * k], [r, 0.315 * k], [r - 0.008, 0.33 * k], [r - 0.008, 0.62 * k], [r, 0.635 * k], [r - 0.008, 0.65 * k], [r - 0.008, 0.93 * k], [r, 0.945 * k], [r - 0.012, H], [r - 0.02, H - 0.02], [0.001, H - 0.022]], 34); pallet(s, w, d); [[-1, -1, 0x274a63], [1, -1, 0x7a3a1c], [-1, 1, 0x3b4148], [1, 1, 0x2f5a48]].forEach(([x, z, c]) => { s.add(shape.clone(), SURF.armour, c, { x: (x * w) / 4, y: 0.14, z: (z * d) / 4 }); s.rod(SURF.metal, 0x8a9099, (x * w) / 4 + r * 0.55, h - 0.022, (z * d) / 4, 0.036, 0.02, { seg: 12 }); s.rod(SURF.metal, 0x8a9099, (x * w) / 4 - r * 0.5, h - 0.024, (z * d) / 4 + 0.05, 0.02, 0.014, { seg: 10 }); s.add(new THREE.CylinderGeometry(r - 0.0055, r - 0.0055, 0.17, sides(r, 34), 1, true), LINEN, 0xa89c7c, { x: (x * w) / 4, y: 0.14 + 0.475 * k, z: (z * d) / 4 }); }); for (const y of [0.36, 0.8]) girth(s, w / 4, d / 4, r + 0.0035, h * y, 0.05, 0x8a6a1c); s.box(SURF.steel, 0x7c848f, 0, h * 0.8, d / 4 + r + 0.014, 0.17, 0.064, 0.026, { r: 0.006 }); s.rod(SURF.steel, 0x4a515b, 0.05, h * 0.8, d / 4 + r + 0.022, 0.017, 0.085, { seg: 10 }); return a.seal(true); }
 /** Orison's own container: clean white, one blue line, a small lamp that says it is awake. */
 export function whiteUnit(m: CarMats, k: SteelMats, w: number, h: number, d: number): Assembly { const a = new Assembly(m), { s } = a; s.box(SURF.satin, 0x14171c, 0, 0.05, 0, w - 0.08, 0.1, d - 0.08); s.box(ENAMEL, 0xb9c1cb, 0, h / 2 + 0.04, 0, w - 0.05, h - 0.1, d - 0.05, { r: 0.05 }); round4(s, w, d, (span, side) => { for (const e of [-1, 1]) s.box(ENAMEL, 0xd2d8e0, e * (span / 2 - 0.07), h / 2 + 0.03, -0.022, 0.13, h - 0.08, 0.044, { r: 0.018 }); s.box(ENAMEL, 0xd2d8e0, 0, h - 0.07, -0.022, span - 0.1, 0.13, 0.044, { r: 0.018 }); s.box(ENAMEL, 0xd2d8e0, 0, 0.17, -0.022, span - 0.1, 0.14, 0.044, { r: 0.018 }); s.box(SURF.satin, 0x1f55c8, 0, h * 0.63, -0.022, span - 0.28, 0.035, 0.008, { r: 0.002 }); s.plain = true; for (let i = 0; i < 7; i++) s.box(SURF.satin, 0x15181d, 0, 0.34 + i * 0.045, -0.021, span * 0.5, 0.02, 0.008); s.plain = false; if (side % 2 === 1) { stencil(a, k, 0, 0.72, { y: h * 0.75, z: -0.019 }, 0x1f55c8); s.box(SURF.polymer, 0x121418, 0.2, h * 0.5, -0.012, 0.26, 0.17, 0.03, { r: 0.01 }); s.box(SURF.glow, hdr('#5aa0ff', 1.1), 0.17, h * 0.51, 0.0045, 0.12, 0.06, 0.002); s.rod(SURF.steel, 0x8d959f, -0.28, h * 0.5, -0.004, 0.011, 0.2, { axis: 'x', seg: 8 }); } }); return a.seal(true); }
-/** Something square under a tarpaulin, roped down. */
-export function tarped(m: CarMats, w: number, h: number, d: number, c: RGB): Assembly { const a = new Assembly(m), { s } = a, ring = (q: number, y: number, wave: number): V3[] => Array.from({ length: 60 }, (_, i) => { const t = (i / 60) * 6.2832, cs = Math.cos(t), sn = Math.sin(t), e = 0.24, f = 1 - wave * (0.5 + 0.5 * Math.sin(t * 13 + Math.sin(t * 4) * 2)); return [Math.sign(cs) * Math.abs(cs) ** e * (w / 2) * q * f, y - 0.03 * (q < 0.97 ? (1 - q) * Math.sin(t * 2) : 0), Math.sign(sn) * Math.abs(sn) ** e * (d / 2) * q * f]; }); pallet(s, w - 0.06, d - 0.06); s.add(outward(grid([ring(0.04, h - 0.05, 0), ring(0.5, h - 0.03, 0), ring(0.9, h - 0.01, 0), ring(0.965, h - 0.035, 0.004), ring(0.985, h * 0.8, 0.018), ring(0.98, h * 0.5, 0.03), ring(0.995, h * 0.25, 0.045), ring(1, 0.12, 0.06)], { ring: true }), [0, h / 2, 0]), CANVAS, c, {}, 50); s.box(CANVAS, c, 0, h - 0.056, 0, 0.2, 0.01, 0.2); for (const z of [-0.27, 0.27]) strap(s, w + 0.004, h, z * d, 0x9a8a5c); for (const y of [0.42]) round4(s, w, d, (span) => s.box(SURF.webbing, 0x9a8a5c, 0, h * y, 0, span, 0.022, 0.018, { r: 0.007 })); return a.seal(true); }
+/** Something square under a tarpaulin, roped down: tight over the top edges, pulled in by the rope, loose pleats and a torn-looking hem below it. */
+export function tarped(m: CarMats, w: number, h: number, d: number, c: RGB): Assembly {
+  const a = new Assembly(m), { s } = a, n = DETAIL.lite ? 72 : 128, tie = h * 0.44, k = w * 7 + d * 3, rope = 0x9a8a5c;
+  const ring = (q: number, y: number, deep: number, dip = 0): V3[] => Array.from({ length: n }, (_, i) => {
+    const t = (i / n) * 6.2832, cs = Math.cos(t), sn = Math.sin(t), e = 0.2, corner = (2 * Math.abs(cs * sn)) ** 6; // The cloth has nowhere to go at the corners: there the pleats are deepest
+    const pleat = (0.5 + 0.5 * Math.sin(t * 17 + 2.2 * Math.sin(t * 3 + k))) ** 2 * (0.35 + 0.65 * corner) + 0.35 * (0.5 + 0.5 * Math.sin(t * 6 + k)), f = q * (1 - deep * pleat);
+    return [Math.sign(cs) * Math.abs(cs) ** e * (w / 2) * f, y - dip * (0.5 + 0.5 * Math.sin(t * 5 + k)) , Math.sign(sn) * Math.abs(sn) ** e * (d / 2) * f];
+  });
+  pallet(s, w - 0.06, d - 0.06);
+  s.add(outward(grid([ring(0.03, h - 0.035, 0), ring(0.35, h - 0.03, 0, 0.02), ring(0.7, h - 0.016, 0, 0.018), ring(0.93, h - 0.004, 0, 0.004), ring(0.978, h - 0.022, 0.003), ring(0.99, h - 0.07, 0.008), ring(0.99, h * 0.8, 0.02), ring(0.985, h * 0.62, 0.035), ring(0.97, tie + 0.06, 0.03), ring(0.955, tie, 0.012), ring(0.97, tie - 0.07, 0.04), ring(0.99, h * 0.24, 0.07), ring(1, 0.14, 0.1, 0.05), ring(0.975, 0.135, 0.1, 0.05)], { ring: true }), [0, h / 2, 0]), CANVAS, c, {}, 55); s.box(CANVAS, c, 0, h - 0.042, 0, 0.2, 0.01, 0.2);
+  // Rope round the middle with its knot, two straps over the top, eyelets in the hem
+  const cord = (g: number) => ring(0.964 + g, tie, 0.008); for (let i = 0; i < n; i += 2) { const l = cord(0.008); bar(s, SURF.webbing, rope, l[i], l[(i + 2) % n], 0.017, 0.017); }
+  s.ball(SURF.webbing, rope, w * 0.2, tie, d / 2 - 0.02, 0.034, 0.028, 0.026, 10); for (const q of [-1, 1]) bar(s, SURF.webbing, rope, [w * 0.2 + q * 0.01, tie, d / 2 - 0.004], [w * 0.2 + q * 0.05, tie - 0.17, d / 2 + 0.002], 0.013, 0.013);
+  for (const z of [-0.27, 0.27]) strap(s, w + 0.004, h + 0.002, z * d, rope); for (let i = 0; i < n; i += Math.round(n / 16)) { const [x, y, z] = ring(1.002, 0.2, 0.085, 0.05)[i]; s.ball(SURF.steel, 0x8a9099, x, y, z, 0.014, 0.014, 0.014, 7); } return a.seal(true);
+}
 
 // ---- Engine room. Machines stand in 1.15 by 1.5 by 3 m, long side along z, and show +x to the gangway. ------------------
 const COPPER: Surf = [0.31, 0.85, 0, 1.4], DULL = 0x59616c;
@@ -770,7 +812,8 @@ export function tipUpSeat(m: CarMats): Assembly { const a = new Assembly(m), { s
 
 // ---- Open wagon ---------------------------------------------------------------------------------------------------------
 /** Blown snow, w by d. Its rim dips under the boards, so every plank cuts the edge at its own height. */
-export function drift(s: Sculpt, x: number, z: number, w: number, d: number, h: number, seed: number) { const r = seeded(seed), p = [r() * 6, r() * 6, r() * 6, r() * 6], rows: V3[][] = []; for (let i = 0; i <= 7; i++) { const q = i / 7, row: V3[] = []; for (let j = 0; j < 30; j++) { const t = (j / 30) * 6.2832, edge = 0.72 + 0.16 * Math.sin(t * 2 + p[0]) + 0.13 * Math.sin(t * 3 + p[1]) + 0.1 * Math.sin(t * 5 + p[2]) + 0.06 * Math.sin(t * 9 + p[3]), u = Math.cos(t) * q * edge, v = Math.sin(t) * q * edge; row.push([(u * w) / 2, h * (1 - q * q) ** 1.6 * (1 + 0.25 * Math.sin(u * 9 + p[1]) * Math.sin(v * 7 + p[2])) - 0.012 * q, (v * d) / 2]); } rows.push(row); } s.add(outward(grid(rows, { ring: true }), [0, -9, 0]), SURF.snow, FROST, { x, z }, 80); }
+/** A soft heap that sinks into the planks at its edge, `w` by `d` over all. */
+export function drift(s: Sculpt, x: number, z: number, w: number, d: number, h: number, seed: number) { s.add(swell(w / 2.6, d / 2.6, h, seed), SURF.snow, FROST, { x, z, y: -0.004 }, 80); }
 /** Planks across the wagon with snow packed in the gaps, side beams, stakes with chains, and drifts where the wind drops them. */
 export function wagonDeck(len: number): THREE.BufferGeometry {
   const s = new Sculpt(), r = seeded(27), n = Math.round(len / 0.235), step = len / n; s.box(SURF.snow, FROST, 0, -0.035, 0, 5.2, 0.04, len); s.plain = true;
@@ -785,9 +828,9 @@ export function wagonDeck(len: number): THREE.BufferGeometry {
     s.rod(SURF.satin, 0x8a6a1c, e * 2.62, 0.975, 0, 0.028, len, { axis: 'z', seg: 12 }); for (let z = -10.7; z < 10.4; z += 0.5 + r() * 1.1) { const l = 0.25 + r() * 0.6; if (r() < 0.72) s.add(new THREE.SphereGeometry(1, 9, 5, 0, 6.2832, 0, 1.6).scale(0.034, 0.024 + r() * 0.018, l / 2), SURF.snow, FROST, { x: e * 2.62, y: 0.992, z: z + l / 2 }); }
     s.rod(SURF.steel, 0x59616c, e * 2.62, 0.5, 0, 0.016, len, { axis: 'z', seg: 8 });
     // Drifts against the rail
-    for (let z = -10.4, k = 0; z < 10.2; k++) { const l = 1.2 + r() * 2.4; drift(s, e * (2.4 + r() * 0.14), Math.max(-len / 2 + l * 0.75, Math.min(len / 2 - l * 0.75, z + l / 2)), 0.5 + r() * 0.8, l * 1.3, 0.05 + r() * 0.12, 200 + k + e * 40); z += l * (0.75 + r() * 0.6); }
+for (let z = -10.4, k = 0; z < 10.2; k++) { const l = 1.4 + r() * 2.6; drift(s, e * (2.5 + r() * 0.06), Math.max(-len / 2 + l * 0.75, Math.min(len / 2 - l * 0.75, z + l / 2)), 0.62 + r() * 0.6, l * 1.35, 0.09 + r() * 0.13, 200 + k + e * 40); z += l * (0.7 + r() * 0.5); }
   }
-  for (let i = 0; i < 13; i++) drift(s, (r() - 0.5) * 4, (r() - 0.5) * (len - 2), 0.5 + r() * 1.3, 0.9 + r() * 2.2, 0.012 + r() * 0.02, 300 + i); return s.merge()!;
+  return s.merge()!;
 }
 /** Shipping container, w by h by d, doors at +z. Corrugated, rusted, with castings at the corners. */
 export function container(m: CarMats, k: SteelMats, w: number, h: number, d: number, c: RGB, text: number): Assembly {
@@ -801,8 +844,13 @@ export function container(m: CarMats, k: SteelMats, w: number, h: number, d: num
     for (const u of [0.13, 0.33]) { const x = e * w * u; s.rod(SURF.steel, 0x7c848f, x, h / 2, z - 0.012, 0.014, h - 0.14, { seg: 8 }); for (const y of [0.12, h * 0.36, h * 0.64, h - 0.12]) s.box(SURF.steel, 0x59616c, x, y, z - 0.014, 0.07, 0.05, 0.028, { r: 0.006 }); s.limb(SURF.steel, 0x8d959f, [x, h * 0.45, z], [x + e * 0.2 * (u < 0.2 ? 1 : -1), h * 0.445, z + 0.004], [[0, 0.011, 0.011], [1, 0.011, 0.008]], { seg: 7 }); } for (const y of [0.25, 0.5, 0.78]) s.box(SURF.steel, 0x3a3f47, e * (w / 2 - 0.08), h * y, z - 0.012, 0.09, 0.1, 0.03, { r: 0.008 }); }
   stencil(a, k, text, 0.62, { x: w * 0.235, y: h * 0.83, z: z - 0.031 }); for (const e of [-1, 1]) stencil(a, k, 0, 1.3, { x: e * (w / 2 + 0.002), y: h * 0.66, z: 0.15, ry: (e * Math.PI) / 2 }); return a.seal(true);
 }
-/** Snow lying on a load, w by d, thickest in the middle and hanging over one edge. */
-export function snowCap(s: Sculpt, x: number, y: number, z: number, w: number, d: number, seed: number) { const r = seeded(seed), p = [r() * 6, r() * 6, r() * 6], ease = (t: number) => t - Math.sin(t * 6.2832) * 0.12, rows: V3[][] = []; for (let i = 0; i <= 12; i++) { const v = ease(i / 12), row: V3[] = []; for (let j = 0; j <= 12; j++) { const u = ease(j / 12), rim = Math.pow(Math.min(1, 6.5 * Math.min(u, 1 - u, v, 1 - v)), 0.5), lump = 0.075 + 0.03 * Math.sin(u * 5 + p[0]) * Math.sin(v * 4 + p[1]) + 0.02 * Math.sin(u * 11 + v * 7 + p[2]); row.push([(u - 0.5) * (w + 0.05) + 0.02 * Math.sin(v * 13 + p[0]) * (1 - rim), -0.03 * (1 - rim) + lump * rim, (v - 0.5) * (d + 0.05) + 0.02 * Math.sin(u * 15 + p[1]) * (1 - rim)]); } rows.push(row); } s.add(outward(grid(rows), [0, -9, 0]), SURF.snow, FROST, { x, y, z }, 80); for (let i = 0; i < 6; i++) if (r() < 0.7) icicle(s, x + (i % 2 ? 1 : -1) * (w / 2 - 0.002), y, z + (r() - 0.5) * (d - 0.3), 0.06 + r() * 0.2, 0.014); }
+/** Snow lying on a load, w by d: thick in the middle, worn round at the corners by the wind of the train, a lip and icicles along the sides. */
+export function snowCap(s: Sculpt, x: number, y: number, z: number, w: number, d: number, seed: number) {
+  const r = seeded(seed); cap(s, x, y - 0.004, z, w + 0.1, d + 0.1, 0.11 + r() * 0.05, seed, DETAIL.lite ? 9 : 16, 0.11);
+  // A second, smaller drift on the side away from the wind
+  cap(s, x + (r() - 0.5) * w * 0.3, y + 0.055, z + d * 0.16, w * 0.62, d * 0.5, 0.075, seed + 40, DETAIL.lite ? 7 : 12, 0.3);
+  for (let i = 0; i < 9; i++) if (r() < 0.75) { const e = i % 2 ? 1 : -1; icicle(s, x + e * (w / 2 + 0.004), y + 0.008, z + (r() - 0.5) * (d - 0.5), 0.05 + r() * r() * 0.24, 0.008 + r() * 0.008); }
+}
 /** Chain from a ring in the deck to the top of a load, with a lever binder in it. */
 export function tieDown(s: Sculpt, from: V3, to: V3) { const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), len = a.distanceTo(b), n = Math.floor(len / 0.062), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()), link = new THREE.TorusGeometry(0.021, 0.0066, 5, 9).scale(1, 1.7, 1), one = new THREE.Vector3(1, 1, 1); for (let i = 0; i < n; i++) s.add(link, SURF.steel, 0x6b737e, new THREE.Matrix4().compose(a.clone().lerp(b, (i + 0.5) / n), q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (i % 2) * 1.571)), one)); const mid = a.clone().lerp(b, 0.34), up = a.clone().lerp(b, 0.52); s.limb(SURF.satin, 0x8a2a14, [mid.x, mid.y, mid.z], [up.x, up.y, up.z], [[0, 0.02, 0.026], [0.2, 0.017, 0.022], [1, 0.012, 0.014]], { seg: 8 }); }
 /** Guard at the side of an open gangway: bent tube, mesh, toe board and a worn yellow band. Runs along z, middle at the origin. */

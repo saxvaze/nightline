@@ -228,5 +228,5 @@ export function trainSeat(s: Sculpt, x: number, z: number, back: number, color: 
 /** Knotted bin bag. */
 export function binBag(s: Sculpt, x: number, z: number, size: number, color: RGB, seed: number) {
   const k = size;
-  s.add(tube([[0, 0.7 * k, 0.6 * k], [0.18 * k, 1.05 * k, 0.92 * k], [0.7 * k, 0.98 * k, 0.86 * k], [1.15 * k, 0.55 * k, 0.5 * k], [1.32 * k, 0.16 * k, 0.15 * k], [1.42 * k, 0.12 * k, 0.12 * k], [1.62 * k, 0.3 * k, 0.24 * k]] as Ring[], { seg: 18, folds: 0.13, seed, smooth: 3 }), [0.36, 0, 0, 1.3] as Surf, color, { x, z, ry: seed }, 35); s.bake({ ground: true });
+  s.add(tube([[0, 0.7 * k, 0.6 * k], [0.18 * k, 1.05 * k, 0.92 * k], [0.7 * k, 0.98 * k, 0.86 * k], [1.15 * k, 0.55 * k, 0.5 * k], [1.32 * k, 0.16 * k, 0.15 * k], [1.42 * k, 0.12 * k, 0.12 * k], [1.62 * k, 0.3 * k, 0.24 * k]] as Ring[], { seg: 26, folds: 0.13, seed, smooth: 3 }), [0.36, 0, 0, 1.3] as Surf, color, { x, z, ry: seed }, 35); s.bake({ ground: true });
 }
