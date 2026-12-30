@@ -111,12 +111,29 @@ function unlit(lit: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 const wrecks = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+/** The same shape after a hit: soot on one shoulder and on one rotor guard, and the lamps of one rotor dead. The eye stays lit: whoever has one is still in the fight. */
+function sooty(clean: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = clean.clone(), { position: p, color: c, surf } = g.attributes;
+  for (let i = 0; i < c.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    if (surf.getZ(i) > 0) { if (x > 0.17 && z < -0.1) { c.setXYZ(i, 0.02, 0.012, 0.014); surf.setXYZW(i, 0.2, 0.3, 0, 1.5); } continue; }
+    // Torn edges on both burns
+    const torn = 0.03 * Math.sin(x * 71 + z * 43) * Math.sin(y * 83 + x * 37), burn = (a: number, b: number, d: number, r: number) => Math.max(0, Math.min(1, (r - Math.hypot(x - a, y - b, z - d) + torn) / 0.07));
+    const soot = Math.max(burn(0.1, 0.06, -0.04, 0.19), burn(RX + 0.09, RY, -RZ - 0.05, 0.25)), k = 1 - 0.92 * soot; c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
+    surf.setY(i, surf.getY(i) * (1 - soot)); surf.setW(i, surf.getW(i) * (1 - 0.94 * soot)); // Soot does not shine, or the coat over the paint hides it. The first number names the surface: never touch it
+  }
+  return g;
+}
+const hurts = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+/** Shows on a drone that it has been hit. */
+export function limpAlong(solid: THREE.Mesh) { solid.geometry = hurts.get(solid.geometry) ?? solid.geometry; }
+
 /** Puts the lamps out on a drone that has been shot down. */
 export function goDark(solid: THREE.Mesh) { solid.geometry = wrecks.get(solid.geometry) ?? solid.geometry; }
 
 export function droneModel(m: Materials): THREE.Group {
   const root = new THREE.Group(), frame = body().build(m.model), solid = frame.children[0] as THREE.Mesh;
-  wrecks.set(solid.geometry, unlit(solid.geometry));
+  const hurt = sooty(solid.geometry); hurts.set(solid.geometry, hurt); wrecks.set(solid.geometry, unlit(solid.geometry)); wrecks.set(hurt, unlit(hurt));
   const rotors = new THREE.InstancedMesh(rotor(), m.model, ROTORS.length);
   spinRotors(rotors, 0);
   frame.add(rotors); root.add(frame);
@@ -124,8 +141,8 @@ export function droneModel(m: Materials): THREE.Group {
 }
 
 const turn = new THREE.Matrix4();
-/** Neighbours turn in opposite directions, as on a real one. */
-export function spinRotors(rotors: THREE.InstancedMesh, angle: number) {
-  ROTORS.forEach(([x, z], i) => rotors.setMatrixAt(i, turn.makeRotationY(x * z > 0 ? angle : -angle).setPosition(x, RY, z)));
+/** Neighbours turn in opposite directions, as on a real one. `limp`: one in front has been hit and drags behind. */
+export function spinRotors(rotors: THREE.InstancedMesh, angle: number, limp = false) {
+  ROTORS.forEach(([x, z], i) => rotors.setMatrixAt(i, turn.makeRotationY((x * z > 0 ? angle : -angle) * (limp && i === 1 ? 0.21 : 1)).setPosition(x, RY, z)));
   rotors.instanceMatrix.needsUpdate = true;
 }

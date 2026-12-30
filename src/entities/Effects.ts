@@ -554,6 +554,15 @@ export class Effects {
     this.flash({ x: p.x + d.x * 0.9, y: p.y + d.y * 0.9 + 0.1, z: p.z + d.z * 0.9 }, color, power);
   }
 
+  /** A machine that has been hit and still flies: thin smoke, and now and then a short circuit. Never so much that it hides the target. */
+  smoulder(p: P3, dt: number, ground: number) {
+    if (Math.random() < dt * 11) { const c = this.lit(p, TONE).multiplyScalar(0.45).addScalar(0.03); this.puff({ x: p.x + rnd(0.06), y: p.y + 0.14, z: p.z + rnd(0.06) }, rnd(0.25), 0.45, rnd(0.25), c, 0.65, 0.12, 0.45, 1.2, 0.4); }
+    if (Math.random() < dt * 1.8) {
+      this.arc({ x: p.x + rnd(0.12), y: p.y + 0.08, z: p.z + rnd(0.12) }, { x: p.x + rnd(0.34), y: p.y + rnd(0.1), z: p.z + rnd(0.34) }, SHADE2.set('#9fdcff'), 0.12);
+      for (let i = 0; i < 4; i++) this.streak({ x: p.x + rnd(0.2), y: p.y, z: p.z + rnd(0.2) }, rnd(1.6), Math.random() * 1.4, rnd(1.6), TONE.setRGB(4.2, 3.1, 2), 0.004 + Math.random() * 0.004, 0.35 + Math.random() * 0.4, ground, true);
+    }
+  }
+
   /** A machine blowing up in the air: a white crack, fire that rolls and goes out, its own parts falling, a smear of black smoke. */
   burst(p: P3, ground = p.y - 2.4) {
     const blue = SHADE.set('#58d8ff').clone(), some = (a: number, b: number) => a + Math.random() * (b - a), c = new THREE.Color();

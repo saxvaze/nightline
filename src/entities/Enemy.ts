@@ -7,7 +7,8 @@ import { clamp, damp, lerp } from '../world/random';
 import type { Lamp } from '../world/LightPool';
 import type { GameMap } from '../maps/GameMap';
 import { CHASE, Chase, type Order } from './chase';
-import { droneModel, goDark, spinRotors } from './drone';
+import { droneModel, goDark, limpAlong, spinRotors } from './drone';
+import { matterOf, type Matter } from './wounds';
 import { WILL, WILL_HEAVY, arriving, lengthOf, swing } from './stride';
 import { Body, Carriage, Fall, GUARDS, HEAVY, PATROL, type Pose } from './figures';
 import { Ears } from './hearing';
@@ -202,6 +203,15 @@ export class Enemy {
     if (first) { const x = o.x + d.x * first.dist - p.x, z = o.z + d.z * first.dist - p.z; this.wound = { x: (x * Math.cos(this.yaw) - z * Math.sin(this.yaw)) / this.spec.scale, y: (o.y + d.y * first.dist - p.y) / this.spec.scale }; }
     if (head && first === head) return { dist: head.dist, head: true };
     return lower && { dist: lower.dist, head: false };
+  }
+
+  /** A drone that has taken a hit and still flies. */
+  get hurt() { return this.kind === 'drone' && !this.dead && this.health < this.spec.health * 0.66; }
+
+  /** A shot along this line has hit: it leaves its mark. `power` is counted in pistol shots. Gives what it landed on. */
+  struck(o: THREE.Vector3, d: THREE.Vector3, power: number, tint: string): Matter {
+    if (!this.body) return 'metal';
+    const hit = this.body.struck(o, d, clamp(0.042 + 0.014 * power, 0.046, 0.085), tint); return hit ? matterOf(hit.rough) : 'plate';
   }
 
   damage(amount: number, from: P3): boolean {
@@ -462,7 +472,7 @@ export class Enemy {
   }
 
   private draw(dt: number, a?: Arena) {
-    const root = this.object;
+    const root = this.object; this.body?.wounds.cool(dt);
     root.position.copy(this.pos); root.rotation.set(0, this.yaw, 0, 'YXZ');
     if (this.machine) this.drawDrone(dt, this.machine);
     else if (!this.dead) this.carriage!.update(dt, { pos: this.pos, yaw: this.yaw, step: this.step, mood: this.busy || (this.alert && this.sees && !this.dashing) ? 'aim' : this.searching ? 'search' : this.alert ? 'ready' : 'ease', pitch: this.pitch, duck: this.duck, recoil: this.recoil, act: this.own(), quick: this.order?.quick, look: this.chase && this.order ? 0 : this.gaze, reel: this.reel, dash: this.dashing, eyes: this.dashing ? clamp(turnTo(this.yaw, Math.atan2(this.pos.x - this.goal.x, this.pos.z - this.goal.z)), -1.15, 1.15) : 0 });
@@ -488,9 +498,9 @@ export class Enemy {
     if (!this.dead) { this.tumble = this.pitch * 0.7 + (this.vel.x * s + this.vel.z * c) * 0.06; this.roll = -(this.vel.x * c - this.vel.z * s) * 0.07; }
     else if (this.settle === null) { this.tumble += dt * 5; this.roll = damp(this.roll, 1, 6, dt); }
     else { this.tumble = damp(this.tumble, this.settle, 14, dt); this.roll = damp(this.roll, 0.12, 14, dt); }
-    if (this.dead) goDark(solid);
-    frame.rotation.set(this.tumble, 0, this.roll);
+    if (this.dead) goDark(solid); else if (this.hurt) limpAlong(solid);
+    frame.rotation.set(this.tumble, 0, this.roll + (this.hurt ? 0.1 * Math.sin(this.clock * 19) * Math.sin(this.clock * 4.3) : 0)); // One rotor drags: it shudders
     this.spin += dt * 44 * (this.dead ? Math.max(0, 1 - this.dying / 1.6) : 1);
-    spinRotors(rotors, this.spin);
+    spinRotors(rotors, this.spin, this.hurt);
   }
 }

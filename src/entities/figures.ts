@@ -7,6 +7,7 @@ import { clamp, damp, lerp, smooth } from '../world/random';
 import { SURF, Sculpt, bevelBox, grid, outward, tube, type Ring, type Surf, type V3 } from '../world/sculpt';
 import { boot, buckle, cloth, complexion, cord, cuff, cut, faceShape, glove, magazine, move, noise, on, pipes, pouch, rodAt, shell, skinOf, stencil, strap, within, type RGB, type Shape, type Skin } from './foeParts';
 import { RUNNER, STAND, runner } from './runnerLook';
+import { FIRST, MarkedSkeleton, Wounds, meet, skinPoints, type SkinPoints } from './wounds';
 
 /**
  * People. Each look is one skinned mesh of about 1.8 m that faces -z, so a whole soldier is a single draw call and
@@ -608,7 +609,7 @@ function bend(from: THREE.Vector3, to: THREE.Vector3, pole: THREE.Vector3, la: n
 }
 
 /** The skin of a look, built once and shared by everybody who wears it. */
-const skins = new Map<Look, { geo: THREE.BufferGeometry; /** For somebody far away: the way a phone builds them. */ far: THREE.BufferGeometry; inverses: THREE.Matrix4[] }>();
+const skins = new Map<Look, { geo: THREE.BufferGeometry; /** For somebody far away: the way a phone builds them. */ far: THREE.BufferGeometry; inverses: THREE.Matrix4[]; points: SkinPoints }>();
 /** Metres from the camera at which the other version comes, and at which the fine one is back. */
 const AWAY = [17, 15];
 function skinOfLook(l: Look) {
@@ -616,7 +617,7 @@ function skinOfLook(l: Look) {
   if (!k) {
     const suit = new Suit(l), make = (s: Suit) => { MAKE[l.id](s); return s.finish(); }, geo = make(suit); let far = geo;
     if (!DETAIL.lite) { DETAIL.lite = true; try { far = make(new Suit(l)); } finally { DETAIL.lite = false; } }
-    k = { geo, far, inverses: NAMES.map((n) => suit.bind[n].clone().invert()) }; skins.set(l, k);
+    k = { geo, far, inverses: NAMES.map((n) => suit.bind[n].clone().invert()), points: skinPoints(geo) }; skins.set(l, k); FIRST.value = NAMES.length * 4;
   }
   return k;
 }
@@ -624,14 +625,21 @@ function skinOfLook(l: Look) {
 export class Body {
   readonly root = new THREE.Group();
   readonly bones: Record<BoneName, THREE.Bone>;
+  readonly wounds = new Wounds();
   private skeleton: THREE.Skeleton;
   private mesh: THREE.SkinnedMesh;
 
   constructor(m: Materials, readonly look: Look) {
-    const { geo, inverses } = skinOfLook(look), list = NAMES.map((n) => { const b = new THREE.Bone(); b.name = n; return b; }), mesh = new THREE.SkinnedMesh(geo, m.model);
+    const { geo, inverses } = skinOfLook(look), list = NAMES.map((n) => { const b = new THREE.Bone(); b.name = n; return b; }), mesh = new THREE.SkinnedMesh(geo, m.foe ?? m.model);
     this.bones = Object.fromEntries(NAMES.map((n, i) => [n, list[i]])) as Record<BoneName, THREE.Bone>;
-    this.skeleton = new THREE.Skeleton(list, inverses); mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.1); mesh.matrixAutoUpdate = false;
+    this.skeleton = new MarkedSkeleton(list, inverses, this.wounds); mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.1); mesh.matrixAutoUpdate = false;
     this.root.add(mesh, ...list); mesh.bind(this.skeleton, new THREE.Matrix4()); this.mesh = mesh;
+  }
+
+  /** A shot along a line leaves its mark. Gives the place it landed on and the roughness that names the surface there. */
+  struck(from: THREE.Vector3, d: THREE.Vector3, size: number, tint: THREE.ColorRepresentation): { at: THREE.Vector3; rough: number } | null {
+    this.root.updateWorldMatrix(true, true); const { points, inverses } = skinOfLook(this.look), hit = meet(points, NAMES.map((n, i) => this.bones[n].matrixWorld.clone().multiply(inverses[i])), from, d);
+    if (hit) this.wounds.add(hit.rest, size, tint); return hit;
   }
 
   /** Picks the version that suits the distance from the camera, which is not always where the player stands. */
