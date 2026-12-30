@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Batcher } from './Batcher';
+import { BRUSH, BRUSHED, FIND_BRUSH, bent, stretched } from './brushed';
 import { DETAIL, joinOf, simplify } from './detail';
 
 /** How a surface reacts to light: roughness, metalness, own light (0 or 1), strength of reflections. */
@@ -50,7 +51,8 @@ export interface Climate { wet: number; rim: THREE.ColorRepresentation; frost?: 
  */
 export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }); mat.userData.dull = true;
-  const uniforms = { uWet: { value: climate.wet }, uRim: { value: new THREE.Color(climate.rim) }, uFrost: { value: climate.frost ?? 1 } };
+  const uniforms = { uWet: { value: climate.wet }, uRim: { value: new THREE.Color(climate.rim) }, uFrost: { value: climate.frost ?? 1 }, uBrush: BRUSH };
+  const wide = DETAIL.lite ? null : stretched(THREE.ShaderChunk.lights_physical_pars_fragment), tilt = DETAIL.lite ? null : bent(THREE.ShaderChunk.lights_fragment_maps), brushed = !!wide && !!tilt; // Phones do without
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
@@ -58,7 +60,7 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = surf; vObj = position; vObjN = normal;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec4 vSurf; varying vec3 vObj, vObjN; uniform float uWet, uFrost; uniform vec3 uRim;
+        varying vec4 vSurf; varying vec3 vObj, vObjN; uniform float uWet, uFrost; uniform vec3 uRim; ${brushed ? BRUSHED : ''}
         float mHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
         float mNoise(vec3 p) {
           vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); i += 400.0;
@@ -179,7 +181,7 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
           vec3 grad = sign(det) * (dh.x * r1 + dh.y * r2);
           // A cap keeps a single steep pixel from sparkling.
           float g2 = length(grad) / max(abs(det), 1e-12); grad *= min(1.0, 1.2 / max(g2, 1e-6));
-          normal = normalize(abs(det) * normal - grad);
+          normal = normalize(abs(det) * normal - grad);${brushed ? FIND_BRUSH : ''}
         }`)
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += ownLight;
         // Pile of velvet and thin cloth: a pale edge where the fibres stand against the light
@@ -188,7 +190,8 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
       // Flakes tilt the paint under the clear coat and leave the coat itself smooth.
       .replace('#include <clearcoat_normal_fragment_maps>', `vec3 coatNormal = normal;
         if (flake > 0.0) normal = normalize(normal + (vec3(mHash(floor(vObj * 1300.0) + 3.0), mHash(floor(vObj * 1300.0) + 5.0), mHash(floor(vObj * 1300.0) + 9.0)) - 0.5) * 0.5);`)
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\nradiance *= mix(vSurf.w, 2.4, bead);\n#endif')
+      .replace('#include <lights_physical_pars_fragment>', brushed ? wide : '#include <lights_physical_pars_fragment>')
+      .replace('#include <lights_fragment_maps>', (brushed ? tilt : '#include <lights_fragment_maps>') + '\n#if defined( RE_IndirectSpecular )\nradiance *= mix(vSurf.w, 2.4, bead);\n#endif')
       // A lamp mirrored in chrome or a raindrop may shine, but not burn out the picture.
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(2.2));')
       // Clear coat: a second, perfectly smooth layer over paint and carbon. Written here because three.js's own
