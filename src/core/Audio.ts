@@ -1,4 +1,5 @@
 import type { WeaponId } from './Save';
+import type { Matter } from '../entities/wounds';
 import { ENCLOSED, SHADE, SPACES, STEPS, heard, tail, type SpaceId } from './Space';
 
 export interface Ear { x: number; z: number; yaw: number }
@@ -393,9 +394,15 @@ export class Sound {
   chirp(at: At) { const o = this.out(at, 0.3); this.tone(o, 'square', 1750, 2150, 0.07, 0.13); }
 
   /** Your shot landing: a spark on armour. A head hit also rings, so you know without looking. */
-  hit(head: boolean) {
-    const o = this.out(undefined, 0.3);
-    this.zap(o, head ? 2200 : 1300, head ? 1500 : 700, 0.05, 0.42, { ratio: 1.98, bend: 0.8 }); this.crackle(o, 2, 0.04, 0.45);
+  hit(head: boolean, on?: Matter) {
+    const o = this.out(undefined, 0.3), v = 0.94 + Math.random() * 0.12, soft = on === 'cloth' && !head;
+    this.zap(o, head ? 2200 : soft ? 820 : 1300, head ? 1500 : soft ? 380 : 700, 0.05, soft ? 0.3 : 0.42, { ratio: 1.98, bend: 0.8 }); this.crackle(o, soft ? 1 : 2, 0.04, soft ? 0.25 : 0.45);
+    // What it landed on: a plate clacks, cloth takes it with a thud, a visor splinters, a machine rings like an empty can. Half as loud under the ping of a head hit
+    const k = head ? 0.5 : 1;
+    if (on === 'plate') { this.tone(o, 'triangle', 690 * v, 430, 0.05, 0.42 * k); this.hiss(o, 0.022, 0.5 * k, 'bandpass', 2900 * v, 2100, 1.6); }
+    else if (on === 'cloth') { this.tone(o, 'sine', 185 * v, 74, 0.085, 0.46 * k); this.hiss(o, 0.08, 0.5 * k, 'lowpass', 950 * v, 240); }
+    else if (on === 'glass') { this.hiss(o, 0.05, 0.4 * k, 'highpass', 5200); for (const [f, d] of [[2790, 0.09], [4310, 0.06]]) this.tone(o, 'sine', f * v, f * v * 0.98, d, 0.12 * k, 0.004); }
+    else if (on === 'metal') { for (const [f, g, d] of [[415, 0.26, 0.13], [1090, 0.17, 0.11], [1720, 0.1, 0.08]]) this.tone(o, 'triangle', f * v, f * v * 0.985, d, g * k, 0.002); this.hiss(o, 0.02, 0.35 * k, 'bandpass', 2300, 1700, 2); }
     if (head) for (const [f, g] of [[2349, 0.3], [3520, 0.14]]) this.tone(o, 'sine', f, f * 0.995, 0.2, g, 0.02);
   }
   /** Gear losing power: the note runs down while sparks jump. */

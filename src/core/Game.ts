@@ -3,6 +3,7 @@ import type { TouchPanel } from '../world/touchPanel';
 import { Effects } from '../entities/Effects';
 import { Gunship } from '../entities/gunship';
 import { Enemy, type Arena, type EnemyKind } from '../entities/Enemy';
+import type { Matter } from '../entities/wounds';
 import type { Act } from '../entities/acting';
 import { helpAim } from '../entities/aimHelp';
 import { NOISE, carries, footNoise } from '../entities/hearing';
@@ -317,7 +318,7 @@ export class Game {
     // Seen through the sight of the rifle, a beam that began at the muzzle would cross the target
     const tail = spec.id === 'rifle' || spec.id === 'undertow' ? this.player.aim * 7 : 0;
     this.stats.shots++;
-    const dealt = new Map<Enemy, { amount: number; head: boolean }>();
+    const dealt = new Map<Enemy, { amount: number; head: boolean }>(); let felt: Matter | undefined;
     for (let i = 0; i < spec.pellets; i++) {
       const a = Math.random() * 6.283, k = Math.sqrt(Math.random()) * spread;
       const d = base.clone().addScaledVector(right, Math.cos(a) * k).addScaledVector(up, Math.sin(a) * k).normalize();
@@ -326,7 +327,7 @@ export class Game {
       const all: { dist: number; head: boolean; e: Enemy }[] = []; for (const e of this.enemies) { const h = e.hitTest(o, d, dist); if (!h) continue; if (spec.pierce) all.push({ ...h, e }); else { dist = h.dist; target = e; head = h.head; } }
       // Through the first and into the next: the last one hit is where the shot ends
       const way = met(all, spec), through = way.slice(0, -1), last = way.at(-1); if (last) { dist = last.dist; target = last.e; head = last.head; }
-      for (const h of through) { const at = o.clone().addScaledVector(d, h.dist), was = dealt.get(h.e) ?? { amount: 0, head: false }; dealt.set(h.e, { amount: was.amount + this.worth(spec, h.dist, h.head, h.e), head: was.head || h.head }); this.fx.bodyHit(at, d.clone().negate(), this.middle(h.e), spec.tracer, h.head); }
+      for (const h of through) { const at = o.clone().addScaledVector(d, h.dist), was = dealt.get(h.e) ?? { amount: 0, head: false }; dealt.set(h.e, { amount: was.amount + this.worth(spec, h.dist, h.head, h.e), head: was.head || h.head }); this.fx.bodyHit(at, d.clone().negate(), this.middle(h.e), spec.tracer, h.head); const on = h.e.struck(o, d, spec.damage / PISTOL, spec.tracer); felt ??= on; }
       const hull = this.ship?.hitTest(o, d, dist); if (hull) { dist = hull.dist; target = null; }
       const end = hull ? o.clone().addScaledVector(d, dist) : this.damage.shot(o, d, dist, target ? null : wall, { tint: spec.tracer, power: spec.damage / PISTOL, mine: true, quiet: i > 0 });
       if (target && head && spec.pellets === 1 && !spec.belt && !through.length && this.showcase(target, spec, o, end, this.worth(spec, dist, true, target))) continue;
@@ -336,11 +337,12 @@ export class Game {
         const was = dealt.get(target) ?? { amount: 0, head: false };
         dealt.set(target, { amount: was.amount + this.worth(spec, dist, head, target), head: was.head || head });
         this.fx.bodyHit(end, d.clone().negate(), this.middle(target), spec.tracer, head, spec.pellets === 1 || i % 3 === 0);
+        const on = target.struck(o, d, spec.damage / PISTOL, spec.tracer); felt ??= on;
       }
     }
     let killed = false, head = false;
     for (const [e, h] of dealt) { head ||= h.head; if (e.damage(h.amount, this.player.pos)) { killed = true; this.onKill(e, spec.tracer); this.loot(e); } }
-    if (dealt.size) { this.stats.hits++; this.hud.hit(head, killed); this.sound.hit(head); if (killed) this.sound.kill(); }
+    if (dealt.size) { this.stats.hits++; this.hud.hit(head, killed); this.sound.hit(head, felt); if (killed) this.sound.kill(); }
     if (!this.map.muffle) for (const e of this.enemies) if (!e.alert && e.pos.distanceTo(this.player.pos) < 26 && Math.abs(e.pos.z - this.player.pos.z) < (this.isTrain() ? 14 : 26)) e.alert = true;
     if (this.isMountain() && this.map.storm.blind) for (const e of this.enemies) if (e.alert && e.pos.distanceTo(this.player.pos) < 34) e.hear(this.player.pos);
   }
@@ -399,8 +401,8 @@ export class Game {
     const d = to.clone().sub(from).normalize(), shot: Shot = {
       from: from.clone(), to: to.clone(), target: e, weapon: spec.id, tint: spec.tracer, at: p.pos, yaw: p.yaw, crouch: p.crouch, others: this.enemies.filter((q) => q !== e && !q.dead).map((q) => q.pos),
       land: () => {
-        this.fx.bodyHit(to, d.clone().negate(), this.middle(e), spec.tracer, true); e.damage(amount, p.pos); e.fling(d); this.onKill(e, spec.tracer, true);
-        this.stats.hits++; this.hud.hit(true, true); this.hud.called('Headshot', dist); this.sound.strike(); this.sound.hit(true); this.jolt = 0.7 * set.shake;
+        this.fx.bodyHit(to, d.clone().negate(), this.middle(e), spec.tracer, true); const felt = e.struck(from, d, spec.damage / PISTOL, spec.tracer); e.damage(amount, p.pos); e.fling(d); this.onKill(e, spec.tracer, true);
+        this.stats.hits++; this.hud.hit(true, true); this.hud.called('Headshot', dist); this.sound.strike(); this.sound.hit(true, felt); this.jolt = 0.7 * set.shake;
       },
     }, { collision, lights } = this.map, spot = GreatShot.place(collision, shot); if (!spot) return false;
     this.featAt = this.time; this.featBest = Math.max(this.featBest, dist);
@@ -573,7 +575,7 @@ export class Game {
       shoot: (e, from, hit) => this.enemyFire(e, from, hit),
     };
     const held = this.feat && !this.feat.landed ? this.feat.target : null; // It stands still until the bullet is there, or the bullet would miss
-    for (const e of this.enemies) e.seenFrom(this.view.camera.position);
+    for (const e of this.enemies) { e.seenFrom(this.view.camera.position); if (e.hurt && e.pos.distanceTo(this.view.camera.position) < 45) this.fx.smoulder(e.pos, this.feat ? dt * 0.3 : dt, map.collision.level); }
     for (const e of this.enemies) e.update(e === held ? 0 : this.feat && e !== this.feat.target ? dt * 0.3 : dt, arena);
     this.flights(dt); if (this.carried !== player.weapon) { this.carried = player.weapon; if (player.weapon === 'launcher') sound.heave(); } sound.spin(player.alive ? player.turning : 0);
     this.loud.left -= dt; this.blades(); this.kicks(dt);

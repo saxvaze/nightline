@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DETAIL } from './detail';
 import { modelMaterial, type Climate } from './sculpt';
+import { woundedMaterial } from '../entities/wounds';
 import { pick, seeded } from './random';
 import { roomy } from './facadeMaterial';
 import { BAY, FACADE_TILE, FLOOR, SHOP_TILE, facade, grit, shopfronts, slabs, softDot, type FacadeStyle } from './textures';
@@ -31,6 +32,8 @@ export function makeMaterials(climate?: Climate) {
   return {
     /** For everything made with Sculpt: cars, people, barriers, crates. */
     model: modelMaterial(climate),
+    /** The same for everybody who can be shot: it also shows the marks on them. */
+    foe: woundedMaterial(climate),
     matte: dull(std({ map: grain, roughness: 0.92, metalness: 0 }, [3, 3])),
     metal: dull(std({ map: grain, roughness: 0.45, metalness: 0.45 }, [3, 3])),
     /** Dull on purpose: a shiny gun under a lamp would hide the sights. */
