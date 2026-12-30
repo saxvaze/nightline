@@ -124,6 +124,8 @@ export class Game {
   private shotProps: ShotProps;
   /** What enemies drop and the glow of a hot barrel, drawn far below while the mission loads. Otherwise the first one would hold up the picture for a quarter of a second. */
   private ready = new THREE.Group();
+  /** One of everybody, from `cast`. Only the loading screen draws them, but their shapes stay on the graphics card until the mission is over. */
+  private extras: THREE.Object3D | null = null;
   private gone = false;
   /** When the last great shot was shown, and the longest so far. */
   private featAt = -Infinity;
@@ -186,7 +188,7 @@ export class Game {
    * shader in play: that holds up the picture for a second and more. So one of everybody stands far below while it is done.
    */
   async prepare(tell: (share: number) => void = () => {}) {
-    const { map, view } = this, { scene, probe } = map, cast = this.cast(); this.ready.add(cast);
+    const { map, view } = this, { scene, probe } = map, cast = (this.extras = this.cast()); this.ready.add(cast);
     await map.lights.fill(map.collision, async () => { await new Promise((next) => setTimeout(next, 0)); return this.gone; }); if (this.gone) return;
     map.lights.jump(this.player.eye()); tell(0.1); await view.prepare(); if (this.gone) return; tell(0.2);
     await view.warm((k) => tell(0.2 + k * 0.8), () => this.gone); if (this.gone) return;
@@ -842,6 +844,7 @@ export class Game {
   dispose() {
     this.gone = true; this.view.grade.uniforms.uFade.value = 0; this.last?.dispose(this.view.camera); this.feat?.dispose(this.view.camera); this.scene?.dispose(); this.hud.film(false);
     free(this.player.rig, this.view.renderer); // It hangs on the camera, not in the map
+    if (this.extras) free(this.extras, this.view.renderer); // Taken out of the map after loading
     this.view.camera.clear();
     this.sound.quiet(); this.sound.blocked = () => 0;
     this.hud.clear();

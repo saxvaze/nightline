@@ -167,6 +167,7 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 - **New things that appear in a fight go into `Game.ready`**, which is drawn once while loading. Preparing a new shader in play costs a quarter of a second.
 - **`Fall` takes the ground under each joint** as an optional function. Its speed is per second, so slow motion works; keep it that way.
 - **A falling body is points and rods, and `joints.ts` keeps it human**: shoulder, elbow, hip and knee are judged from their own upper arm or thigh, never from the chest alone. A correction must go through `keepMomentum`, or the body spins by itself. The arms are light and drop first (`dropArm`).
+- **A falling body leaves the place it stood on**, up to 6 m when a blast throws it. `Body.round` is the ball the camera goes by, and `Fall` takes it along. Whatever else moves a body away from its `root` must do the same, or it vanishes at the edge of the picture.
 - **Every fall moves in whole steps** (`STEP`), also in slow motion. With tiny steps each correction hits many times too hard and arms fly up.
 - **A point pressed into a wall has no ground** (`shut` in `Fall`): a ray from inside a wall finds its top, and the body used to climb onto the train.
 - **Yaw 0 faces -z.** Units are metres and seconds.
@@ -185,6 +186,7 @@ Short, dry, spoken lines. One idea per line. People say what they need and nothi
 - **`scene.userData.coarse`** draws heavy blocks from a coarse copy beyond that many metres, on computers too. Every map asks for it. `app.view.blocks.pairs` must not be empty there: once it was, and nothing in the picture showed it. It also stops casting shadows from models beyond 26 m, because the moon's are painted.
 - **Nothing slow in the first seconds of play.** What needs preparing (masks of windows, first use of an effect) belongs in a constructor or in `Game.ready`.
 - **Everything is drawn once behind the loading screen.** `Game.prepare` fills the light grid, builds all shaders (`View.prepare`), draws one of each kind of object into a tiny picture (`View.warm`), then takes the picture for `probe`. A new kind of enemy or thing that only appears later goes into `cast()` in `Game.ts`, or the game stops for up to 2 s when it first appears. Check that `renderer.info.programs.length` does not grow in play.
+- **What is made only for the loading screen must be freed with the mission** (`extras` in `Game.ts`). It is no longer in the scene by then, so `disposeMap` does not find it. `renderer.info.memory` must be the same whenever a mission is loaded again.
 - **`app.instant` skips that preparation.** The bot sets it. Do not judge smoothness from a bot run that has just started.
 - **`SURF` roughness 0.64, 0.73, 0.2, 0.18 and 0.61 are taken** by `wreck`, `poured`, `porcelain`, `eye` and `face`. The second number of `wreck` is its rust.
 - **A hole in a long plate made with `profile` can close.** Build two halves.

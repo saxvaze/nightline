@@ -626,13 +626,15 @@ export class Body {
   readonly root = new THREE.Group();
   readonly bones: Record<BoneName, THREE.Bone>;
   readonly wounds = new Wounds();
+  /** Everything of this body lies in here, counted from where it stands. The camera draws nobody whose ball it does not see. */
+  readonly round = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.1);
   private skeleton: THREE.Skeleton;
   private mesh: THREE.SkinnedMesh;
 
   constructor(m: Materials, readonly look: Look) {
     const { geo, inverses } = skinOfLook(look), list = NAMES.map((n) => { const b = new THREE.Bone(); b.name = n; return b; }), mesh = new THREE.SkinnedMesh(geo, m.foe ?? m.model);
     this.bones = Object.fromEntries(NAMES.map((n, i) => [n, list[i]])) as Record<BoneName, THREE.Bone>;
-    this.skeleton = new MarkedSkeleton(list, inverses, this.wounds); mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.1); mesh.matrixAutoUpdate = false;
+    this.skeleton = new MarkedSkeleton(list, inverses, this.wounds); mesh.boundingSphere = this.round; mesh.matrixAutoUpdate = false;
     this.root.add(mesh, ...list); mesh.bind(this.skeleton, new THREE.Matrix4()); this.mesh = mesh;
   }
 
@@ -906,10 +908,12 @@ export class Fall {
     let fast = 0; p.forEach((q, i) => { fast = Math.max(fast, q.distanceTo(o[i]) / h); }); this.calm = this.t > 0.8 && (fast < 0.12 || this.t > 4) ? this.calm + dt : 0;
     this.between(dt);
   }
+  /** The body leaves the place it stood on, thrown by a blast up to 6 m: the ball round it goes along, wide enough for the gun that flies off. */
+  private around() { const { bones, round } = this.body; let far = 0; round.center.copy(bones.hips.position); for (const n of NAMES) far = Math.max(far, bones[n].position.distanceTo(round.center)); round.radius = Math.max(2.1, far + 1); }
   /** Shows the body where it is between two steps. */
   private between(dt: number) {
-    const { p, before } = this; if (!before.length) { this.show(dt); return; }
-    this.p = p.map((q, i) => before[i].clone().lerp(q, this.owed / STEP)); this.show(dt); this.p = p;
+    const { p, before } = this; if (!before.length) { this.show(dt); this.around(); return; }
+    this.p = p.map((q, i) => before[i].clone().lerp(q, this.owed / STEP)); this.show(dt); this.p = p; this.around();
   }
 
   private tick(h: number) {
