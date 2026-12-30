@@ -381,6 +381,31 @@ function wristScreen(d: Dress, sewn: (z0: number, z1: number, a0: number, a1: nu
   for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) if ((r * 3 + c) % 7 !== 5) d.box(r ? faint : lamp, FORE, -0.0105 + c * 0.0098 + (c === 2 ? 0.001 : 0), y + 0.0111, z - 0.0105 + r * 0.0068, c === 1 ? 0.0088 : 0.0064, 0.0003, 0.0032, 0.0001);
 }
 
+/**
+ * The same hand without a glove, for somebody seen from outside: skin paler in the palm, redder over the knuckles and at
+ * the fingertips, a crease at every joint, and nails. One shape for both sides, shared by everybody.
+ */
+export function bareHand(skin: THREE.ColorRepresentation): THREE.BufferGeometry {
+  if (naked) return naked;
+  const d = new Dress(), g = surface(hand, [-0.108, -0.086, -0.172], [0.054, 0.032, 0.05], DETAIL.lite ? 0.0058 : 0.0043), p = g.attributes.position, nor: number[] = [], up = (q: V3) => slope(...q), c = new THREE.Color(skin), t = new THREE.Color();
+  for (let i = 0; i < p.count; i++) nor.push(...slope(p.getX(i), p.getY(i), p.getZ(i))); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  const tone = (a: V3, n: V3): Paint => {
+    const { back, digit } = covering(a), top = back.x * n[0] + back.y * n[1] + back.z * n[2]; let red = 0, fold = 0;
+    if (digit >= 0) {
+      const b = BENT[digit], P = V(a);
+      for (let k = digit ? 0 : 1; k < 3; k++) { const s = P.clone().sub(b.at[k]).dot(b.dir[k]); red += Math.exp(-((s / 0.0085) ** 2)) * (k ? 0.75 : 0.9) * smooth(-0.1, 0.7, top); if (k) fold += Math.exp(-((s / 0.0024) ** 2)) * (top < 0 ? 0.3 : 0.16); }
+      red += smooth(0.45, 1, P.sub(b.at[2]).dot(b.dir[2]) / DIGITS[digit].len[2]) * 0.6;
+    }
+    t.copy(c).multiplyScalar(lerp(1.05, 0.97, smooth(-0.5, 0.5, top)) * (1 - Math.min(0.4, fold))); red = Math.min(1, red + smooth(0.1, -0.7, top) * 0.35); t.g *= 1 - 0.16 * red; t.b *= 1 - 0.18 * red;
+    return [SURF.face, t.clone()];
+  };
+  d.put(g, tone, null, { shade: true });
+  const nail = new THREE.Color(skin).lerp(new THREE.Color(0xf0c8bc), 0.55);
+  BENT.forEach((_, i) => { d.put(patch(6, 6, (u, v) => round(i, 2, 0.42 + v * 0.62, (u * 2 - 1) * (0.8 - 0.22 * v * v)), 0.0005, { only: i, rim: 0.1 }), [NAIL, nail], null, { out: up }); });
+  return (naked = d.finish());
+}
+let naked: THREE.BufferGeometry | null = null;
+
 const made: Partial<Record<'left' | 'right', THREE.BufferGeometry>> = {};
 const dressed = (side: 1 | -1) => (made[side < 0 ? 'left' : 'right'] ??= glove(side < 0));
 
@@ -440,6 +465,17 @@ export function pointPose(): Pose {
   return { ...out, digits: out.digits.map((d, i) => (i > 1 ? shut.digits[i] : d)), elbow: new THREE.Vector3(-0.24, -0.4, 0.02) };
 }
 
+/** Bends the digits of a pose as a row of numbers says (`Fingers` in `acting.ts`). */
+export function curl(pose: Pose, f: readonly number[]) {
+  pose.digits.forEach((d, i) => {
+    if (i) { const k = 1 + i * 4; d.frame.setFromEuler(E3.set(0, f[k], 0)); d.bend[0] = f[k + 1]; d.bend[1] = f[k + 2]; d.bend[2] = f[k + 3]; }
+    else { d.frame.setFromEuler(E3.set(f[1], f[0], f[2])); d.bend[0] = 0; d.bend[1] = f[3]; d.bend[2] = f[4]; }
+  });
+}
+/** A pose to be filled in by `curl`. */
+export const idlePose = (): Pose => ({ at: new THREE.Vector3(), turn: new THREE.Quaternion(), digits: DIGITS.map(() => ({ frame: new THREE.Quaternion(), bend: [0, 0, 0] as V3 })), elbow: new THREE.Vector3() });
+
+const E3 = new THREE.Euler(0, 0, 0, 'YXZ');
 const Q = new THREE.Quaternion(), W = new THREE.Vector3(), BACK = new THREE.Vector3(0, 0, 1);
 
 /** One arm from the elbow to the fingertips. `side` is 1 for the right and -1 for the left. */
@@ -452,7 +488,8 @@ export class Arm {
   /** Where the elbow of the present pose is, seen from the player's eyes. */
   readonly elbow = new THREE.Vector3();
 
-  constructor(mat: THREE.Material, private side: 1 | -1, pose: Pose) {
+  /** `shape` is the hand to use instead of the gloved one of the courier. */
+  constructor(mat: THREE.Material, private side: 1 | -1, pose: Pose, shape?: THREE.BufferGeometry) {
     const { bones } = this; for (let i = 0; i < 17; i++) bones.push(new THREE.Bone());
     bones[HAND].add(bones[FORE]);
     BENT.forEach((b, i) => {
@@ -461,7 +498,7 @@ export class Arm {
       f0.quaternion.copy(b.frame).multiply(Q.setFromAxisAngle(W.set(1, 0, 0), -bend[0])); f1.rotation.x = -bend[1]; f2.rotation.x = -bend[2];
     });
     bones[HAND].updateMatrixWorld(true);
-    const mesh = new THREE.SkinnedMesh(dressed(side), mat); mesh.frustumCulled = false; mesh.name = side < 0 ? 'left' : 'right';
+    const mesh = new THREE.SkinnedMesh(shape ?? dressed(side), mat); mesh.frustumCulled = false; mesh.name = side < 0 ? 'left' : 'right';
     this.root.add(bones[HAND], mesh); this.root.scale.x = side; mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
     this.set(pose); this.reach(new THREE.Vector3(side * 0.2, -0.3, 0.42));
   }
