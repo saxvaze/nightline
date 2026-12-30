@@ -7,6 +7,13 @@ export interface Ear { x: number; z: number; yaw: number }
 const OPEN = 20000;
 type At = { x: number; y?: number; z: number } | undefined;
 type Floor = 'wet' | 'metal' | 'snow';
+/** How near a magazine is to empty: 0 until the counter on the gun turns red, at a quarter, then up with every round to 1 on the last one. `left` is what is still in it after this shot. */
+export const runningOut = (left: number, mag: number) => (left > mag * 0.25 ? 0 : 1 - left / (Math.floor(mag * 0.25) + 1));
+/** What the last rounds add to a shot: an emptying magazine rings hollow. Its note in Hz climbs by a quarter up to the last round, starts after `at` seconds, where the shot leaves room for it, and must be over before the next one. */
+export const LAST: Partial<Record<WeaponId, { note: number; at: number; secs: number; gain: number }>> = {
+  pistol: { note: 1320, at: 0.035, secs: 0.08, gain: 0.48 }, smg: { note: 1560, at: 0.028, secs: 0.055, gain: 0.48 }, shotgun: { note: 820, at: 0.5, secs: 0.13, gain: 0.35 },
+  rifle: { note: 1500, at: 0.04, secs: 0.075, gain: 0.48 }, undertow: { note: 640, at: 0.31, secs: 0.17, gain: 0.41 }, monsoon: { note: 980, at: 0.03, secs: 0.05, gain: 0.54 },
+};
 /** How loud all of that may be. */
 const TRAFFIC = 0.2;
 /** Engines in the air: two notes close together, the air they push, and how strong the whole is. */
@@ -296,7 +303,7 @@ export class Sound {
   }
 
   /** Your guns fall from a high, clean note, and the rifle rings on a level one. Enemy guns are lower and rougher, so you can hear who is firing. */
-  shot(kind: WeaponId | 'guard' | 'heavy' | 'drone', at?: At) {
+  shot(kind: WeaponId | 'guard' | 'heavy' | 'drone', at?: At, low = 0) {
     const o = this.out(at, at ? 0.8 : 0.62, { big: true }), v = 0.95 + Math.random() * 0.1; // No two shots quite alike
     if (o && !at) o.connect((kind === 'rifle' || kind === 'undertow') && !ENCLOSED.has(this.room) ? this.range : this.walls[0]);
     if (kind === 'pistol') {
@@ -334,6 +341,14 @@ export class Sound {
     } else {
       this.zap(o, 760 * v, 110, 0.12, 0.6, { ratio: 0.73, bend: 1.3, cut: 3400, type: 'sawtooth' }); this.tone(o, 'sine', 165, 48, 0.1, 0.8); this.hiss(o, 0.05, 0.4, 'bandpass', 1700, 600);
     }
+    if (low > 0) this.lastRound(o, LAST[kind as WeaponId], low);
+  }
+  /** Over the shot itself, which stays as it is: a hollow ring, and on the very last round the bolt that stays open. */
+  private lastRound(o: AudioNode | null, q: (typeof LAST)[WeaponId], k: number) {
+    if (!q) return; const f = q.note * (1 + 0.25 * k), loud = q.gain * (0.4 + 0.6 * k);
+    this.tone(o, 'sine', f, f * 0.985, q.secs, loud, q.at); this.hiss(o, 0.012, loud * 0.9, 'bandpass', 4400, 3800, 3, q.at);
+    if (k < 1) return; const t = q.at + q.secs * 0.7;
+    this.tone(o, 'square', 540, 330, 0.03, 0.16, t); this.hiss(o, 0.022, 0.6, 'bandpass', 2700, 1700, 1.6, t); this.tone(o, 'triangle', 310, 165, 0.07, 0.42, t + 0.05); this.hiss(o, 0.03, 0.4, 'bandpass', 1500, 900, 1.8, t + 0.05);
   }
 
   /** A runner's knife. Up: steel drawn along steel, a hiss that climbs, so the ear turns round in time. Behind the player it is lower and has a growl under it. Then air, or cloth and armour giving way. */

@@ -41,7 +41,7 @@ import { flyerModel } from '../world/flyers';
 import { PAD_COLOR } from '../world/pads';
 import { MissionRunner, mapOf, type MissionDef } from '../missions/MissionRunner';
 import { Hud } from '../ui/Hud';
-import type { Sound } from './Audio';
+import { runningOut, type Sound } from './Audio';
 import { SPACES_OF, spaceAt, wallBetween } from './Space';
 import type { Input } from './Input';
 import type { Kit, Progress, SaveStore, Settings, WeaponId } from './Save';
@@ -143,7 +143,7 @@ export class Game {
       step: (run) => sound.step(this.map.footstep, run),
       sound: (n) => { if (n === 'land') this.loudly(NOISE.land); if (n === 'empty') sound.empty(); else if (n === 'stim') sound.stim(); else if (n === 'pocket') sound.pocket(); else if (n === 'land') { if (this.player.boost && this.player.boost !== 'dash') sound.land(this.map.footstep); else sound.step(this.map.footstep, true); } else if (this.player.weapon === 'launcher') sound.loadShell(Number(n.at(-1)) as 0); else sound.reload(Number(n.at(-1)) as 0, this.player.weapon === 'rifle' || this.player.weapon === 'undertow' || this.player.weapon === 'monsoon'); },
     }, GUNS[mapOf(def, start?.checkpoint ?? 0)]);
-    this.fx = new Effects(this.map.mats.dot);
+    this.fx = new Effects(this.map.mats.dot); this.fx.beforeSmoke = view.depth.take;
     sound.prepare(SPACES_OF[mapOf(def, start?.checkpoint ?? 0)]); sound.blocked = (at) => this.wallTo(at);
     this.damage = new Damage(this.map, this.fx, sound); // Before anybody walks in: it only knows what belongs to the map
     const { scene } = this.map;
@@ -311,7 +311,7 @@ export class Game {
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
     o.copy(cam.position);
     if (spec.rocket) { this.throwRocket(spec, muzzle, base, right, up); return; }
-    if (spec.belt) { this.burst = this.time - this.lastFed > 0.12 ? 0 : this.burst + 1; this.lastFed = this.time; this.sound.cicada(this.burst); } else this.sound.shot(spec.id);
+    if (spec.belt) { this.burst = this.time - this.lastFed > 0.12 ? 0 : this.burst + 1; this.lastFed = this.time; this.sound.cicada(this.burst); } else this.sound.shot(spec.id, undefined, runningOut(this.player.ammo[spec.id]?.mag ?? spec.mag, spec.mag));
     this.loudly(NOISE.shot);
     // Smaller when aiming, so the flash never hides what you are shooting at.
     this.fx.muzzle(muzzle, base, spec.tracer, { pistol: 0.6, smg: 0.5, shotgun: 0.8, rifle: 0.62, mg: 0.62, launcher: 1, undertow: 1.15, monsoon: 0.78 }[spec.id] * (1 - this.player.aim * (spec.id === 'rifle' || spec.id === 'undertow' ? 0.8 : 0.65)), { pistol: 22, smg: 13, shotgun: 34, rifle: 7 * (1 - this.player.aim * 0.6), mg: 12, launcher: 40, undertow: 34 * (1 - this.player.aim * 0.6), monsoon: 11 }[spec.id]);

@@ -9,6 +9,7 @@ import { Blocks, DETAIL } from '../world/detail';
 import { FIELD } from '../world/LampField';
 import { FLAT, LAMPS, SHADOWS, shadowed } from '../world/LightPool';
 import type { WetMirror } from '../world/WetGround';
+import { SceneDepth } from './SoftEdge';
 import { Glow } from './Glow';
 import { OcclusionPass } from './Occlusion';
 import { ourLight } from './lampReach';
@@ -87,6 +88,8 @@ export class View {
   private composer!: EffectComposer;
   private bloom = new Glow(0.34, DETAIL.lite ? 0.5 : 1);
   private world = new WorldPass(this.scene, this.camera);
+  /** What smoke reads to fade where it meets something. */
+  readonly depth = new SceneDepth(this.world.target);
   /** Also hands the picture of the world on to the effects, so it stays in the chain when it darkens nothing. */
   private occlusion = new OcclusionPass(this.camera, this.world.target);
   /** Works on the finished picture. In the light of the world itself its measure of an edge misses everything in the dark. */
@@ -110,7 +113,7 @@ export class View {
     host.append(this.renderer.domElement);
     this.grade = new ShaderPass(GRADE);
     this.camera.rotation.order = 'YXZ'; this.camera.layers.enable(FLAT);
-    this.setQuality('high');
+    this.depth.on = !DETAIL.lite; this.setQuality('high');
     addEventListener('resize', () => this.resize());
   }
 

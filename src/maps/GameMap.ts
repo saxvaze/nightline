@@ -108,7 +108,7 @@ export function free(root: THREE.Object3D, renderer: THREE.WebGLRenderer) {
     for (const mat of m.material ? [m.material].flat() : []) {
       if (mat === keep) continue;
       const inShader = (renderer.properties.get(mat) as { uniforms?: Record<string, { value: unknown }> }).uniforms ?? {};
-      for (const v of [...Object.values(mat), ...Object.values(inShader).map((u) => u?.value)]) if (v instanceof THREE.Texture) v.dispose();
+      for (const v of [...Object.values(mat), ...Object.values(inShader).map((u) => u?.value)]) if (v instanceof THREE.Texture && !(v instanceof THREE.DepthTexture)) v.dispose(); // The depth of the picture belongs to the view and outlives the map
       mat.dispose();
     }
     if (o instanceof THREE.InstancedMesh) o.dispose();

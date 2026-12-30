@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LAST, runningOut } from '../src/core/Audio';
 import { gait } from '../src/entities/gait';
 import { RELOADS, reloadPose } from '../src/entities/reload';
 import { followerAt, magazineRounds } from '../src/entities/meridian';
@@ -79,4 +80,19 @@ describe('the guns of the barrier', () => {
     expect(monsoon.mag * monsoon.damage).toBeGreaterThan(82 * 24); expect(monsoon.damage / monsoon.gap).toBeGreaterThan((undertow.damage / undertow.gap) * 1.4); expect(monsoon.aimSpread).toBeGreaterThan(undertow.aimSpread * 8); expect(monsoon.reload).toBeGreaterThan(undertow.reload * 1.8);
   });
   it('makes both fire in whole sixtieths of a second', () => { for (const g of [undertow, monsoon]) expect(Math.abs(g.gap * 60 - Math.round(g.gap * 60))).toBeLessThan(1e-9); });
+});
+
+describe('the last rounds by ear', () => {
+  const counted = [...WEAPON_ORDER, ...SEA_ORDER].filter((id) => !WEAPONS[id].belt && !WEAPONS[id].rocket);
+  it('starts when the counter turns red, climbs with every round and is full on the last', () => {
+    for (const id of counted) {
+      const { mag } = WEAPONS[id], all = Array.from({ length: mag }, (_, i) => ({ left: mag - 1 - i, k: runningOut(mag - 1 - i, mag) }));
+      for (const { left, k } of all) if (left > mag * 0.25) expect(k, `${id} ${left}`).toBe(0); else expect(k, `${id} ${left}`).toBeGreaterThan(0);
+      const rest = all.filter((q) => q.k > 0).map((q) => q.k); expect(rest.length).toBeGreaterThanOrEqual(2); rest.forEach((k, i) => { if (i) expect(k).toBeGreaterThan(rest[i - 1]); }); expect(rest.at(-1)).toBe(1);
+    }
+  });
+  it('has a note for every gun with a magazine, and keeps it off the ping of a head hit', () => {
+    for (const id of counted) { const q = LAST[id]!; expect(q, id).toBeDefined(); for (const k of [0, 0.5, 1]) for (const ping of [2349, 3520]) expect(Math.abs(Math.log2((q.note * (1 + 0.25 * k)) / ping)), id).toBeGreaterThan(0.12); }
+  });
+  it('is over before the next shot, or it would blur', () => { for (const id of counted) if (WEAPONS[id].auto) expect(LAST[id]!.at + LAST[id]!.secs, id).toBeLessThanOrEqual(WEAPONS[id].gap + 1e-9); });
 });

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AHEAD, SOFT } from '../core/SoftEdge';
 import type { P3 } from '../world/Collision';
 import { noiseTexture } from '../world/textures';
 
@@ -109,17 +110,18 @@ const PUFF_VERTEX = `
     float t = uClock - s0.w, k = 1.0 - t / s1.w; if (k <= 0.0 || t < 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     float size = mix(s3.x, s3.y, 1.0 - exp(-t * 3.2 / max(0.5, s1.w * 0.7))), a = s3.z * 6.28 + t * (fract(s3.z * 7.0) - 0.5) * 0.9;
     vec3 p = s0.xyz + s1.xyz * (1.0 - exp(-t * 4.5)) / 4.5 + vec3(0.0, s3.w * t, 0.0), r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-    vec3 at = p + (r * position.x + u * position.y) * size; vSoft = size * 0.3; vPlane = dot(at, s4.xyz) - s4.w;
+    vec3 at = p + (r * position.x + u * position.y) * size; vSoft = size * (dot(s4.xyz, s4.xyz) > 0.0 ? 0.3 : 0.45); vPlane = dot(at, s4.xyz) - s4.w;
     float near = smoothstep(0.25, 1.2, distance(cameraPosition, p)); // Never a grey wall in the player's face
     vC = vec4(s2.rgb, s2.w * smoothstep(0.0, 0.035, t) * k * sqrt(k) * near); vAt = position.xy * 2.0; float c = cos(a), s = sin(a); vN = mat2(c, s, -s, c) * vAt * 0.21 + fract(s3.z * vec2(13.7, 5.3));
     gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
   }`;
 const PUFF_FRAGMENT = `
-  uniform sampler2D uNoise; varying vec4 vC; varying vec2 vAt, vN; varying float vPlane, vSoft;
+  uniform sampler2D uNoise; varying vec4 vC; varying vec2 vAt, vN; varying float vPlane, vSoft; ${AHEAD}
   void main() {
     float r = length(vAt); if (r > 1.0) discard;
     vec4 n = texture2D(uNoise, vN); float big = n.r * 0.7 + n.b * 0.3, body = smoothstep(0.98, 0.1, r + (0.5 - big) * 1.5 + (0.5 - n.g) * 0.35) * smoothstep(1.0, 0.7, r);
-    float a = vC.a * body * smoothstep(-0.01, vSoft, vPlane); gl_FragColor = vec4(vC.rgb * (0.62 + 0.55 * big + vAt.y * 0.16) * a, a);
+    float a = vC.a * body * min(smoothstep(-0.01, vSoft, vPlane), softly(vSoft)); // Against its own wall, and against whatever else is there
+    gl_FragColor = vec4(vC.rgb * (0.62 + 0.55 * big + vAt.y * 0.16) * a, a);
   }`;
 
 /** Fog for colours that are already multiplied by how much they cover. */
@@ -362,6 +364,8 @@ export class Effects {
   readonly group = new THREE.Group();
   /** Too small to be missed in a puddle. */
   readonly unmirrored: THREE.Object3D[];
+  /** Called just before the smoke is drawn, see `SoftEdge.ts`. */
+  set beforeSmoke(take: THREE.Mesh['onBeforeRender']) { this.puffs.mesh.onBeforeRender = take; }
   /** How bright it is somewhere, for dust and smoke. The game fills this in from the lamps of the map. */
   lit = (_p: P3, out: THREE.Color) => out.setScalar(0.35);
   private clock = { value: 0 };
@@ -405,7 +409,7 @@ export class Effects {
     this.glyphs = new Pool(GLYPHS, new THREE.PlaneGeometry(1, 1), ['aPos', 'aDir', 'aTint'], GLYPH_VERTEX, GLYPH_FRAGMENT, {});
     const additive = (vertexShader: string, fragmentShader: string) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uClock: this.clock }, vertexShader, fragmentShader });
     this.streaks = new Swarm(STREAKS, 4, new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), additive(STREAK_VERTEX, STREAK_FRAGMENT), 5);
-    this.puffs = new Swarm(PUFFS, 5, new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uClock: this.clock, uNoise: { value: noiseTexture(19, 128) } }, vertexShader: PUFF_VERTEX, fragmentShader: PUFF_FRAGMENT }), 4);
+    this.puffs = new Swarm(PUFFS, 5, new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uClock: this.clock, uNoise: { value: noiseTexture(19, 128) }, ...SOFT }, vertexShader: PUFF_VERTEX, fragmentShader: PUFF_FRAGMENT }), 4);
     this.chips = new Swarm(CHIPS, 5, new THREE.CylinderGeometry(1, 1, 1, 6, 1), chipMaterial(this.clock), 3);
     this.marks = new Swarm(RIMS + MARKS, 6, new THREE.PlaneGeometry(1, 1), markMaterial(this.clock, this.newest), 2);
     this.points.renderOrder = this.beams.mesh.renderOrder = this.glyphs.mesh.renderOrder = 6;
