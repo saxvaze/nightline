@@ -1,6 +1,11 @@
+import { CLIPS, clipUrl, type Clip } from '../sounds/reload';
+import type { BoostKind } from '../world/boost';
+import { SCENES, isScene, sceneUrl, type Scene } from '../sounds/scenes';
+import { LOW, PADS, SHOTS, isTake, takeUrl, type Take } from '../sounds/shots';
 import type { WeaponId } from './Save';
 import type { Matter } from '../entities/wounds';
 import type { Passing } from '../world/airborne';
+import type { Voice } from '../voice/lines';
 import { ENCLOSED, SHADE, SPACES, STEPS, heard, tail, type SpaceId } from './Space';
 
 export interface Ear { x: number; z: number; yaw: number }
@@ -16,6 +21,8 @@ export const LAST: Partial<Record<WeaponId, { note: number; at: number; secs: nu
 };
 /** How loud all of that may be. */
 const TRAFFIC = 0.2;
+/** How loud somebody speaks. */
+const VOICE = 0.85;
 /** Engines in the air: two notes close together, the air they push, and how strong the whole is. */
 const ENGINES: Record<Passing['kind'], { hum: number; air: number; gain: number }> = {
   taxi: { hum: 104, air: 760, gain: 0.8 }, police: { hum: 118, air: 900, gain: 0.8 }, sedan: { hum: 96, air: 700, gain: 0.75 }, pale: { hum: 110, air: 820, gain: 0.75 },
@@ -33,6 +40,7 @@ interface Way {
   /** For the player's own sounds: a little to the left or right, and whether the walls answer. */
   side?: number; room?: boolean;
 }
+interface Playing { gain: GainNode; src: AudioBufferSourceNode }
 /** The loudest the speakers can do is 1. Up to here nothing is touched; above it peaks are rounded off, where the browser would cut them flat. */
 const CLEAN = 0.96;
 /** So many sounds of the world within a fifth of a second are a roar. One more faint one would not be heard, only paid for. */
@@ -53,11 +61,12 @@ const RATE = 20, ROUND = 18, HOLD = 0.085, LOUD = 1.3;
  * sound like a sewing machine, so each one is still falling when the next begins, over a hum and a tear that never stop.
  * Its middle is hollow: that is where enemy guns, feet and doors are heard.
  */
-function tearing(rate: number): [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] {
+function tearing(rate: number, shots: Float32Array[] = []): [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] {
   const step = Math.round(rate / RATE), n = step * ROUND, one = new Float32Array(n), ears: [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] = [new Float32Array(n), new Float32Array(n)];
   // Six barrels, none quite like the next
   const loud = [1, 0.84, 0.95, 0.8, 0.98, 0.88], tuned = [1, 1.035, 0.975, 1.02, 0.96, 1.01];
-  for (let i = 0; i < ROUND; i++) round(one, i * step, rate, loud[i % 6] * (0.94 + Math.random() * 0.12), tuned[i % 6] * (0.985 + Math.random() * 0.03));
+  if (shots.length) for (let i = 0; i < ROUND; i++) { const x = shots[(i * 2 + (i % 3 ? 0 : 1)) % shots.length], k = SHOTS.mg.gain * loud[i % 6] * (0.94 + Math.random() * 0.12), v = tuned[i % 6]; for (let p = 0; p * v < x.length - 1; p++) one[(i * step + p) % n] += k * x[Math.floor(p * v)]; }
+  else for (let i = 0; i < ROUND; i++) round(one, i * step, rate, loud[i % 6] * (0.94 + Math.random() * 0.12), tuned[i % 6] * (0.985 + Math.random() * 0.03));
   hum(one, rate); hollow(one, rate, 900, 0.75, -9);
   for (const d of ears) { rip(d, rate, step); for (let i = 0; i < n; i++) d[i] += one[i]; }
   return ears;
@@ -86,12 +95,14 @@ function hollow(d: Float32Array, rate: number, hz: number, q: number, db: number
   for (let i = 0; i < n * 2; i++) { const v = x[i % n], y = b0 * v + b1 * x1 + b2 * x2 - b1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = y; if (i >= n) d[i - n] = y; }
 }
 
-/** Every sound is made here from oscillators and noise. There are no audio files. */
+/** Every sound is made here from oscillators and noise. The only audio files are the voices (`src/voice`). */
 export class Sound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private sfx!: GainNode;
   private musicBus!: GainNode;
+  /** Rain, wind, engines and music go through this. It steps back while somebody speaks. */
+  private under!: GainNode;
   /** The way to the walls around the player, each 3 dB louder than the one before. What is far away is heard mostly by them. */
   private walls: GainNode[] = [];
   /** The echo of every space this map has. Only the one the player is in gets any sound. */
@@ -142,7 +153,7 @@ export class Sound {
     this.master = c.createGain(); this.master.connect(limiter).connect(third).connect(round).connect(c.destination);
     this.veil = c.createBiquadFilter(); this.veil.type = 'lowpass'; this.veil.Q.value = 0.3; this.veil.frequency.value = OPEN; this.veil.connect(this.master);
     this.sfx = c.createGain(); this.sfx.connect(this.veil);
-    this.musicBus = c.createGain(); this.musicBus.connect(this.veil);
+    this.under = c.createGain(); this.under.connect(this.veil); this.musicBus = c.createGain(); this.musicBus.connect(this.under);
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -156,7 +167,7 @@ export class Sound {
       const src = c.createBufferSource(); src.buffer = this.noise; src.loop = true; src.playbackRate.value = k === 'rail' ? 0.5 : 1;
       const filter = c.createBiquadFilter(); filter.type = type; filter.frequency.value = f;
       const gain = c.createGain(); gain.gain.value = 0;
-      src.connect(filter).connect(gain).connect(this.sfx); src.start();
+      src.connect(filter).connect(gain).connect(this.under); src.start();
       this.beds[k] = { gain, filter, level: 0, cutoff: f };
     }
     this.levels(this.volume, this.music);
@@ -217,14 +228,25 @@ export class Sound {
   /** For what is heard inside the head and not through the ears. */
   private inside(gain: number): AudioNode | null { const c = this.ctx; this.late = 0; if (!c || c.state !== 'running') return null; const g = c.createGain(); g.gain.value = gain; g.connect(this.master); return g; }
   /** The last hit: one deep blow, and ears that ring. */
-  dying() { const o = this.inside(0.44); this.tone(o, 'sine', 96, 24, 0.95, 1.1); this.hiss(o, 0.4, 0.55, 'lowpass', 1100, 60); this.zap(o, 520, 40, 0.7, 0.2, { ratio: 0.5, bend: 1.1, cut: 1600 }); for (const [f, g] of [[2960, 0.05], [3010, 0.035]]) this.tone(o, 'sine', f, f * 0.985, 2.6, g, 0.06); }
+  dying() { if (this.recorded('death')) return; const o = this.inside(0.44); this.tone(o, 'sine', 96, 24, 0.95, 1.1); this.hiss(o, 0.4, 0.55, 'lowpass', 1100, 60); this.zap(o, 520, 40, 0.7, 0.2, { ratio: 0.5, bend: 1.1, cut: 1600 }); for (const [f, g] of [[2960, 0.05], [3010, 0.035]]) this.tone(o, 'sine', f, f * 0.985, 2.6, g, 0.06); }
   /** A bullet seen from beside it: the floor drops away, and air swells until it arrives after `secs`. */
   flight(secs: number) {
+    if (this.recorded('headshot-flight', secs)) return;
     const o = this.inside(0.34); if (!o || !this.ctx) return;
     this.tone(o, 'sine', 118, 34, secs, 0.75); this.swell(o, secs, 0.5, 240, 2600); this.zap(o, 190, 420, secs, 0.1, { ratio: 1.01, bend: 0.3, cut: 1800 });
   }
   /** It is there. */
   strike() { const o = this.inside(0.42); this.tone(o, 'sine', 130, 27, 0.8, 1.05); this.hiss(o, 0.09, 0.7, 'highpass', 2600); this.hiss(o, 0.5, 0.5, 'lowpass', 1500, 70); this.zap(o, 1400, 90, 0.5, 0.26, { ratio: 1.41, bend: 1, cut: 4200 }); }
+  /** The bullet of a great shot is there. */
+  headshot() { if (!this.recorded('headshot-hit')) this.strike(); }
+  private scene: Playing | null = null;
+  /** Plays the recording of a scene, one at a time. With `left` it starts late enough to end after so many seconds. False when there is none. */
+  private recorded(id: Scene, left = Infinity) {
+    const q = this.clips.get(id), c = this.ctx, o = q ? this.inside(SCENES[id].gain) : null; if (!q || !c || !(o instanceof GainNode)) return false;
+    this.hush(); const src = c.createBufferSource(); src.buffer = q.b; src.connect(o); src.start(c.currentTime, q.skip + Math.max(0, SCENES[id].secs - left)); this.scene = { gain: o, src }; return true;
+  }
+  /** Ends it, quickly but without a click. */
+  private hush() { const s = this.scene, c = this.ctx; if (!s || !c) return; s.gain.gain.setTargetAtTime(0, c.currentTime, 0.02); s.src.stop(c.currentTime + 0.15); this.scene = null; }
   /** Noise that grows instead of dying away. */
   private swell(to: AudioNode, dur: number, gain: number, freq: number, end: number) {
     const c = this.ctx!, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.Q.value = 1.1;
@@ -236,7 +258,7 @@ export class Sound {
   /** Somebody goes down: cloth, then weight. */
   drop(kind: Floor) { this.step(kind, true); const o = this.inside(0.4); this.tone(o, 'sine', 84, 30, 0.26, 0.9); this.hiss(o, 0.2, 0.4, 'lowpass', 700, 120); }
 
-  quiet() { this.muffle(false); for (const k of ['rain', 'rail', 'wind', 'hum'] as const) this.bed(k, 0); this.playing = false; this.spin(0); for (const q of this.flying) q.stop(); this.flying = []; for (const e of this.engines.values()) e.stop(); this.engines.clear(); }
+  quiet() { this.muffle(false); this.hush(); this.ease(this.air); this.air = null; for (const k of ['rain', 'rail', 'wind', 'hum'] as const) this.bed(k, 0); this.playing = false; this.spin(0); for (const q of this.flying) q.stop(); this.flying = []; for (const e of this.engines.values()) e.stop(); this.engines.clear(); }
 
   private out(at: At, gain: number, o: Way = {}): AudioNode | null {
     const c = this.ctx; this.late = this.back = this.away = 0;
@@ -306,7 +328,10 @@ export class Sound {
   shot(kind: WeaponId | 'guard' | 'heavy' | 'drone', at?: At, low = 0) {
     const o = this.out(at, at ? 0.8 : 0.62, { big: true }), v = 0.95 + Math.random() * 0.1; // No two shots quite alike
     if (o && !at) o.connect((kind === 'rifle' || kind === 'undertow') && !ENCLOSED.has(this.room) ? this.range : this.walls[0]);
-    if (kind === 'pistol') {
+    if (!at && kind in SHOTS && this.fired(o, kind as WeaponId, 0.97 + Math.random() * 0.06)) {
+      // The echo of the valley and of the sea, and what the hands do after the shot, are not in the recording
+      if (kind === 'rifle') this.valley(o, v); else if (kind === 'undertow') { this.swells(o, v); this.play(o, 'rifle-bolt', 0.3, 0.86, 0.11); } else if (kind === 'shotgun') this.play(o, 'shotgun-pump', 0.3, 1, 0.42);
+    } else if (kind === 'pistol') {
       this.zap(o, 2200 * v, 150, 0.15, 0.62, { ratio: 1.5, bend: 1, cut: 10000 }); this.tone(o, 'sine', 185, 46, 0.14, 1.05); this.hiss(o, 0.03, 0.65, 'highpass', 3800);
       this.tone(o, 'sine', 620 * v, 1250 * v, 0.16, 0.05, 0.07);
     } else if (kind === 'smg') {
@@ -317,8 +342,7 @@ export class Sound {
       for (const [f, g, d] of [[1240, 0.36, 0.18], [1790, 0.25, 0.14], [2860, 0.12, 0.07]]) this.tone(o, 'sine', f * v, f * v * 0.99, d, g, 0.002);
       // The bolt: back, and home
       this.hiss(o, 0.02, 0.85, 'bandpass', 3600, 2300, 2.4, 0.052); this.tone(o, 'square', 760 * v, 520, 0.02, 0.13, 0.052); this.hiss(o, 0.014, 0.45, 'bandpass', 5200, 4200, 3, 0.082);
-      // The valley: a low rush, then two far walls answering
-      this.hiss(o, 0.34, 0.16, 'lowpass', 1500 * v, 140, 0.8, 0.02); this.hiss(o, 0.2, 0.045, 'bandpass', 760 * v, 340, 1.2, 0.19); this.hiss(o, 0.26, 0.03, 'bandpass', 520 * v, 240, 1.2, 0.36);
+      this.valley(o, v);
     } else if (kind === 'shotgun') {
       this.zap(o, 900 * v, 55, 0.36, 0.65, { ratio: 1.41, bend: 1.4, cut: 6500 }); this.zap(o, 2100 * v, 90, 0.2, 0.4, { ratio: 2.76, bend: 1, cut: 11000 }); this.hiss(o, 0.05, 0.8, 'highpass', 2800); this.tone(o, 'sine', 150, 32, 0.3, 1.3); this.hiss(o, 0.26, 0.8, 'lowpass', 4200, 220);
       // Pump: latch, recharge, latch
@@ -326,7 +350,7 @@ export class Sound {
     } else if (kind === 'undertow') {
       // The deepest of all: a blow in the chest, a long falling note under it, and then the shot rolling away over the water
       this.hiss(o, 0.022, 0.7, 'highpass', 2600); this.tone(o, 'sine', 128 * v, 27, 0.5, 0.9); this.tone(o, 'sine', 71 * v, 31, 0.85, 0.44, 0.03); this.tone(o, 'triangle', 256 * v, 58, 0.34, 0.24); /* Small speakers have no bass: this one is heard there */ this.zap(o, 540 * v, 42, 0.3, 0.5, { ratio: 0.5, bend: 1.6, cut: 1900 }); this.hiss(o, 0.2, 0.75, 'lowpass', 1500, 130, 0.8, 0.004);
-      for (const [d, g, f] of [[0.17, 0.15, 520], [0.42, 0.095, 380], [0.78, 0.055, 290], [1.2, 0.03, 220]]) this.hiss(o, 0.4, g, 'lowpass', f * v, 90, 0.9, d); // Each swell throws a little of it back, later and duller
+      this.swells(o, v);
       this.tone(o, 'square', 330 * v, 210, 0.03, 0.1, 0.13); this.hiss(o, 0.03, 0.42, 'bandpass', 1900, 1100, 2.4, 0.13); this.tone(o, 'triangle', 205, 120, 0.05, 0.24, 0.27); this.hiss(o, 0.025, 0.4, 'bandpass', 1500, 900, 2.4, 0.27); // The bolt, slow and heavy
     } else if (kind === 'monsoon') {
       // Twelve blows a second, so each is short: a hammer on an anvil, the link that falls, never the hum of the Cicada
@@ -343,11 +367,17 @@ export class Sound {
     }
     if (low > 0) this.lastRound(o, LAST[kind as WeaponId], low);
   }
+  /** The valley answers the rifle: a low rush, then two far walls. */
+  private valley(o: AudioNode | null, v: number) { this.hiss(o, 0.34, 0.16, 'lowpass', 1500 * v, 140, 0.8, 0.02); this.hiss(o, 0.2, 0.045, 'bandpass', 760 * v, 340, 1.2, 0.19); this.hiss(o, 0.26, 0.03, 'bandpass', 520 * v, 240, 1.2, 0.36); }
+  private swells(o: AudioNode | null, v: number) { for (const [d, g, f] of [[0.17, 0.15, 520], [0.42, 0.095, 380], [0.78, 0.055, 290], [1.2, 0.03, 220]]) this.hiss(o, 0.4, g, 'lowpass', f * v, 90, 0.9, d); /* Each swell throws a little of it back, later and duller */ }
   /** Over the shot itself, which stays as it is: a hollow ring, and on the very last round the bolt that stays open. */
   private lastRound(o: AudioNode | null, q: (typeof LAST)[WeaponId], k: number) {
     if (!q) return; const f = q.note * (1 + 0.25 * k), loud = q.gain * (0.4 + 0.6 * k);
-    this.tone(o, 'sine', f, f * 0.985, q.secs, loud, q.at); this.hiss(o, 0.012, loud * 0.9, 'bandpass', 4400, 3800, 3, q.at);
+    const ring = this.play(o, 'low-ring', loud * LOW.ring.gain, f / LOW.ring.note, q.at);
+    if (ring) { const e = this.ctx!.currentTime + q.at + q.secs; ring.gain.gain.setTargetAtTime(0, e - q.secs * 0.45, q.secs * 0.15); ring.src.stop(e + 0.02); }
+    else { this.tone(o, 'sine', f, f * 0.985, q.secs, loud, q.at); this.hiss(o, 0.012, loud * 0.9, 'bandpass', 4400, 3800, 3, q.at); }
     if (k < 1) return; const t = q.at + q.secs * 0.7;
+    if (this.play(o, 'low-bolt', LOW.bolt.gain, 1, t)) return;
     this.tone(o, 'square', 540, 330, 0.03, 0.16, t); this.hiss(o, 0.022, 0.6, 'bandpass', 2700, 1700, 1.6, t); this.tone(o, 'triangle', 310, 165, 0.07, 0.42, t + 0.05); this.hiss(o, 0.03, 0.4, 'bandpass', 1500, 900, 1.8, t + 0.05);
   }
 
@@ -436,7 +466,7 @@ export class Sound {
   empty() { const o = this.out(undefined, 0.3); for (const d of [0, 0.07]) this.tone(o, 'square', 330, 300, 0.04, 0.12, d); }
   /** A beam going past your head: it drops in pitch as it goes by. */
   whiz(at: At) { const o = this.out(at, 0.68); this.zap(o, 1500, 420, 0.16, 0.07, { ratio: 1.02, bend: 0.5, cut: 4600 }); this.hiss(o, 0.12, 0.4, 'bandpass', 4600, 1400, 4); }
-  /** Cell out, cell in, charged. */
+  /** Cell out, cell in, charged: made in code, for when a recording is missing. */
   reload(stage: 0 | 1 | 2, long = false) {
     const o = this.out(undefined, 0.34);
     this.hiss(o, 0.05, 0.6, 'bandpass', [1500, 900, 2200][stage], 600, 2); this.tone(o, 'square', [420, 240, 640][stage], 140, 0.05, 0.24);
@@ -457,15 +487,28 @@ export class Sound {
     else { this.tone(o, 'triangle', 170 + w * 40, 70, 0.11, 0.85); this.hiss(o, 0.05, 0.4, 'bandpass', 1100 * v, 500); this.tone(o, 'sine', 410 * v, 396 * v, 0.09, 0.13, roll); this.hiss(o, 0.03, 0.22, 'bandpass', 1900 * v, 1100, 1.6, roll); }
   }
   /** A boost pad lets go: a thump, a note that shoots up, and air rushing past. */
-  boost(leap: boolean) {
+  boost(kind: BoostKind) {
+    const leap = kind !== 'dash', r = this.out(undefined, 1, { room: true }), src = this.play(r, `pad-${kind}`, PADS[kind].gain, 0.98 + Math.random() * 0.04);
+    if (src) { this.ease(this.air); this.air = src; return; }
     const o = this.out(undefined, 0.42, { room: true });
     this.tone(o, 'sine', 170, 40, 0.24, 1); this.zap(o, 190, leap ? 1500 : 980, leap ? 0.42 : 0.28, 0.3, { ratio: 1.5, bend: 0.7, cut: 6000 });
     this.hiss(o, leap ? 0.7 : 0.4, 0.42, 'bandpass', 2600, 500, 1.1, 0.03); this.crackle(o, 3, 0.12, 0.4);
   }
+  /** The air of a jump. It ends when the feet are down again, wherever that is. */
+  private air: Playing | null = null;
+  /** One recording through `o`, or null when it did not arrive. */
+  private play(o: AudioNode | null, id: Take | Clip, loud: number, rate = 1, delay = 0): Playing | null {
+    const q = this.clips.get(id), c = this.ctx; if (!q || !c || !o) return null;
+    const gain = c.createGain(), src = c.createBufferSource(); gain.gain.value = loud; src.buffer = q.b; src.playbackRate.value = rate; src.connect(gain).connect(o); src.start(c.currentTime + delay, q.skip); return { gain, src };
+  }
+  private ease(s: Playing | null) { const c = this.ctx; if (!s || !c) return; s.gain.gain.setTargetAtTime(0, c.currentTime, 0.03); s.src.stop(c.currentTime + 0.2); }
+  private lastTake = 0;
+  /** A shot of the player's own gun: another take than the one before. */
+  private fired(o: AudioNode | null, id: WeaponId, v: number) { const { takes, gain } = SHOTS[id]; this.lastTake = (this.lastTake + 1 + Math.floor(Math.random() * (takes - 1))) % takes; return this.play(o, `shot-${id}-${this.lastTake + 1}`, gain, v); }
   /** The gunship's gun winding up: a rising whine, so you know to move without looking. */
   charge(at: At) { const o = this.out(at, 1.1, { wall: 0 }); this.tone(o, 'sawtooth', 210, 980, 0.62, 0.12); this.zap(o, 420, 1900, 0.62, 0.16, { ratio: 1.02, bend: 0.4, cut: 5200 }); for (const d of [0, 0.22, 0.44]) this.tone(o, 'square', 1240, 1200, 0.06, 0.14, d); }
   /** Coming down hard after a leap. */
-  land(kind: Floor) { this.step(kind, true); const o = this.out(undefined, 0.4); this.tone(o, 'sine', 115, 38, 0.16, 0.9); this.hiss(o, 0.16, 0.4, kind === 'wet' ? 'bandpass' : 'lowpass', 1500, 500); }
+  land(kind: Floor) { this.ease(this.air); this.air = null; this.step(kind, true); const o = this.out(undefined, 0.4); this.tone(o, 'sine', 115, 38, 0.16, 0.9); this.hiss(o, 0.16, 0.4, kind === 'wet' ? 'bandpass' : 'lowpass', 1500, 500); }
   pickup() { const o = this.out(undefined, 0.26); this.hiss(o, 0.03, 0.8, 'bandpass', 2100, 1300, 1.8); this.hiss(o, 0.025, 0.55, 'bandpass', 3000, 2200, 2.4, 0.055); this.tone(o, 'sine', 180, 85, 0.07, 0.5); this.tone(o, 'triangle', 520, 780, 0.08, 0.5); this.tone(o, 'triangle', 780, 1180, 0.12, 0.5, 0.07); }
   /** A hand into a pocket: cloth, and the injector clicking out of its clip. */
   pocket() { const o = this.out(undefined, 0.2); this.hiss(o, 0.09, 0.5, 'bandpass', 1300, 700, 0.7); this.hiss(o, 0.018, 0.7, 'bandpass', 3400, 2600, 2.4, 0.11); }
@@ -506,8 +549,10 @@ export class Sound {
   }
 
   // ---- The proving ground ----------------------------------------------------
+  /** The recorded shots of the Cicada, without the silence in front. */
+  private rounds() { return Array.from({ length: SHOTS.mg.takes }, (_, i) => this.clips.get(`shot-mg-${i + 1}`)).flatMap((q) => (q ? [q.b.getChannelData(0).subarray(Math.round(q.skip * q.b.sampleRate))] : [])); }
   private belt() {
-    const c = this.ctx!, ears = tearing(c.sampleRate), loop = c.createBuffer(2, ears[0].length, c.sampleRate), bus = c.createGain(), echo = c.createGain(); ears.forEach((d, i) => loop.copyToChannel(d, i));
+    const c = this.ctx!, ears = tearing(c.sampleRate, this.rounds()), loop = c.createBuffer(2, ears[0].length, c.sampleRate), bus = c.createGain(), echo = c.createGain(); ears.forEach((d, i) => loop.copyToChannel(d, i));
     bus.gain.value = LOUD; bus.connect(this.sfx); echo.gain.value = 0.5; bus.connect(echo).connect(this.walls[0]); return { loop, bus, keep: echo, src: null!, until: 0 };
   }
   /** One shot of the Cicada, twenty times a second. A shot is not a sound of its own: each keeps the loop alive a little longer, so nothing is made while it fires. */
@@ -545,9 +590,12 @@ export class Sound {
   launch() {
     const o = this.out(undefined, 0.66, { room: true }), v = 0.985 + Math.random() * 0.03;
     this.duck(0.5, 0, 0.35);
-    this.hiss(o, 0.025, 0.4, 'bandpass', 1300, 600, 0.7); this.tone(o, 'sine', 62, 33, 1.2, 1.2); this.tone(o, 'triangle', 150, 62, 0.4, 0.55); this.hiss(o, 0.4, 0.9, 'lowpass', 560, 50);
-    // The air goes out of the back
-    this.hiss(o, 0.6, 0.55, 'bandpass', 1050, 150, 0.7, 0.03);
+    if (!this.fired(o, 'launcher', v)) {
+      this.hiss(o, 0.025, 0.4, 'bandpass', 1300, 600, 0.7); this.tone(o, 'sine', 62, 33, 1.2, 1.2); this.tone(o, 'triangle', 150, 62, 0.4, 0.55); this.hiss(o, 0.4, 0.9, 'lowpass', 560, 50);
+      // The air goes out of the back
+      this.hiss(o, 0.6, 0.55, 'bandpass', 1050, 150, 0.7, 0.03);
+    }
+    // The bell, over the recording as well: it gave the gun its name
     for (const [f, g, d] of [[92, 0.4, 2.1], [94.4, 0.36, 2.1], [184, 0.3, 1.9], [187.2, 0.26, 1.9], [271, 0.17, 1.4], [402, 0.11, 1], [566, 0.06, 0.6], [818, 0.03, 0.35]]) this.tone(o, 'sine', f * v, f * v * 0.997, d, g, 0.006);
   }
   /** The round on its way: a low roar that follows it, falling as it goes. Ends when there is nothing left to follow. */
@@ -567,6 +615,54 @@ export class Sound {
       if (t > q.t) q.pitch(Math.max(0.6, Math.min(1.7, 343 / (343 + Math.max(-140, Math.min(200, away)))))); // It drops as it flies off, like anything that fast
       q.d = d; q.t = t; return true;
     });
+  }
+  private voices = new Map<string, AudioBuffer>();
+  private clips = new Map<Clip | Scene | Take, { b: AudioBuffer; skip: number }>();
+  /** Gets the recordings of the guns ready while a mission loads. They are small and kept from then on. */
+  async handle(list: readonly (Clip | Scene | Take)[]) {
+    const c = this.ctx;
+    if (c) await Promise.all([...new Set(list)].filter((id) => !this.clips.has(id)).map(async (id) => {
+      try {
+        const r = await fetch(isScene(id) ? sceneUrl(id) : isTake(id) ? takeUrl(id) : clipUrl(id)); if (!r.ok) return; const b = await c.decodeAudioData(await r.arrayBuffer()), x = b.getChannelData(0);
+        // Some browsers put a little silence in front of an MP3: the click would come after the hand
+        let i = 0; while (i < x.length && Math.abs(x[i]) < 0.004) i++; this.clips.set(id, { b, skip: i < x.length ? i / b.sampleRate : 0 });
+      } catch { /* The sound made in code takes its place */ }
+    }));
+    if (this.gun && list.some((id) => id.startsWith('shot-mg'))) { this.gun.bus.disconnect(); this.gun = this.belt(); } // Its loop is made of them
+  }
+  /** The hands at work on the gun. No two reloads sound quite alike; `slow` below 1 makes the same parts bigger. */
+  hands(id: Clip, long = false, slow = 1) {
+    const q = this.clips.get(id), { gain, stage } = CLIPS[id]; if (!q) { this.reload(stage, long); return; }
+    const o = this.out(undefined, gain * (0.92 + Math.random() * 0.16), { room: true }), c = this.ctx; if (!o || !c) return;
+    const s = c.createBufferSource(); s.buffer = q.b; s.playbackRate.value = slow * (0.98 + Math.random() * 0.04); s.connect(o); s.start(c.currentTime, q.skip);
+  }
+  private speaking: { id: string; called: number; t: number; gain: GainNode; pan: StereoPannerNode; far: boolean; stop: () => void } | null = null;
+  /** Gets the recordings of a mission ready while it loads, and forgets the others. Without them a line is only read. */
+  async learn(list: readonly Voice[]) {
+    const c = this.ctx; for (const id of this.voices.keys()) if (!list.some((v) => v.id === id)) this.voices.delete(id);
+    if (c) await Promise.all(list.filter((v) => !this.voices.has(v.id)).map(async (v) => { try { const r = await fetch(v.url); if (r.ok) this.voices.set(v.id, await c.decodeAudioData(await r.arrayBuffer())); } catch { /* The subtitle is still there */ } }));
+  }
+  /** Somebody speaks: called every frame with how many seconds of the line are over. `at` is the mouth, or null for the radio in the ear. */
+  speak(id: string, t: number, at: { x: number; z: number } | null) {
+    const c = this.ctx, b = this.voices.get(id); if (!c || c.state !== 'running' || !b || t >= b.duration) return;
+    const now = c.currentTime; let s = this.speaking;
+    // After a pause nobody has called for a while: it goes on from the word where it stopped
+    if (!s || s.id !== id || s.far !== !at || now - s.called > 0.3 || t < s.t - 0.5) {
+      s?.stop(); const src = c.createBufferSource(), gain = c.createGain(), pan = c.createStereoPanner(); src.buffer = b; gain.gain.value = 0;
+      if (at) { const room = c.createGain(); room.gain.value = 0.12; src.connect(gain); gain.connect(room).connect(this.walls[0]); }
+      else {
+        // A small speaker: no bass, no air, and slightly too loud for itself
+        const low = c.createBiquadFilter(), high = c.createBiquadFilter(), drive = c.createWaveShaper(), curve = new Float32Array(1025); for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh((i / 512 - 1) * 2.6) / 1.6;
+        low.type = 'highpass'; low.frequency.value = 420; high.type = 'lowpass'; high.frequency.value = 3100; drive.curve = curve; src.connect(low).connect(high).connect(drive).connect(gain);
+        if (t < 0.1) { const o = this.out(undefined, 0.05); this.hiss(o, 0.05, 1, 'bandpass', 2400); }
+      }
+      gain.connect(pan).connect(this.sfx); src.start(now, t);
+      s = this.speaking = { id, called: now, t, gain, pan, far: !at, stop: () => { const n = c.currentTime; gain.gain.cancelScheduledValues(n); gain.gain.setTargetAtTime(0, n, 0.02); src.stop(n + 0.15); } };
+    }
+    const dx = at ? at.x - this.ear.x : 0, dz = at ? at.z - this.ear.z : 0, d = Math.hypot(dx, dz), { yaw } = this.ear; s.called = now; s.t = t;
+    s.pan.pan.setTargetAtTime(d < 0.5 ? 0 : (0.6 * (dx * Math.cos(yaw) - dz * Math.sin(yaw))) / d, now, 0.05);
+    s.gain.gain.cancelScheduledValues(now); s.gain.gain.setTargetAtTime(VOICE * (at ? 1 / (1 + Math.max(0, d - 2) * 0.12) : 1.15), now, 0.012); s.gain.gain.setTargetAtTime(0, now + 0.25, 0.03);
+    const u = this.under.gain; u.cancelScheduledValues(now); u.setTargetAtTime(0.5, now, 0.08); u.setTargetAtTime(1, now + 0.5, 0.35);
   }
   private engines = new Map<number, Engine>();
   /** The traffic overhead, called every frame with whatever is near enough. It stays under everything that matters in a fight. */

@@ -13,6 +13,9 @@ import { BEATS, LastLook, MENU_AT, SKIP_FROM, darkAt, howItEnded, pace, type Kil
 import { HIT, Plunge, SKIP_AFTER, Wake, type OwnEyes } from '../entities/plunge';
 import { Mako } from '../entities/mako';
 import { Player, STILL } from '../entities/Player';
+import { clipsOf, isClip } from '../sounds/reload';
+import { SCENE_IDS } from '../sounds/scenes';
+import { takesFor } from '../sounds/shots';
 import { CLEAN_FROM, HEAVY_ORDER, SEA_ORDER, WEAPONS, WEAPON_ORDER, met, weaponModel, type WeaponSpec } from '../entities/weapons';
 import { Flight, ROCKET, harmAt, rocketModel } from '../entities/rocket';
 import { RIDE_SECS, TURNS, turnSoon } from '../maps/bargeRide';
@@ -46,10 +49,13 @@ import { SPACES_OF, spaceAt, wallBetween } from './Space';
 import type { Input } from './Input';
 import type { Kit, Progress, SaveStore, Settings, WeaponId } from './Save';
 import type { View } from './View';
+import { BREATH, voiceOf, voicesOf, type Voice } from '../voice/lines';
 
 /** `act` is what the speaker does with their hands, when the player can see them. */
 export interface Line { who: string; text: string; secs?: number; act?: Act }
-const secsOf = (l: Line) => l.secs ?? 1.4 + l.text.length * 0.052;
+const secsOf = (l: Line) => { const v = voiceOf(l.text); return v ? v.secs + BREATH : l.secs ?? 1.4 + l.text.length * 0.052; };
+/** Up to here the voice comes from the mouth, further away from the radio. */
+const EARSHOT = 14;
 export interface Interaction { at: THREE.Vector3; radius: number; text: string; hold: number; done: () => void; /** The glass to press, if it has one: it shows how far along it is. */ panel?: TouchPanel; /** What the hand goes to, where that is not `at`. */ spot?: THREE.Vector3 }
 interface Pickup { kind: 'ammo' | 'stim' | WeaponId; object: THREE.Object3D; pos: THREE.Vector3; age: number; /** Whoever dropped it: it jumps from there to its place. */ from?: THREE.Vector3 }
 
@@ -100,8 +106,11 @@ export class Game {
   stats = { kills: 0, shots: 0, hits: 0 };
   falls = 0;
   private pickups: Pickup[] = [];
+  private spoken: readonly Voice[];
   private lines: Line[] = [];
   private lineLeft = 0;
+  /** Whether the line being said was begun within earshot. */
+  private inPerson = false;
   private use: Interaction | null = null;
   private held = 0;
   private ticks = 0;
@@ -143,10 +152,10 @@ export class Game {
     this.player = new Player(this.map.mats, {
       fire: (spec, spread, muzzle) => this.fire(spec, spread, muzzle),
       step: (run) => sound.step(this.map.footstep, run),
-      sound: (n) => { if (n === 'land') this.loudly(NOISE.land); if (n === 'empty') sound.empty(); else if (n === 'stim') sound.stim(); else if (n === 'pocket') sound.pocket(); else if (n === 'land') { if (this.player.boost && this.player.boost !== 'dash') sound.land(this.map.footstep); else sound.step(this.map.footstep, true); } else if (this.player.weapon === 'launcher') sound.loadShell(Number(n.at(-1)) as 0); else sound.reload(Number(n.at(-1)) as 0, this.player.weapon === 'rifle' || this.player.weapon === 'undertow' || this.player.weapon === 'monsoon'); },
+      sound: (n) => { if (n === 'land') this.loudly(NOISE.land); if (n === 'empty') sound.empty(); else if (n === 'stim') sound.stim(); else if (n === 'pocket') sound.pocket(); else if (n === 'land') { if (this.player.boost && this.player.boost !== 'dash') sound.land(this.map.footstep); else sound.step(this.map.footstep, true); } else if (isClip(n)) sound.hands(n, this.player.weapon === 'rifle' || this.player.weapon === 'undertow' || this.player.weapon === 'monsoon', WEAPONS[this.player.weapon].slow); else if (this.player.weapon === 'launcher') sound.loadShell(Number(n.at(-1)) as 0); else sound.reload(Number(n.at(-1)) as 0, this.player.weapon === 'rifle' || this.player.weapon === 'undertow' || this.player.weapon === 'monsoon'); },
     }, GUNS[mapOf(def, start?.checkpoint ?? 0)]);
     this.fx = new Effects(this.map.mats.dot); this.fx.beforeSmoke = view.depth.take;
-    sound.prepare(SPACES_OF[mapOf(def, start?.checkpoint ?? 0)]); sound.blocked = (at) => this.wallTo(at);
+    this.spoken = voicesOf(def.id); sound.prepare(SPACES_OF[mapOf(def, start?.checkpoint ?? 0)]); sound.blocked = (at) => this.wallTo(at);
     this.damage = new Damage(this.map, this.fx, sound); // Before anybody walks in: it only knows what belongs to the map
     const { scene } = this.map;
     this.shotProps = new ShotProps(this.map.mats); shadowed(this.shotProps.root); scene.add(this.shotProps.root);
@@ -188,6 +197,7 @@ export class Game {
    * shader in play: that holds up the picture for a second and more. So one of everybody stands far below while it is done.
    */
   async prepare(tell: (share: number) => void = () => {}) {
+    const words = Promise.all([this.sound.learn(this.spoken), this.sound.handle([...SCENE_IDS, ...takesFor(this.player.guns), ...this.player.guns.flatMap(clipsOf)])]); // At the same time as everything else, and it never holds the mission up for long
     const { map, view } = this, { scene, probe } = map, cast = (this.extras = this.cast()); this.ready.add(cast);
     await map.lights.fill(map.collision, async () => { await new Promise((next) => setTimeout(next, 0)); return this.gone; }); if (this.gone) return;
     map.lights.jump(this.player.eye()); tell(0.1); await view.prepare(); if (this.gone) return; tell(0.2);
@@ -198,7 +208,7 @@ export class Game {
       scene.environment = surroundings(view.renderer, scene, probe.at, [...map.unmirrored, this.fx.group, this.ready]); scene.environmentIntensity = probe.power; old?.dispose();
       map.lights.jump(this.player.eye()); // The lamps went to where the picture was taken: back at once, or the mission starts in the dark
     }
-    this.ready.remove(cast);
+    this.ready.remove(cast); await Promise.race([words, new Promise((next) => setTimeout(next, 3000))]);
   }
   /** One of everybody and everything that may turn up later. Their shapes are kept and used again, so this also saves making them in a fight. */
   private cast() {
@@ -406,7 +416,7 @@ export class Game {
       from: from.clone(), to: to.clone(), target: e, weapon: spec.id, tint: spec.tracer, at: p.pos, yaw: p.yaw, crouch: p.crouch, others: this.enemies.filter((q) => q !== e && !q.dead).map((q) => q.pos),
       land: () => {
         this.fx.bodyHit(to, d.clone().negate(), this.middle(e), spec.tracer, true); const felt = e.struck(from, d, spec.damage / PISTOL, spec.tracer); e.damage(amount, p.pos); e.fling(d); this.onKill(e, spec.tracer, true);
-        this.stats.hits++; this.hud.hit(true, true); this.hud.called('Headshot', dist); this.sound.strike(); this.sound.hit(true, felt); this.jolt = 0.7 * set.shake;
+        this.stats.hits++; this.hud.hit(true, true); this.hud.called('Headshot', dist); this.sound.headshot(); this.sound.hit(true, felt); this.jolt = 0.7 * set.shake;
       },
     }, { collision, lights } = this.map, spot = GreatShot.place(collision, shot); if (!spot) return false;
     this.featAt = this.time; this.featBest = Math.max(this.featBest, dist);
@@ -590,7 +600,8 @@ export class Game {
 
     this.collect(dt); this.interactions(dt); this.talk(dt); this.people(dt);
     if (player.alive && !this.feat && !this.scene) this.runner.update(dt);
-    if (!last && !this.feat && this.endIn > 0 && (this.endIn -= dt) <= 0) this.over = 'complete';
+    // The end waits for whoever is still speaking aloud
+    if (!last && !this.feat && this.endIn > 0 && (this.endIn = Math.max(this.endIn - dt, this.lines.some((l) => voiceOf(l.text)) ? 0.4 : 0)) <= 0) this.over = 'complete';
     map.lights.haste = this.feat ? 1 / this.feat.speed : 1;
     map.update(dt, this.time, eye);
     this.damage.update(dt, arena.target.eye); this.fx.update(this.feat ? Math.max(dt, real * (this.feat.landed ? 0.45 : 0.14)) : dt);
@@ -687,7 +698,7 @@ export class Game {
     const pad = this.padRest <= 0 && p.crouch < 0.5 ? padUnder(pads.list, p.pos, p.speed, p.vel) : null;
     if (!pad) return;
     this.padRest = 0.45;
-    p.launch(pad); pads.fire(pad); this.fx.launch(pad, PAD_COLOR); this.sound.boost(pad.kind !== 'dash');
+    p.launch(pad); pads.fire(pad); this.fx.launch(pad, PAD_COLOR); this.sound.boost(pad.kind);
   }
 
   private frameCamera(dt: number) {
@@ -790,10 +801,11 @@ export class Game {
   }
 
   private talk(dt: number) {
-    if (this.lineLeft > 0) { this.lineLeft -= dt; if (this.lineLeft <= 0) { this.lines.shift(); this.hud.subtitle(null); } return; }
-    const l = this.lines[0];
-    if (l) { this.lineLeft = secsOf(l); this.hud.subtitle(l); }
+    if (this.lineLeft > 0) { this.lineLeft -= dt; if (this.lineLeft <= 0) { this.lines.shift(); this.hud.subtitle(null); } else this.voice(); return; }
+    const l = this.lines[0], m = this.mako;
+    if (l) { this.lineLeft = secsOf(l); this.hud.subtitle(l); this.inPerson = !!m && m.pos.distanceTo(this.player.pos) < EARSHOT; this.voice(); }
   }
+  private voice() { const l = this.lines[0], v = voiceOf(l.text); if (v) this.sound.speak(v.id, secsOf(l) - this.lineLeft, this.inPerson && this.mako ? this.mako.pos : null); }
 
   private people(dt: number) {
     const m = this.mako, l = this.lines[0], eye = this.player.eye();
@@ -804,7 +816,7 @@ export class Game {
       b.enabled = !m.moving; Object.assign(b, { minX: m.pos.x - 0.25, maxX: m.pos.x + 0.25, minZ: m.pos.z - 0.25, maxZ: m.pos.z + 0.25 }); this.map.nav.rebuild();
     }
     const foes = this.enemies.filter((e) => !e.dead).sort((a, b) => a.pos.distanceToSquared(m.pos) - b.pos.distanceToSquared(m.pos));
-    m.update(dt, { eye, line: l?.who === 'PARACETAMOL' && this.lineLeft > 0 ? { text: l.text, act: l.act, t: secsOf(l) - this.lineLeft, secs: secsOf(l) } : null, threat: foes[0]?.eye() ?? null });
+    m.update(dt, { eye, line: l?.who === 'PARACETAMOL' && this.lineLeft > 0 ? { text: l.text, act: l.act, t: secsOf(l) - this.lineLeft, secs: secsOf(l), said: voiceOf(l.text)?.said } : null, threat: foes[0]?.eye() ?? null });
     if ((this.steam -= dt) <= 0 && m.pos.distanceTo(eye) < 14) { this.steam = 0.16; this.fx.particle(m.cup(new THREE.Vector3()), (Math.random() - 0.3) * 0.05, 0.16, (Math.random() - 0.5) * 0.05, STEAM, 0.045, 1.1, -0.05); }
   }
 

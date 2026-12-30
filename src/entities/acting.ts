@@ -14,10 +14,24 @@ const soundOf = (c: string): Sound => SOUNDS[c] ?? (c >= '0' && c <= '9' ? DIGIT
 /** The voice stops a little before the words leave the screen. */
 const SPOKEN = 0.84;
 
-/** The shape of the mouth `t` seconds into a line that stays up for `secs`. */
-export function mouthAt(text: string, t: number, secs: number): Mouth {
-  if (!text || t < 0 || t >= secs * SPOKEN) return SHUT;
-  const all = [...text.toLowerCase()].map(soundOf), total = all.reduce((s, x) => s + x[0], 0), at = (t / (secs * SPOKEN)) * total;
+/** How far into the sounds of a line a recording is after `t` seconds: straight through each word, and over what stands between two words in the pause. */
+function heardBy(text: string, said: readonly (readonly [number, number])[], t: number): number {
+  const long = (s: string) => [...s.toLowerCase()].reduce((n, c) => n + soundOf(c)[0], 0);
+  let was = 0, then = 0, i = 0;
+  for (const m of text.matchAll(/\S+/g)) {
+    const [, open, core] = /^([^\p{L}\p{N}]*)(.*?)[^\p{L}\p{N}]*$/u.exec(m[0])!, [from, to] = said[i++] ?? [then, then], start = long(text.slice(0, m.index) + open), end = start + long(core);
+    if (t < from) return was + ((start - was) * (t - then)) / (from - then);
+    if (t < to) return start + ((end - start) * (t - from)) / (to - from);
+    was = end; then = to;
+  }
+  return Infinity;
+}
+
+/** The shape of the mouth `t` seconds into a line that stays up for `secs`. With `said`, the times of its words in a recording, the lips follow that. */
+export function mouthAt(text: string, t: number, secs: number, said?: readonly (readonly [number, number])[]): Mouth {
+  if (!text || t < 0 || (!said && t >= secs * SPOKEN)) return SHUT;
+  const all = [...text.toLowerCase()].map(soundOf), total = all.reduce((s, x) => s + x[0], 0), at = said ? heardBy(text, said, t) : (t / (secs * SPOKEN)) * total;
+  if (at >= total) return SHUT;
   // Blend what is said just before and after, as a real mouth is always on its way somewhere.
   const reach = 0.95, out = { jaw: 0, wide: 0, round: 0, press: 0 };
   let from = 0, sum = 0;

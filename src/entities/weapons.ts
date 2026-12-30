@@ -35,6 +35,8 @@ export interface WeaponSpec {
   shove?: number;
   /** It throws a round that flies and blows up, see `rocket.ts`. */
   rocket?: boolean;
+  /** Its reload plays the Meridian's sounds this much slower, and so deeper: the same parts, bigger. */
+  slow?: number;
   /** How many people a shot goes on through after the first. */
   pierce?: number;
   /** It is steadier on a knee: the share of spread and kick that crouching takes away, on top of what it does for every gun. */
@@ -50,7 +52,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
   rifle: { id: 'rifle', name: 'Meridian', damage: 34, head: 2.45, pellets: 1, gap: 7 / 60, auto: true, mag: 24, maxReserve: 168, reload: 1.5, spread: 0.0105, aimSpread: 0.0009, kick: 0.0098, endless: false, tracer: '#d6ff45', zoom: 0.55 },
   mg: { id: 'mg', name: 'Cicada', damage: 26, head: 1.6, pellets: 1, gap: 3 / 60, auto: true, mag: 1, maxReserve: 0, reload: 1, spread: 0.012, aimSpread: 0.0042, kick: 0.0036, endless: true, tracer: '#5b8cff', zoom: 0.8, weight: 0.8, spin: 0.3, belt: true },
   launcher: { id: 'launcher', name: 'Bonsho', damage: 340, head: 1, pellets: 1, gap: 14 / 60, auto: false, mag: 1, maxReserve: 0, reload: 2.4, spread: 0, aimSpread: 0, kick: 0.052, endless: true, tracer: '#f2f6ff', zoom: 0.72, weight: 0.5, sway: 0.02, shove: 3.4, rocket: true },
-  undertow: { id: 'undertow', name: 'Undertow', damage: 96, head: 2.2, pellets: 1, gap: 26 / 60, auto: false, mag: 8, maxReserve: 56, reload: 1.9, spread: 0.009, aimSpread: 0.0005, kick: 0.03, endless: false, tracer: '#2b6bff', zoom: 0.6, pierce: 1 },
+  undertow: { id: 'undertow', name: 'Undertow', slow: 0.86, damage: 96, head: 2.2, pellets: 1, gap: 26 / 60, auto: false, mag: 8, maxReserve: 56, reload: 1.9, spread: 0.009, aimSpread: 0.0005, kick: 0.03, endless: false, tracer: '#2b6bff', zoom: 0.6, pierce: 1 },
   monsoon: { id: 'monsoon', name: 'Monsoon', damage: 30, head: 1.7, pellets: 1, gap: 5 / 60, auto: true, mag: 150, maxReserve: 450, reload: 4, spread: 0.017, aimSpread: 0.0062, kick: 0.0062, endless: false, tracer: '#eaf2ff', zoom: 0.76, weight: 0.74, brace: 0.45 },
 };
 /** From this far an aimed shot of the pistol to the head puts a guard down, whatever is left of their health. */

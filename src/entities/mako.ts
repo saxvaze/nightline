@@ -13,7 +13,7 @@ export interface Cue {
   /** The player's eyes. */
   eye: THREE.Vector3;
   /** What Mako is saying right now, and how long ago it began. */
-  line: { text: string; act?: Act; t: number; secs: number } | null;
+  line: { text: string; act?: Act; t: number; secs: number; /** When each word is heard, if the line has a recording. */ said?: readonly (readonly [number, number])[] } | null;
   /** Where the nearest enemy is. */
   threat: THREE.Vector3 | null;
 }
@@ -149,7 +149,7 @@ export class Mako {
     const goal: Pose = ducking ? { ...REST, left: [-0.15, 1.6, -0.27], out: 0.5, turn: -0.9, bend: 0.2, right: [0.12, 1.15, -0.28], lean: 0.4 + (this.scare > 0 ? 0.16 : 0), brow: 0.5, wide: 0.6, frown: 0.7, worry: 0.6, nod: 0.12, shrug: 0.8 } : act ? actPose(act.name, k) : REST;
     const now = ducking ? 'hide' : act; if (now !== this.doing) { this.doing = now; this.from = structuredClone(q); this.since = 0; } this.since += dt;
     follow(q, sure || this.since > OVER ? goal : mix(this.from, goal, smooth(0, OVER, this.since)), dt, sure); this.low = damp(this.low, ducking ? (this.peek > 0 && this.scare <= 0 ? 0.62 : 1) : 0, 7, dt);
-    const m = line ? mouthAt(line.text, line.t, line.secs) : { jaw: 0, wide: 0, round: 0, press: 0 }, loud = talking ? 1 : 0;
+    const m = line ? mouthAt(line.text, line.t, line.secs, line.said) : { jaw: 0, wide: 0, round: 0, press: 0 }, loud = talking ? 1 : 0;
     // What is said moves the head and the raised hand a little: `stress` is how much louder it is just now than on average
     const quick = damp(this.voice + this.stress, m.jaw, 14, dt); this.voice = damp(this.voice, m.jaw, 1.6, dt); this.stress = quick - this.voice; this.gasp = Math.max(0, this.gasp - dt * 2.4);
 

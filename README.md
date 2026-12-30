@@ -98,7 +98,7 @@ Enemy fire is always red or orange, so you can tell who is shooting. The last sh
 Mouse or look speed, field of view, volume, music, picture quality (Automatic, Low, Medium, High), inverted mouse and easier fights. **Show great shots** switches off the short slow-motion scene after a long headshot. **Shake** turns down the movement of the camera from running, the train and the wind. Use it if the game makes you feel sick. Phones and tablets also have button size, aim help and a mode that fires by itself.
 
 ## Graphics
-Everything you see and hear is generated in code: models, textures, signs, sounds and music. Nothing is downloaded during play. The only outside asset is the Chakra Petch font.
+Everything you see and hear is generated in code: models, textures, signs, sounds and music. Nothing is downloaded during play. The only outside assets are the Chakra Petch font, and what was made with ElevenLabs: the voice of Paracetamol and the sounds of your guns, reloads, jumps, last rounds, long headshots and death.
 
 - Lamps and the moon cast shadows, corners are darkened, and metal and glass mirror the place around them.
 - Wet streets and roofs reflect the city.
@@ -136,6 +136,8 @@ Then open http://localhost:5190.
 | `src/core` | Menus, the running game, saving, input, sound and drawing |
 | `src/world` | Reusable parts: collision, pathfinding, materials, buildings, cars, weather, damage |
 | `src/maps` | The seven places |
+| `src/sounds` | The recorded sounds: shots, reloads, jumps, the last rounds, the death and the long headshot |
+| `src/voice` | The spoken lines |
 | `src/missions` | One file per mission |
 | `src/entities` | The player, enemies, weapons and effects |
 | `src/ui` | Menus and the display during play |
