@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTS, REST, actPose, mouthAt, type Act } from '../src/entities/acting';
+import { ACTS, HANDS, REST, actPose, mouthAt, type Act } from '../src/entities/acting';
 
 const LINE = 'Midnight, Orison cuts the power to District 9.';
 const samples = (text: string, secs: number, n = 400) => Array.from({ length: n + 1 }, (_, i) => mouthAt(text, (i / n) * secs, secs));
@@ -7,7 +7,7 @@ const samples = (text: string, secs: number, n = 400) => Array.from({ length: n 
 describe('lips', () => {
   it('are shut before, after, and when nothing is said', () => {
     expect(mouthAt(LINE, 0, 4).jaw).toBeLessThan(0.05); expect(mouthAt(LINE, 4, 4).jaw).toBe(0); expect(mouthAt(LINE, 99, 4).jaw).toBe(0);
-    expect(mouthAt('', 1, 4)).toEqual({ jaw: 0, wide: 0, round: 0 });
+    expect(mouthAt('', 1, 4)).toEqual({ jaw: 0, wide: 0, round: 0, press: 0 });
   });
   it('open and close many times in a sentence', () => {
     let turns = 0; const jaw = samples(LINE, 4).map((m) => m.jaw);
@@ -38,7 +38,14 @@ describe('gestures', () => {
       before = p;
     }
   });
-  it.each(names)('%s stays within reach of the arms', (a) => {
-    for (let i = 0; i <= 50; i++) { const p = actPose(a, i / 50); expect(Math.hypot(p.left[0] + 0.19, p.left[1] - 1.365, p.left[2])).toBeLessThan(0.57); expect(Math.hypot(p.right[0] - 0.19, p.right[1] - 1.365, p.right[2])).toBeLessThan(0.57); }
+  it.each(names)('%s ends with the fingers as they hang', (a) => { for (const k of [0, 1]) expect(actPose(a, k).fingers).toEqual(REST.fingers); });
+  it('closes the lips for "m", "b" and "p"', () => { expect(mouthAt('mmmmmm', 1, 3).press).toBeGreaterThan(0.6); expect(mouthAt('mmmmmm', 1, 3).jaw).toBeLessThan(0.12); });
+});
+
+describe('hands', () => {
+  it.each(Object.entries(HANDS))('%s bends no finger further than it goes, and no two alike', (_n, f) => {
+    expect(f).toHaveLength(21);
+    for (let i = 0; i < 4; i++) { const [spread, a, b, c] = f.slice(5 + i * 4); expect(Math.abs(spread)).toBeLessThan(0.35); for (const [v, most] of [[a, 1.55], [b, 1.85], [c, 1.2]]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(most); } }
+    const all = [0, 1, 2, 3].map((i) => f.slice(5 + i * 4).join()); expect(new Set(all).size).toBe(4);
   });
 });

@@ -94,32 +94,37 @@ export class Suit {
   /** On a leg: y is the height above the ground, x and z are measured from its middle. */
   leg(n: Side, at: 'thigh' | 'knee' | 'shin') { return this.part('leg' + n, `${at}${n}` as BoneName, move((n === 'L' ? -1 : 1) * this.look.hip, 0, 0)); }
 
-  finish(): THREE.BufferGeometry {
-    const c = new THREE.Color(), out = { pos: [] as number[], nor: [] as number[], col: [] as number[], surf: [] as number[], si: [] as number[], sw: [] as number[], idx: [] as number[] }, seen = new Map<string, number>();
-    for (const region of new Set(this.parts.map((p) => p.region))) {
-      const mine = this.parts.filter((p) => p.region === region);
-      Sculpt.together(mine.map((p) => p.s)).forEach((g, i) => {
-        const { pull, paint } = mine[i], p = g.attributes.position.array, n = g.attributes.normal.array, q = g.attributes.color.array, s = g.attributes.surf.array;
-        seen.clear();
-        for (let v = 0; v < p.length / 3; v++) {
-          const x = p[v * 3], y = p[v * 3 + 1], z = p[v * 3 + 2], key = `${(x * 5e4) | 0},${(y * 5e4) | 0},${(z * 5e4) | 0},${(n[v * 3] * 90) | 0},${(n[v * 3 + 1] * 90) | 0},${(n[v * 3 + 2] * 90) | 0},${(s[v * 4] * 1e3) | 0},${(q[v * 3] * 400) | 0}`;
-          let at = seen.get(key);
-          if (at === undefined) {
-            at = out.pos.length / 3; seen.set(key, at); c.setRGB(q[v * 3], q[v * 3 + 1], q[v * 3 + 2], THREE.LinearSRGBColorSpace); if (s[v * 4 + 2] < 0.5) { paint?.(x, y, z, c); grime(x, y, z, c, region); }
-            out.pos.push(x, y, z); out.nor.push(n[v * 3], n[v * 3 + 1], n[v * 3 + 2]); out.col.push(c.r, c.g, c.b); out.surf.push(s[v * 4], s[v * 4 + 1], s[v * 4 + 2], s[v * 4 + 3]);
-            const w: Weights = typeof pull === 'string' ? [[pull, 1]] : pull(x, y, z).filter(([, k]) => k > 0.002).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = w.reduce((a, [, k]) => a + k, 0);
-            for (let k = 0; k < 4; k++) { out.si.push(w[k] ? ID[w[k][0]] : 0); out.sw.push(w[k] ? w[k][1] / sum : 0); }
-          }
-          out.idx.push(at);
+  finish(): THREE.BufferGeometry { return stitch(this.parts.map(({ region, s, pull, paint }) => ({ region, s, paint: (x, y, z, c) => { paint?.(x, y, z, c); grime(x, y, z, c, region); }, pull: typeof pull === 'string' ? [[ID[pull], 1]] : (x, y, z) => pull(x, y, z).map(([n, k]) => [ID[n], k]) }))); }
+}
+/** Shares of bones, by their number. */
+export type Shares = [bone: number, share: number][];
+export interface Panel { region: string; s: Sculpt; pull: Shares | ((x: number, y: number, z: number) => Shares); paint?: Paint }
+/** Sews the parts of a person into one skinned shape. Parts of a region are shaded together. */
+export function stitch(parts: Panel[]): THREE.BufferGeometry {
+  const c = new THREE.Color(), out = { pos: [] as number[], nor: [] as number[], col: [] as number[], surf: [] as number[], si: [] as number[], sw: [] as number[], idx: [] as number[] }, seen = new Map<string, number>();
+  for (const region of new Set(parts.map((p) => p.region))) {
+    const mine = parts.filter((p) => p.region === region);
+    Sculpt.together(mine.map((p) => p.s)).forEach((g, i) => {
+      const { pull, paint } = mine[i], p = g.attributes.position.array, n = g.attributes.normal.array, q = g.attributes.color.array, s = g.attributes.surf.array;
+      seen.clear();
+      for (let v = 0; v < p.length / 3; v++) {
+        const x = p[v * 3], y = p[v * 3 + 1], z = p[v * 3 + 2], key = `${(x * 5e4) | 0},${(y * 5e4) | 0},${(z * 5e4) | 0},${(n[v * 3] * 90) | 0},${(n[v * 3 + 1] * 90) | 0},${(n[v * 3 + 2] * 90) | 0},${(s[v * 4] * 1e3) | 0},${(q[v * 3] * 400) | 0}`;
+        let at = seen.get(key);
+        if (at === undefined) {
+          at = out.pos.length / 3; seen.set(key, at); c.setRGB(q[v * 3], q[v * 3 + 1], q[v * 3 + 2], THREE.LinearSRGBColorSpace); if (s[v * 4 + 2] < 0.5) paint?.(x, y, z, c);
+          out.pos.push(x, y, z); out.nor.push(n[v * 3], n[v * 3 + 1], n[v * 3 + 2]); out.col.push(c.r, c.g, c.b); out.surf.push(s[v * 4], s[v * 4 + 1], s[v * 4 + 2], s[v * 4 + 3]);
+          const w: Shares = typeof pull !== 'function' ? pull : pull(x, y, z).filter(([, k]) => k > 0.002).sort((a, b) => b[1] - a[1]).slice(0, 4), sum = w.reduce((a, [, k]) => a + k, 0);
+          for (let k = 0; k < 4; k++) { out.si.push(w[k] ? w[k][0] : 0); out.sw.push(w[k] ? w[k][1] / sum : 0); }
         }
-        g.dispose();
-      });
-    }
-    const g = new THREE.BufferGeometry(), f = (name: string, a: number[], n: number) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
-    f('position', out.pos, 3); f('normal', out.nor, 3); f('color', out.col, 3); f('surf', out.surf, 4); f('skinWeight', out.sw, 4);
-    g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(out.si, 4)); g.setIndex(out.idx);
-    return g;
+        out.idx.push(at);
+      }
+      g.dispose();
+    });
   }
+  const g = new THREE.BufferGeometry(), f = (name: string, a: number[], n: number) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
+  f('position', out.pos, 3); f('normal', out.nor, 3); f('color', out.col, 3); f('surf', out.surf, 4); f('skinWeight', out.sw, 4);
+  g.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(out.si, 4)); g.setIndex(out.idx);
+  return g;
 }
 /** Street dirt: boots and trouser legs are darker towards the ground. */
 function grime(_x: number, y: number, _z: number, c: THREE.Color, region: string) { if (region.startsWith('leg')) c.multiplyScalar(0.62 + 0.38 * smooth(0.03, 0.55, y)); }

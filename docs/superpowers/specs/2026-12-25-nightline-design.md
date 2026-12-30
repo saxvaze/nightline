@@ -27,6 +27,8 @@ Driving, multiplayer, phones and gamepads, cloud saves, photorealism, real car b
 ## Story
 You are a courier. Paracetamol, a fixer, has data that proves the Orison Group is switching off a district that still has people in it. You take the data, and leave on the Nightline, the last train north.
 
+Paracetamol wears a long blue-grey coat with orange piping, a thick orange scarf and boots, has dark hair tucked behind one ear, and wears no glasses. One hand always holds a paper cup; the other talks. Between lines they shift their weight, look about, sip and warm their hands. Everything is small: a person waiting in the rain, not an actor.
+
 | # | Mission | Map | State |
 |---|---|---|---|
 | 1 | Dead Drop | City | First playable |

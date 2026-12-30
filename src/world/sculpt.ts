@@ -34,6 +34,10 @@ export const SURF = {
   poured: [0.73, 0, 0, 0.5],
   /** Glazed insulators. */
   porcelain: [0.2, 0, 0, 2],
+  /** Eyeballs: wet, but the rain leaves no beads on them. */
+  eye: [0.18, 0, 0, 0.8],
+  /** Skin seen from close by: fine pores instead of the lumps of `skin`. */
+  face: [0.61, 0, 0, 0.75],
 } satisfies Record<string, Surf>;
 
 /** What the weather and the place do to every model: `wet` 0 to 1 for rain on it, `rim` for the light of the sky on its outline, `frost` 0 where it never freezes (1 when left out). */
@@ -101,6 +105,7 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
           else if (stone > 0.5) bump = (fine * 0.0024 + mNoise(vObj * 26.0) * 0.003 - 0.004 * smoothstep(0.72, 0.8, mNoise(vObj * 41.0))) * close;
           else if (timber > 0.5) bump = mNoise(vObj * vec3(9.0, 120.0, 40.0)) * 0.0022 * close;
           else if (skinny > 0.5) bump = mNoise(vObj * 210.0) * 0.0004 * touch;
+          else if (is(0.61) > 0.5) bump = mNoise(vObj * 1100.0) * 0.00005 * touch;
           else if (steel + alu > 0.5) bump = (mNoise(vObj * vec3(90.0, 620.0, 22.0)) * 0.00012 + mNoise(vObj * 300.0) * 0.00005) * touch;
           else if (poly > 0.5) bump = (mNoise(vObj * 640.0) * 0.00022 + mNoise(vObj * 250.0) * 0.00012) * touch;
           else if (rip > 0.5) bump = (mNoise(vObj * vec3(38.0, 24.0, 38.0)) * 0.0021 + (smoothstep(0.86, 1.0, cos(flat2.x * 900.0)) + smoothstep(0.86, 1.0, cos(flat2.y * 900.0))) * 0.00012 * touch) * close;
@@ -146,7 +151,7 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
         float bead = 0.0, soak = uWet * (1.0 - vSurf.z);
         if (soak > 0.0) {
           vec3 an = abs(vObjN); vec2 q = an.y > max(an.x, an.z) ? vObj.xz : an.x > an.z ? vObj.zy : vObj.xy;
-          float hard = (1.0 - rough) * (1.0 - is(0.58)) * (1.0 - poly * 0.4), dry = mix(0.8, 0.42, smoothstep(-0.1, 0.8, vObjN.y));
+          float hard = (1.0 - rough) * (1.0 - is(0.58)) * (1.0 - is(0.61)) * (1.0 - is(0.18)) * (1.0 - poly * 0.4), dry = mix(0.8, 0.42, smoothstep(-0.1, 0.8, vObjN.y));
           if (hard > 0.1 && far < 4.5) {
             // Drops are drawn only while each one covers several pixels. Further away they would turn into dirt-like speckle.
             float a = 0.0, b2 = 0.0, c2 = 0.0, sheet = paint + is(0.05) + carbon;
@@ -550,7 +555,7 @@ export class Sculpt {
   }
 
   /** Shades several collections as one object, then finishes each on its own. */
-  static together(all: Sculpt[], o: { ground?: boolean } = {}): THREE.BufferGeometry[] {
+  static together(all: Sculpt[], o: { ground?: boolean; strength?: number } = {}): THREE.BufferGeometry[] {
     const one = new Sculpt();
     for (const s of all) { one.parts.push(...s.parts); one.exact ||= s.exact; }
     one.bake(o);
