@@ -554,6 +554,18 @@ export class Effects {
     this.flash({ x: p.x + d.x * 0.9, y: p.y + d.y * 0.9 + 0.1, z: p.z + d.z * 0.9 }, color, power);
   }
 
+  /** A shot landing on something high up in the air. Everything grows with the distance, or it would be thinner than a pixel. */
+  farHit(p: P3, n: P3, tint: string, far: number, count: number) {
+    const k = Math.max(1, far / 4), own = SHADE.set(tint).multiplyScalar(2.6), hot = TONE.setRGB(4.4, 3.2, 2);
+    for (let i = 0; i < count; i++) { const s = 1.5 + Math.random() * 5; this.streak(p, (n.x + rnd(0.9)) * s, (n.y + rnd(0.9)) * s, (n.z + rnd(0.9)) * s, i % 3 ? hot : own, (0.005 + Math.random() * 0.005) * k, 0.4 + Math.random() * 0.6, p.y - 40, i % 3 > 0); }
+    this.glint(p, n, tint, Math.min(2.6, 0.32 * k));
+  }
+  /** Smoke behind something that goes on flying. */
+  plume(p: P3, dt: number, far: number) {
+    if (Math.random() > dt * 13) return; const c = this.lit(p, TONE).multiplyScalar(0.35).addScalar(0.045);
+    this.puff({ x: p.x + rnd(0.3), y: p.y, z: p.z + rnd(0.3) }, rnd(0.5), 0.5, rnd(0.5), c, 0.6, 0.35, 1.5 + far * 0.012, 2, 0.5);
+  }
+
   /** A machine that has been hit and still flies: thin smoke, and now and then a short circuit. Never so much that it hides the target. */
   smoulder(p: P3, dt: number, ground: number) {
     if (Math.random() < dt * 11) { const c = this.lit(p, TONE).multiplyScalar(0.45).addScalar(0.03); this.puff({ x: p.x + rnd(0.06), y: p.y + 0.14, z: p.z + rnd(0.06) }, rnd(0.25), 0.45, rnd(0.25), c, 0.65, 0.12, 0.45, 1.2, 0.4); }

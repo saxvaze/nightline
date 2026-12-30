@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Rock, SMOKES, choose, loudness, meets, pitchOf, type Met, type Passing } from './airborne';
 import { hdr, type Materials } from './materials';
 import { pick, seeded } from './random';
 import { ScreenWall } from './screens';
@@ -103,7 +104,7 @@ function airship(mats: Materials): THREE.Group {
   return g;
 }
 
-interface Craft { kind: FlyerKind; slot: number; path: THREE.CatmullRomCurve3; length: number; at: number; speed: number; side: number; up: number; phase: number }
+interface Craft { kind: FlyerKind; slot: number; path: THREE.CatmullRomCurve3; length: number; at: number; speed: number; side: number; up: number; phase: number; rock: Rock; /** Metres a second it comes nearer or goes away, for the ear. */ away: number }
 
 /** Paths keep clear of walls: the avenue is 25 m wide, and roofs beside it end below y 31 where the loop leaves it. */
 const loop = (pts: [number, number, number][]) => new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), true, 'centripetal');
@@ -158,7 +159,7 @@ export class Flyers {
 
   constructor(mats: Materials, seed: number, private traffic: Traffic = CITY) {
     const r = seeded(seed), count = new Map<FlyerKind, number>();
-    const add: AddCraft = (kind, path, share, speed, side = 0, up = 0) => { const slot = count.get(kind) ?? 0; count.set(kind, slot + 1); const length = path.getLength(); this.craft.push({ kind, slot, path, length, at: share * length, speed, side, up, phase: r() * 6 }); };
+    const add: AddCraft = (kind, path, share, speed, side = 0, up = 0) => { const slot = count.get(kind) ?? 0; count.set(kind, slot + 1); const length = path.getLength(); this.craft.push({ kind, slot, path, length, at: share * length, speed, side, up, phase: r() * 6, rock: new Rock(kind), away: 0 }); };
     traffic.lanes(add, r);
 
     for (const [kind, n] of count) { const m = new THREE.InstancedMesh(flyerModel(kind).clone(), mats.model, n); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.meshes.set(kind, m); this.group.add(m); }
@@ -183,18 +184,39 @@ export class Flyers {
     this.update(0, 0, new THREE.Vector3());
   }
 
+  private m = new THREE.Matrix4();
+  private placeOf(c: Craft) { this.meshes.get(c.kind)!.getMatrixAt(c.slot, this.m); const { position: g } = this.group, e = this.m.elements; e[12] += g.x; e[13] += g.y; e[14] += g.z; return this.m; }
+
+  /** The first thing in the air on a line of fire. `strike` then knocks it about; the airship is too big to care. */
+  hit(o: THREE.Vector3, d: THREE.Vector3, max: number): (Met & { craft: number }) | null {
+    let best: (Met & { craft: number }) | null = null;
+    this.craft.forEach((c, i) => { const h = meets(c.kind, this.placeOf(c), o, d, best?.dist ?? max); if (h) best = { ...h, craft: i }; });
+    this.ship.updateWorldMatrix(true, false); const h = meets('ship', this.ship.matrixWorld, o, d, (best as Met | null)?.dist ?? max); return h ? { ...h, craft: -1 } : best;
+  }
+  strike(hit: Met & { craft: number }, power: number) { this.craft[hit.craft]?.rock.strike(hit.spot, hit.way, power); }
+
+  /** Calls for everything that has taken a few shots and smokes, near enough to be seen. */
+  smoking(eye: THREE.Vector3, tell: (at: THREE.Vector3, far: number) => void) { for (const c of this.craft) if (c.rock.heat > SMOKES) { this.p.set(0, 0.8, 0).applyMatrix4(this.placeOf(c)); const far = this.p.distanceTo(eye); if (far < 90) tell(this.p, far); } }
+
+  private held: number[] = [];
+  /** What the ear hears of it all. */
+  passing(eye: THREE.Vector3): Passing[] {
+    const at = this.craft.map((c) => { const e = this.placeOf(c).elements, x = e[12], y = e[13] + 0.8, z = e[14], far = Math.max(0.1, Math.hypot(x - eye.x, y - eye.y, z - eye.z)); c.away = (-(x - eye.x) * e[8] - (y - eye.y) * e[9] - (z - eye.z) * e[10]) / far * c.speed; return { x, y, z, far, loud: loudness(c.kind, far) }; });
+    this.held = choose(at.map((q) => q.loud), this.held); return this.held.map((id) => ({ id, kind: this.craft[id].kind, ...at[id], pitch: pitchOf(this.craft[id].away) }));
+  }
+
   private p = new THREE.Vector3(); private t = new THREE.Vector3(); private q = new THREE.Vector3(); private o = new THREE.Object3D(); private tail = new THREE.Object3D();
 
   update(dt: number, time: number, eye: THREE.Vector3) {
     const { p, t, q, o, tail } = this;
     this.craft.forEach((c, i) => {
-      c.at = (c.at + c.speed * dt) % c.length;
+      c.at = (c.at + c.speed * dt) % c.length; const { rock } = c; rock.update(dt);
       const u = c.at / c.length, ahead = c.path.closed ? (u + 4 / c.length) % 1 : u;
       c.path.getPointAt(u, p); c.path.getTangentAt(u, t); c.path.getTangentAt(ahead, q);
       const yaw = Math.atan2(-t.x, -t.z); let turn = Math.atan2(-q.x, -q.z) - yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-      o.position.set(p.x, p.y + c.up + Math.sin(time * 0.9 + c.phase) * 0.22, p.z);
+      o.position.set(p.x + Math.cos(yaw) * rock.side, p.y + c.up + Math.sin(time * 0.9 + c.phase) * 0.22 + rock.up, p.z - Math.sin(yaw) * rock.side);
       // Lean into turns, and rock a little in the wind
-      o.rotation.set(Math.asin(t.y) * 0.7, yaw, Math.max(-0.5, Math.min(0.5, turn * 1.6)) + Math.sin(time * 0.7 + c.phase * 2) * 0.025, 'YXZ'); o.updateMatrix();
+      o.rotation.set(Math.asin(t.y) * 0.7 + rock.pitch, yaw + rock.yaw, Math.max(-0.5, Math.min(0.5, turn * 1.6)) + Math.sin(time * 0.7 + c.phase * 2) * 0.025 + rock.roll, 'YXZ'); o.updateMatrix();
       this.meshes.get(c.kind)!.setMatrixAt(c.slot, o.matrix);
       const [l, w, h] = LAMPS[c.kind];
       for (const e of [0, 1]) { tail.position.set((e * 2 - 1) * w, h, l); tail.scale.set(0.34, 1, c.speed * 0.42); tail.updateMatrix(); this.trails.setMatrixAt(i * 2 + e, tail.matrix.premultiply(o.matrix)); }

@@ -549,7 +549,7 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
   const m4 = new THREE.Matrix4();
 
   return {
-    reach: 23, theirAim: 0.68, scene, collision: world, nav, lights, mats, pads, mirror, unmirrored: [rain.mesh, clouds.mesh, ...stages.flatMap((s) => s.small), ...loose.small, ...flyers.beams], tint: [0.9, 1.0, 1.1], sway, slip, breakables, loose,
+    reach: 23, theirAim: 0.68, scene, collision: world, nav, lights, mats, pads, mirror, unmirrored: [rain.mesh, clouds.mesh, ...stages.flatMap((s) => s.small), ...loose.small, ...flyers.beams], tint: [0.9, 1.0, 1.1], sway, slip, breakables, loose, flyers,
     get footstep() { return footstep; }, get climbed() { return climbed; }, get flight() { return flight; },
     ride, fly,
     dropOff(side, z) { const v = vans.find((q) => q.t > 7) ?? vans[0]; Object.assign(v, { t: 0, side, z }); },

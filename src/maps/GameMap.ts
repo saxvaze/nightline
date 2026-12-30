@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CollisionWorld, type Box } from '../world/Collision';
 import type { Breakables } from '../world/breakables';
+import type { Flyers } from '../world/flyers';
 import type { LightPool } from '../world/LightPool';
 import type { Materials } from '../world/materials';
 import type { LooseThings } from '../world/looseThings';
@@ -31,6 +32,8 @@ export interface GameMap {
   breakables?: Breakables;
   /** Small things lying about that can be shot, blown and kicked away. */
   loose?: LooseThings;
+  /** Traffic in the air. It can be shot at and is heard. */
+  flyers?: Flyers;
   /** Pictures for `scene.environment` that take turns, so all of them are freed with the map. */
   surroundings?: THREE.Texture[];
   /** Where the picture for reflections is taken: metal and glass then mirror the real place. Without it they mirror a painted studio. `power` scales it. */

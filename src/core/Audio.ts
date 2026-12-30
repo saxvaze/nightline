@@ -1,11 +1,20 @@
 import type { WeaponId } from './Save';
 import type { Matter } from '../entities/wounds';
+import type { Passing } from '../world/airborne';
 import { ENCLOSED, SHADE, SPACES, STEPS, heard, tail, type SpaceId } from './Space';
 
 export interface Ear { x: number; z: number; yaw: number }
 const OPEN = 20000;
 type At = { x: number; y?: number; z: number } | undefined;
 type Floor = 'wet' | 'metal' | 'snow';
+/** How loud all of that may be. */
+const TRAFFIC = 0.2;
+/** Engines in the air: two notes close together, the air they push, and how strong the whole is. */
+const ENGINES: Record<Passing['kind'], { hum: number; air: number; gain: number }> = {
+  taxi: { hum: 104, air: 760, gain: 0.8 }, police: { hum: 118, air: 900, gain: 0.8 }, sedan: { hum: 96, air: 700, gain: 0.75 }, pale: { hum: 110, air: 820, gain: 0.75 },
+  racer: { hum: 158, air: 1350, gain: 1 }, bus: { hum: 62, air: 430, gain: 1 }, hauler: { hum: 47, air: 330, gain: 1.15 }, courier: { hum: 236, air: 1900, gain: 0.45 },
+};
+interface Engine { gain: GainNode; cut: BiquadFilterNode; pan: StereoPannerNode; pitch: (k: number) => void; stop: () => void; wall: number; looked: number }
 /** How a sound comes into the world. */
 interface Way {
   /** How much a wall in between counts, 0 to 1. Warnings get 0: nobody should die because a pillar hid the sound of it. */
@@ -220,7 +229,7 @@ export class Sound {
   /** Somebody goes down: cloth, then weight. */
   drop(kind: Floor) { this.step(kind, true); const o = this.inside(0.4); this.tone(o, 'sine', 84, 30, 0.26, 0.9); this.hiss(o, 0.2, 0.4, 'lowpass', 700, 120); }
 
-  quiet() { this.muffle(false); for (const k of ['rain', 'rail', 'wind', 'hum'] as const) this.bed(k, 0); this.playing = false; this.spin(0); for (const q of this.flying) q.stop(); this.flying = []; }
+  quiet() { this.muffle(false); for (const k of ['rain', 'rail', 'wind', 'hum'] as const) this.bed(k, 0); this.playing = false; this.spin(0); for (const q of this.flying) q.stop(); this.flying = []; for (const e of this.engines.values()) e.stop(); this.engines.clear(); }
 
   private out(at: At, gain: number, o: Way = {}): AudioNode | null {
     const c = this.ctx; this.late = this.back = this.away = 0;
@@ -543,6 +552,35 @@ export class Sound {
       if (t > q.t) q.pitch(Math.max(0.6, Math.min(1.7, 343 / (343 + Math.max(-140, Math.min(200, away)))))); // It drops as it flies off, like anything that fast
       q.d = d; q.t = t; return true;
     });
+  }
+  private engines = new Map<number, Engine>();
+  /** The traffic overhead, called every frame with whatever is near enough. It stays under everything that matters in a fight. */
+  traffic(list: readonly Passing[], share = 1) {
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const t = c.currentTime, { x, z, yaw } = this.ear;
+    for (const [id, e] of this.engines) if (!list.some((q) => q.id === id)) { e.stop(); this.engines.delete(id); }
+    for (const q of list) {
+      const { hum, air, gain } = ENGINES[q.kind]; let e = this.engines.get(q.id);
+      if (!e) {
+        const g = c.createGain(), wind = c.createBufferSource(), band = c.createBiquadFilter(), low = c.createBiquadFilter(), part = c.createGain(), cut = c.createBiquadFilter(), pan = c.createStereoPanner(), notes = [1, 1.013].map((k) => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hum * k; o.connect(low); o.start(t); return o; });
+        wind.buffer = this.noise; wind.loop = true; band.type = 'bandpass'; band.frequency.value = air; band.Q.value = 0.7; low.type = 'lowpass'; low.frequency.value = hum * 5; part.gain.value = 0.3; cut.type = 'lowpass'; cut.frequency.value = 9000; g.gain.value = 0;
+        wind.connect(band).connect(g); low.connect(part).connect(g); g.connect(cut).connect(pan).connect(this.sfx); wind.start(t, Math.random());
+        e = { gain: g, cut, pan, wall: 0, looked: -1, pitch: (k) => { const now = c.currentTime; wind.playbackRate.setTargetAtTime(k, now, 0.08); notes.forEach((o, i) => o.frequency.setTargetAtTime(hum * [1, 1.013][i] * k, now, 0.08)); },
+          stop: () => { const now = c.currentTime; g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(0, now, 0.12); for (const n of [wind, ...notes]) n.stop(now + 0.9); } };
+        this.engines.set(q.id, e);
+      }
+      if (t - e.looked > 0.3) { e.looked = t; e.wall = this.blocked(q); }
+      const dx = q.x - x, dz = q.z - z, d = Math.hypot(dx, dz), over = Math.min(1, d / q.far); // Straight overhead it comes from both sides
+      const h = heard(q.far, d < 0.5 ? 1 : 1 - (1 + (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / d) * over, e.wall);
+      // If nobody calls again (a pause, a menu), it fades by itself
+      e.gain.gain.cancelScheduledValues(t); e.gain.gain.setTargetAtTime(TRAFFIC * share * gain * q.loud * (1 - 0.5 * e.wall), t, 0.09); e.gain.gain.setTargetAtTime(0, t + 0.4, 0.15);
+      e.cut.frequency.setTargetAtTime(h.cut, t, 0.12); e.pan.pan.setTargetAtTime(d < 0.5 ? 0 : 0.8 * over * (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d, t, 0.09); e.pitch(q.pitch);
+    }
+  }
+  /** A shot landing on a car in the air: the whole shell rings, duller and later the higher it flies. */
+  clang(at: { x: number; y: number; z: number }, far: number) {
+    const o = this.out(at, 0.6, { reach: far / Math.max(0.6, Math.hypot(at.x - this.ear.x, at.z - this.ear.z)) }), v = 0.9 + Math.random() * 0.2;
+    this.tone(o, 'triangle', 262 * v, 214 * v, 0.24, 0.5); this.tone(o, 'triangle', 705 * v, 690 * v, 0.16, 0.24); this.tone(o, 'sine', 1480 * v, 1460 * v, 0.1, 0.1); this.hiss(o, 0.035, 0.6, 'bandpass', 2300, 1300);
   }
   /** Where it lands. A crack, a body three times as long as any other blast, and then the bowl throws it round. Bigger by being longer and lower: the speakers cannot give more than they do for `explode`. */
   bigBlast(at: { x: number; y?: number; z: number }) {

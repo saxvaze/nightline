@@ -466,7 +466,7 @@ export function buildCity(renderer: THREE.WebGLRenderer): CityMap {
   let alarm = false;
 
   return {
-    scene, collision: world, nav, lights, mats, pads, mirror, probe: { at: new THREE.Vector3(0, 1.5, 14), power: 1 }, breakables, loose, unmirrored: [rain.mesh, small, steam.mesh, ...loose.small, ...flyers.beams], tint: [0.94, 0.98, 1.1], footstep: 'wet',
+    scene, collision: world, nav, lights, mats, pads, mirror, probe: { at: new THREE.Vector3(0, 1.5, 14), power: 1 }, breakables, loose, flyers, unmirrored: [rain.mesh, small, steam.mesh, ...loose.small, ...flyers.beams], tint: [0.94, 0.98, 1.1], footstep: 'wet',
     roadblock, gate, kiosk, bar: new THREE.Vector3(9.4, 0.16, BZ - 1.6),
     setDownload(v) { ringMat.uniforms.uV.value = v; },
     setAlarm(on) { alarm = on; },

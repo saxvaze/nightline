@@ -318,7 +318,7 @@ export class Game {
     // Seen through the sight of the rifle, a beam that began at the muzzle would cross the target
     const tail = spec.id === 'rifle' || spec.id === 'undertow' ? this.player.aim * 7 : 0;
     this.stats.shots++;
-    const dealt = new Map<Enemy, { amount: number; head: boolean }>(); let felt: Matter | undefined;
+    const dealt = new Map<Enemy, { amount: number; head: boolean }>(); let felt: Matter | undefined, clanged = false;
     for (let i = 0; i < spec.pellets; i++) {
       const a = Math.random() * 6.283, k = Math.sqrt(Math.random()) * spread;
       const d = base.clone().addScaledVector(right, Math.cos(a) * k).addScaledVector(up, Math.sin(a) * k).normalize();
@@ -329,10 +329,12 @@ export class Game {
       const way = met(all, spec), through = way.slice(0, -1), last = way.at(-1); if (last) { dist = last.dist; target = last.e; head = last.head; }
       for (const h of through) { const at = o.clone().addScaledVector(d, h.dist), was = dealt.get(h.e) ?? { amount: 0, head: false }; dealt.set(h.e, { amount: was.amount + this.worth(spec, h.dist, h.head, h.e), head: was.head || h.head }); this.fx.bodyHit(at, d.clone().negate(), this.middle(h.e), spec.tracer, h.head); const on = h.e.struck(o, d, spec.damage / PISTOL, spec.tracer); felt ??= on; }
       const hull = this.ship?.hitTest(o, d, dist); if (hull) { dist = hull.dist; target = null; }
-      const end = hull ? o.clone().addScaledVector(d, dist) : this.damage.shot(o, d, dist, target ? null : wall, { tint: spec.tracer, power: spec.damage / PISTOL, mine: true, quiet: i > 0 });
+      const car = hull ? null : this.map.flyers?.hit(o, d, dist) ?? null; if (car) { dist = car.dist; target = null; }
+      const end = hull ? o.clone().addScaledVector(d, dist) : this.damage.shot(o, d, dist, target || car ? null : wall, { tint: spec.tracer, power: spec.damage / PISTOL, mine: true, quiet: i > 0 });
       if (target && head && spec.pellets === 1 && !spec.belt && !through.length && this.showcase(target, spec, o, end, this.worth(spec, dist, true, target))) continue;
       if (spec.pellets === 1 || i % 3 === 0) this.fx.tracer(tail ? muzzle.clone().lerp(end, Math.min(0.35, tail / Math.max(1, dist))) : muzzle, end, spec.tracer);
       if (hull) this.hitShip(hull.part, spec, end, d);
+      else if (car) { this.map.flyers!.strike(car, spec.damage / PISTOL); this.fx.farHit(end, car.normal, spec.tracer, dist, spec.pellets === 1 ? 9 : 3); if (!clanged) { clanged = true; this.sound.clang(end, dist); } }
       else if (target) {
         const was = dealt.get(target) ?? { amount: 0, head: false };
         dealt.set(target, { amount: was.amount + this.worth(spec, dist, head, target), head: was.head || head });
@@ -593,6 +595,7 @@ export class Game {
     if (last) this.frameLast(real, last); else if (this.feat) this.frameFeat(real, this.feat); else if (this.scene || this.landed) this.frameOwn(real); else this.frameCamera(dt);
     this.ambience(last ? 0 : fighting);
     if (!last && !this.feat && !this.scene && !this.landed) this.drawHud(dt);
+    if (map.flyers) { const from = this.view.camera.position; sound.traffic(this.landed ? [] : map.flyers.passing(from), fighting ? 0.55 : 1); map.flyers.smoking(from, (at, far) => this.fx.plume(at, dt, far)); }
     sound.update(dt);
   }
 

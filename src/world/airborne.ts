@@ -43,9 +43,9 @@ export class Rock {
   constructor(kind: FlyerKind) { this.make = MAKE[kind]; }
   get side() { return this.at[0]; } get up() { return this.at[1]; } get pitch() { return this.at[2]; } get yaw() { return this.at[3]; } get roll() { return this.at[4]; }
 
-  /** `p` and `d` as the craft sees them. A shot under one side lifts that side. */
+  /** `p` and `d` as the craft sees them. A shot under one side lifts that side, and the driver swerves away from it: without that a hit in the middle hardly showed. */
   strike(p: THREE.Vector3, d: THREE.Vector3, power: number) {
-    const { mass, beat, most, half: [w, l], mid } = this.make, k = power / mass, y = p.y - mid, push = [0.9 * d.x, 0.8 * d.y, 1.1 * (y * d.z - p.z * d.y) / (l * l), 1.1 * (p.z * d.x - p.x * d.z) / (l * l), 0.95 * (p.x * d.y - y * d.x) / (w * w)];
+    const { mass, beat, most, half: [w, l], mid } = this.make, k = power / mass, y = p.y - mid, swerve = p.x < 0 ? -1 : 1, push = [0.9 * d.x - 0.55 * swerve, 0.8 * d.y, 1.1 * (y * d.z - p.z * d.y) / (l * l), 1.1 * (p.z * d.x - p.x * d.z) / (l * l), 0.95 * (p.x * d.y - y * d.x) / (w * w) + 0.6 * swerve];
     for (let i = 0; i < 5; i++) this.v[i] = clamp(this.v[i] + push[i] * k, -most[i] * beat, most[i] * beat);
     this.heat = Math.min(5, this.heat + power); this.still = false;
   }
