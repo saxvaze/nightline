@@ -1,17 +1,20 @@
 # Nightline
 
-A first-person shooter that runs in the browser. You are a courier carrying stolen data out of a rain-soaked cyberpunk city, then north on the last night train through snowy mountains, down into the forest, and out onto the enemy's own testing range.
+A first-person shooter that runs in the browser. You are a courier carrying stolen data out of a rain-soaked cyberpunk city, then north on the last night train through snowy mountains, down into the forest, out onto the enemy's own testing range, and home over a storm barrier while the sea tries to take it.
 
 **Play:** https://nightline-ecru.vercel.app (computer with keyboard and mouse, or a phone or tablet held sideways)
 
 | | |
 |---|---|
-| ![A wet city street at night, lit by neon signs](docs/screenshots/city.jpg) | ![A rooftop garden with violet trees under the moon](docs/screenshots/rooftops.jpg) |
-| ![Inside a warm passenger carriage, snow outside](docs/screenshots/train.jpg) | ![A frozen lake below black mountains](docs/screenshots/mountain.jpg) |
-| ![A concrete testing range under floodlights, seen over a machine gun](docs/screenshots/range.jpg) | |
+| ![A wet city street at night, lit by neon signs, with a noodle bar on the right](docs/screenshots/city.jpg) | ![A rooftop garden with pink trees under the moon, a guard between glass walls](docs/screenshots/rooftops.jpg) |
+| ![Two guards in the aisle of a passenger carriage, snowy trees outside](docs/screenshots/train.jpg) | ![A frozen lake below black mountains and green northern lights](docs/screenshots/mountain.jpg) |
+| ![A guard with a torch in a snowy forest at night](docs/screenshots/forest.jpg) | ![An explosion on a concrete testing range, seen over a machine gun](docs/screenshots/range.jpg) |
+| ![A wave breaking over the wall of a storm barrier in the rain](docs/screenshots/barrier.jpg) | ![Paracetamol, the fixer, with a coffee on a wet street](docs/screenshots/paracetamol.jpg) |
 
 ## The story
 District 9 loses power at midnight. Paracetamol, a fixer, has data that proves the Orison Group is switching off a district that still has people in it. You take the data and leave on the Nightline, the last train north. Orison comes after you.
+
+Later, with the screens and the power out of its hands, Orison turns to the sea. A typhoon is in the bay, the flood gates are open, and the only way home runs over the barrier.
 
 ## Missions
 | # | Mission | Where | What makes it different |
@@ -22,6 +25,7 @@ District 9 loses power at midnight. Paracetamol, a fixer, has data that proves t
 | 4 | Whiteout | The mountain | Gusts of snow blind everybody for a few seconds. Guards lose you, but you can still see their visors |
 | 5 | Treeline | The forest and the power station | Fog and trunks hide everybody, so enemies go by ear. Creep, or be heard. Some of them only carry a knife, and they are fast |
 | 6 | Proving Ground | The enemy's testing range | You hold a platform in the middle through ten rounds. A machine gun that never runs dry, a launcher that flattens a whole group, and up to twelve doors they come out of |
+| 7 | Breakwater | The storm barrier | The sea fights too. A siren sounds, and seconds later a wave crosses the deck. In the open it knocks you over, and it washes guards away. Two weapons are found only here, and you will need them when the boats land |
 
 Every mission can be started from the menu. Each objective is a checkpoint and saves by itself, in your browser.
 
@@ -79,10 +83,19 @@ The controls appear by themselves. Hold the phone sideways.
 | Bulwark 12 | Shotgun | Mint | Close range |
 | Meridian | Rifle | Yellow-green | Far away. Its sight brings things closer, and the clear magazine shows what is left |
 
-Enemy fire is always red or orange, so you can tell who is shooting.
+Some missions have weapons of their own:
+
+| Weapon | Where | Colour of its shots | Good for |
+|---|---|---|---|
+| Cicada | Proving Ground | Electric blue | A machine gun that never runs dry. Its barrels need a moment to spin up |
+| Bonsho | Proving Ground | White | A launcher for whole groups. It is heavy, and you cannot run with it |
+| Undertow | Breakwater | Deep blue | One hard shot at a time, which goes on into whoever stands behind |
+| Monsoon | Breakwater | White | A belt-fed machine gun for big crowds. Crouch to hold it steady |
+
+Enemy fire is always red or orange, so you can tell who is shooting. The last shots of a magazine ring, higher with every round, so you hear that it is running out.
 
 ## Settings
-Mouse or look speed, field of view, volume, music, picture quality (Low, Medium, High), inverted mouse and easier fights. **Show great shots** switches off the short slow-motion scene after a long headshot. **Shake** turns down the movement of the camera from running, the train and the wind. Use it if the game makes you feel sick. Phones and tablets also have button size, aim help and a mode that fires by itself.
+Mouse or look speed, field of view, volume, music, picture quality (Automatic, Low, Medium, High), inverted mouse and easier fights. **Show great shots** switches off the short slow-motion scene after a long headshot. **Shake** turns down the movement of the camera from running, the train and the wind. Use it if the game makes you feel sick. Phones and tablets also have button size, aim help and a mode that fires by itself.
 
 ## Graphics
 Everything you see and hear is generated in code: models, textures, signs, sounds and music. Nothing is downloaded during play. The only outside asset is the Chakra Petch font.
@@ -90,6 +103,9 @@ Everything you see and hear is generated in code: models, textures, signs, sound
 - Lamps and the moon cast shadows, corners are darkened, and metal and glass mirror the place around them.
 - Wet streets and roofs reflect the city.
 - Windows, bottles, lamps, screens and ice crack and break when shot. Other surfaces keep marks that fit what they are made of.
+- Enemies keep the marks of your shots too, and a badly hit drone smokes and drags a rotor. Armour, cloth, glass and metal each sound different when hit.
+- The sky over the city is full of traffic. You hear it pass, and it sparks and swerves when you shoot at it.
+- The sea at the barrier is one moving surface, and the wave you see is the wave that hits you.
 - Hands grip the gun they hold, and work the magazine during a reload.
 - When the computer cannot keep up, the picture gets slightly less sharp for a while instead of stuttering.
 - Phones get a lighter build of the same places: about a third of the triangles and less than half of the memory.
@@ -119,7 +135,7 @@ Then open http://localhost:5190.
 |---|---|
 | `src/core` | Menus, the running game, saving, input, sound and drawing |
 | `src/world` | Reusable parts: collision, pathfinding, materials, buildings, cars, weather, damage |
-| `src/maps` | The four places |
+| `src/maps` | The seven places |
 | `src/missions` | One file per mission |
 | `src/entities` | The player, enemies, weapons and effects |
 | `src/ui` | Menus and the display during play |
@@ -134,4 +150,10 @@ bot(400, { immortal: true })   // can this mission be finished?
 await campaign.many('skyline', 10)   // how often does it die?
 ```
 
-More about the design: [the game](docs/superpowers/specs/2026-12-25-nightline-design.md), [Skyline](docs/superpowers/specs/2026-12-26-skyline-design.md) , [the graphics](docs/superpowers/specs/2026-12-26-art-upgrade-design.md) and [phones](docs/superpowers/specs/2026-12-26-mobile-design.md). Rules for working on the code are in [CLAUDE.md](CLAUDE.md).
+More about the design:
+
+- Places: [the game and its story](docs/superpowers/specs/2026-12-25-nightline-design.md), [Skyline](docs/superpowers/specs/2026-12-26-skyline-design.md), [Treeline](docs/superpowers/specs/2026-12-26-treeline-design.md), [Proving Ground](docs/superpowers/specs/2026-12-27-proving-ground-design.md), [Breakwater](docs/superpowers/specs/2026-12-29-breakwater-design.md)
+- Scenes: [the great shot](docs/superpowers/specs/2026-12-26-great-shot-design.md), [the death scene](docs/superpowers/specs/2026-12-26-death-scene-design.md)
+- Technique: [the graphics](docs/superpowers/specs/2026-12-26-art-upgrade-design.md), [phones](docs/superpowers/specs/2026-12-26-mobile-design.md)
+
+Rules for working on the code are in [CLAUDE.md](CLAUDE.md).
