@@ -23,6 +23,7 @@ import type { GameMap } from './GameMap';
 import { Blizzard, GlowField, MOON, Valley, makeAir, mountainSky, rockMaterial, swaying, type Glow } from './mountainScenery';
 import { DUSK, Mist, Prints, STONES, cliffShape, fallen, floorMesh, mistSpots, pines, streamMesh, streamStone, undergrowth, wadesAt } from './valleyScenery';
 import { DOWN, NORTH, ROAD, SOUTH, TRAIL, away, edgeWalls, edgesAt, paved, slopeTrees, streamZ, trunks } from './valleyShape';
+import { OLD_WOOD } from '../world/timber';
 
 export interface ValleyMap extends GameMap {
   /** Where the rifle lies, where the explosives are, where they go, and where the line is held. */
@@ -98,7 +99,7 @@ export function buildValley(renderer: THREE.WebGLRenderer): ValleyMap {
   for (const [x, z, len, ry, k] of logs) { solid(x, 0, z, ry ? k * 1.9 : len, k * 1.9, ry ? len : k * 1.9, 'soft'); for (const [t, e, w] of [[-0.18, -1, 0.55], [0.22, 1, 0.5], [0.46, 0, 0.42]] as const) drift(s, ry ? x + e * k * 1.1 : x + t * len, ry ? z + t * len : z + e * k * 1.1, ry ? 0.55 : len * w, ry ? len * w : 0.55, k * 0.72); }
   for (const [x, q, k] of STONES) b.put(stone, streamStone(x, q, k));
   // The log bridge
-  { const z = streamZ(3); for (const e of [-0.62, -0.2, 0.22, 0.64]) s.limb(SURF.bark, 0x51402f, [3 + e, 0.05, z + 2.9], [3 + e, 0.05, z - 2.9], [[0, 0.17, 0.17], [1, 0.15, 0.15]], { seg: 10 }); for (let i = 0; i < 17; i++) s.box(SURF.wood, [0x5d4a38, 0x4c3c2e, 0x6b5642][i % 3], 3 + (r() - 0.5) * 0.12, 0.215, z - 2.6 + i * 0.325, 1.6 + r() * 0.2, 0.06, 0.27, { r: 0.012, ry: (r() - 0.5) * 0.07 }); for (const q of [-1, 1]) { for (const e of [-2.4, 0, 2.4]) s.limb(SURF.bark, 0x4a3a2c, [3 + q * 0.86, 0, z + e], [3 + q * 0.9, 1.05, z + e], [[0, 0.055, 0.055], [1, 0.045, 0.045]], { seg: 8 }); s.limb(SURF.cloth, 0xb09a6a, [3 + q * 0.9, 0.95, z + 2.4], [3 + q * 0.92, 0.78, z], [[0, 0.018, 0.018], [1, 0.018, 0.018]], { seg: 6 }); s.limb(SURF.cloth, 0xb09a6a, [3 + q * 0.92, 0.78, z], [3 + q * 0.9, 0.95, z - 2.4], [[0, 0.018, 0.018], [1, 0.018, 0.018]], { seg: 6 }); } s.bake(); solid(3, 0, z, 1.7, 0.24, 5.4, 'soft'); }
+  { const z = streamZ(3); for (const e of [-0.62, -0.2, 0.22, 0.64]) s.limb(SURF.bark, 0x51402f, [3 + e, 0.05, z + 2.9], [3 + e, 0.05, z - 2.9], [[0, 0.17, 0.17], [1, 0.15, 0.15]], { seg: 10 }); for (let i = 0; i < 17; i++) s.box(OLD_WOOD, [0x5d4a38, 0x4c3c2e, 0x6b5642][i % 3], 3 + (r() - 0.5) * 0.12, 0.215, z - 2.6 + i * 0.325, 1.6 + r() * 0.2, 0.06, 0.27, { r: 0.012, ry: (r() - 0.5) * 0.07 }); for (const q of [-1, 1]) { for (const e of [-2.4, 0, 2.4]) s.limb(SURF.bark, 0x4a3a2c, [3 + q * 0.86, 0, z + e], [3 + q * 0.9, 1.05, z + e], [[0, 0.055, 0.055], [1, 0.045, 0.045]], { seg: 8 }); s.limb(SURF.cloth, 0xb09a6a, [3 + q * 0.9, 0.95, z + 2.4], [3 + q * 0.92, 0.78, z], [[0, 0.018, 0.018], [1, 0.018, 0.018]], { seg: 6 }); s.limb(SURF.cloth, 0xb09a6a, [3 + q * 0.92, 0.78, z], [3 + q * 0.9, 0.95, z - 2.4], [[0, 0.018, 0.018], [1, 0.018, 0.018]], { seg: 6 }); } s.bake(); solid(3, 0, z, 1.7, 0.24, 5.4, 'soft'); }
 
   // ---- 3: the old road ---------------------------------------------------------------------------------
   /** A big thing with its boxes. */

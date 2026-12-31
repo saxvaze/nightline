@@ -17,7 +17,7 @@ Asked for by the owner: now and then, a good long headshot is shown from outside
 - An aimed pistol shot to the head from 16 m always kills a guard. Without this, the best shots of all would leave them with 10 health and show nothing.
 - Nobody can hurt the player meanwhile, and the mission waits. The player comes back in the same place, looking the same way.
 - Space or Enter ends it at once. On a phone a tap does, but only after the hit has been seen.
-- Settings: "Show great shots" switches it off. At 0% shake nothing flies: it is a still view of the target.
+- Settings: "Headshot animation" switches it off. At 0% shake nothing flies: it is a still view of the target.
 - No place to see it from: no scene, just a kill.
 
 ## Approaches

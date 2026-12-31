@@ -3,13 +3,18 @@ import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/Buff
 import type { Batcher } from './Batcher';
 import { BRUSH, BRUSHED, FIND_BRUSH, bent, stretched } from './brushed';
 import { DETAIL, joinOf, simplify } from './detail';
+import { GRAIN_VERTEX, WOOD, WOODEN, figure, grainOf, packed, type Grain } from './timber';
 
 /** How a surface reacts to light: roughness, metalness, own light (0 or 1), strength of reflections. */
 export type Surf = readonly [rough: number, metal: number, glow: number, shine: number];
 export const SURF = {
   paint: [0.27, 0.4, 0, 1.7], armour: [0.34, 0.25, 0, 1.5], satin: [0.5, 0.4, 0, 1.1], metal: [0.38, 0.85, 0, 1.6], chrome: [0.12, 1, 0, 2.6],
   glass: [0.05, 0.75, 0, 2.8], rubber: [0.82, 0, 0, 0.6], cloth: [0.95, 0, 0, 0.5], leather: [0.55, 0, 0, 1], skin: [0.58, 0, 0, 0.7],
-  concrete: [0.93, 0, 0, 0.5], wood: [0.85, 0, 0, 0.5], glow: [1, 0, 1, 0],
+  concrete: [0.93, 0, 0, 0.5],
+  /** Sawn pine. `timber()` gives the other kinds and finishes; for wood the second number says which. */
+  wood: [0.85, 0, 0, 0.5],
+  /** Soft cotton. `woven()` gives the patterns, in the second number. */
+  woven: [0.835, 0, 0, 0.5], glow: [1, 0, 1, 0],
   /** Oiled gun steel: fine brushing, and bright bare metal wherever an edge is rounded. */
   steel: [0.3, 0.9, 0, 1.5],
   /** Machined aluminium, brushed along the part. */
@@ -51,16 +56,16 @@ export interface Climate { wet: number; rim: THREE.ColorRepresentation; frost?: 
  */
 export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }); mat.userData.dull = true;
-  const uniforms = { uWet: { value: climate.wet }, uRim: { value: new THREE.Color(climate.rim) }, uFrost: { value: climate.frost ?? 1 }, uBrush: BRUSH };
+  const uniforms = { uWet: { value: climate.wet }, uRim: { value: new THREE.Color(climate.rim) }, uFrost: { value: climate.frost ?? 1 }, uBrush: BRUSH, uWood: WOOD };
   const wide = DETAIL.lite ? null : stretched(THREE.ShaderChunk.lights_physical_pars_fragment), tilt = DETAIL.lite ? null : bent(THREE.ShaderChunk.lights_fragment_maps), brushed = !!wide && !!tilt; // Phones do without
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 surf; varying vec4 vSurf; varying vec3 vObj, vObjN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = surf; vObj = position; vObjN = normal;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 surf; varying vec4 vSurf, vGrain; varying vec3 vObj, vObjN;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSurf = surf; vObj = position; vObjN = normal;${GRAIN_VERTEX}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec4 vSurf; varying vec3 vObj, vObjN; uniform float uWet, uFrost; uniform vec3 uRim; ${brushed ? BRUSHED : ''}
+        varying vec4 vSurf, vGrain; varying vec3 vObj, vObjN; uniform float uWet, uFrost, uWood; uniform vec3 uRim; ${brushed ? BRUSHED : ''}
         float mHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
         float mNoise(vec3 p) {
           vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); i += 400.0;
@@ -77,16 +82,18 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
         }`)
       // Wear: big soft stains everywhere, fine grain only on rough surfaces and only up close.
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 ownLight = diffuseColor.rgb * vSurf.z;
         float far = length(vViewPosition), close = 1.0 - smoothstep(4.0, 11.0, far), touch = 1.0 - smoothstep(1.2, 4.5, far);
         float stain = mNoise(vObj * 4.3) * 0.65 + mNoise(vObj * 11.0) * 0.35;
         float fine = close > 0.0 ? mNoise(vObj * 95.0) - 0.5 : 0.0;
         float rough = smoothstep(0.3, 0.9, vSurf.x), cloth = is(0.95), stone = is(0.93), timber = is(0.85), plate = is(0.34), skinny = is(0.58) + is(0.55);
-        float paint = is(0.27), steel = is(0.3), alu = is(0.42), poly = is(0.68), carbon = is(0.22), rip = is(0.9), web = is(0.97), velvet = is(0.88), snowy = is(0.76), icy = is(0.09), rocky = is(0.91), barky = is(0.87), tyre = is(0.8), wreck = is(0.64), poured = is(0.73), satin = is(0.5);
+        float paint = is(0.27), steel = is(0.3), alu = is(0.42), poly = is(0.68), carbon = is(0.22), rip = is(0.9), web = is(0.97), velvet = is(0.88), woven = is(0.835), snowy = is(0.76), icy = is(0.09), rocky = is(0.91), barky = is(0.87), tyre = is(0.8), wreck = is(0.64), poured = is(0.73), satin = is(0.5);
         vec3 face = abs(vObjN); vec2 flat2 = face.y > max(face.x, face.z) ? vObj.xz : face.x > face.z ? vObj.zy : vObj.xy;
         // How sharply the surface turns, in 1/metres. Rounded edges are where metal wears bright and paint goes first.
         float turn = length(fwidth(vNormal)) / max(length(fwidth(vViewPosition)), 1e-5), edge = smoothstep(50.0, 220.0, turn) * touch;
         if (edge > 0.01) edge *= smoothstep(0.25, 0.6, mNoise(vObj * 31.0) * 0.6 + mNoise(vObj * 90.0) * 0.4);
+        ${figure(DETAIL.lite)}
+        if (uWood > 0.5 && timber + woven > 0.5) { fine = 0.0; rough = mix(1.0, 0.25, polish) * (timber > 0.5 ? 0.45 : 0.3); }
+        vec3 ownLight = diffuseColor.rgb * vSurf.z;
         // Rust: patches that join up, runs down steep sides, the edges first. Kept in world size, so big plates are not one flat colour.
         float rust = 0.0, frost = 0.0, steepness = 1.0 - abs(vObjN.y);
         if (wreck > 0.5) {
@@ -101,18 +108,18 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
           if (touch > 0.0) scuff = smoothstep(0.80, 0.84, max(mNoise(vec3(flat2.x * 9.0 + flat2.y * 3.0, flat2.y * 210.0 - flat2.x * 60.0, 1.0)), mNoise(vec3(flat2.y * 7.0, flat2.x * 260.0 + flat2.y * 90.0, 5.0)))) * smoothstep(0.42, 0.62, mNoise(vObj * 3.7 + 2.0)) * touch;
         }
         // Small height map of the surface itself: folds and weave, pores, wood grain, hammered metal.
-        float bump = 0.0;
+        float bump = skinBump;
         if (close > 0.0 && vSurf.z < 0.5) {
           if (cloth > 0.5) bump = (mNoise(vObj * vec3(70.0, 46.0, 70.0)) * 0.0016 + (sin(vObj.x * 1150.0) + sin(vObj.y * 1150.0) + sin(vObj.z * 1150.0)) * 0.00006 * touch) * close;
           else if (stone > 0.5) bump = (fine * 0.0024 + mNoise(vObj * 26.0) * 0.003 - 0.004 * smoothstep(0.72, 0.8, mNoise(vObj * 41.0))) * close;
-          else if (timber > 0.5) bump = mNoise(vObj * vec3(9.0, 120.0, 40.0)) * 0.0022 * close;
+          else if (timber > 0.5) bump = uWood > 0.5 ? skinBump : mNoise(vObj * vec3(9.0, 120.0, 40.0)) * 0.0022 * close;
           else if (skinny > 0.5) bump = mNoise(vObj * 210.0) * 0.0004 * touch;
           else if (is(0.61) > 0.5) bump = mNoise(vObj * 1100.0) * 0.00005 * touch;
           else if (steel + alu > 0.5) bump = (mNoise(vObj * vec3(90.0, 620.0, 22.0)) * 0.00012 + mNoise(vObj * 300.0) * 0.00005) * touch;
           else if (poly > 0.5) bump = (mNoise(vObj * 640.0) * 0.00022 + mNoise(vObj * 250.0) * 0.00012) * touch;
           else if (rip > 0.5) bump = (mNoise(vObj * vec3(38.0, 24.0, 38.0)) * 0.0021 + (smoothstep(0.86, 1.0, cos(flat2.x * 900.0)) + smoothstep(0.86, 1.0, cos(flat2.y * 900.0))) * 0.00012 * touch) * close;
           else if (web > 0.5) bump = (abs(sin(flat2.y * 760.0)) * 0.00016 + abs(sin(flat2.x * 380.0)) * 0.00008) * touch;
-          else if (velvet > 0.5) bump = (mNoise(vObj * 34.0) * 0.0014 + mNoise(vObj * 420.0) * 0.00018 * touch) * close;
+          else if (velvet > 0.5 || (woven > 0.5 && uWood < 0.5)) bump = (mNoise(vObj * 34.0) * 0.0014 + mNoise(vObj * 420.0) * 0.00018 * touch) * close;
           else if (snowy > 0.5) bump = (mNoise(vObj * 7.0) * 0.012 + mNoise(vObj * 46.0) * 0.0022) * close;
           else if (icy > 0.5) bump = mNoise(vObj * 6.0) * 0.006 * close;
           else if (rocky > 0.5) { float q = mNoise(vObj * 3.1), w = mNoise(vObj * vec3(9.0, 21.0, 9.0)); bump = (abs(q - 0.5) * 0.05 + abs(w - 0.5) * 0.022 + mNoise(vObj * 60.0) * 0.002) * close; }
@@ -153,7 +160,7 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
         float bead = 0.0, soak = uWet * (1.0 - vSurf.z);
         if (soak > 0.0) {
           vec3 an = abs(vObjN); vec2 q = an.y > max(an.x, an.z) ? vObj.xz : an.x > an.z ? vObj.zy : vObj.xy;
-          float hard = (1.0 - rough) * (1.0 - is(0.58)) * (1.0 - is(0.61)) * (1.0 - is(0.18)) * (1.0 - poly * 0.4), dry = mix(0.8, 0.42, smoothstep(-0.1, 0.8, vObjN.y));
+          float hard = (1.0 - rough) * (1.0 - timber * 0.85) * (1.0 - is(0.58)) * (1.0 - is(0.61)) * (1.0 - is(0.18)) * (1.0 - poly * 0.4), dry = mix(0.8, 0.42, smoothstep(-0.1, 0.8, vObjN.y));
           if (hard > 0.1 && far < 4.5) {
             // Drops are drawn only while each one covers several pixels. Further away they would turn into dirt-like speckle.
             float a = 0.0, b2 = 0.0, c2 = 0.0, sheet = paint + is(0.05) + carbon;
@@ -170,7 +177,7 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
           }
           diffuseColor.rgb *= 1.0 - soak * rough * 0.38 * smoothstep(-0.2, 0.9, vObjN.y);
         }`)
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(vSurf.x + (stain - 0.5) * 0.16 + chip * 0.2 - soak * rough * 0.3 * smoothstep(-0.2, 0.9, vObjN.y), 0.04, 1.0);
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(skinRough + (stain - 0.5) * 0.16 + chip * 0.2 - soak * rough * 0.3 * smoothstep(-0.2, 0.9, vObjN.y), 0.04, 1.0);
         roughnessFactor = mix(mix(roughnessFactor + grime * 0.16 - scuff * 0.1, 0.24, bare), 0.05, bead); roughnessFactor -= flake * 0.1; if (wreck > 0.5) roughnessFactor = mix(roughnessFactor, 0.92, max(rust, frost));
         if (snowy > 0.5 && touch > 0.0) roughnessFactor -= 0.5 * step(0.93, mHash(floor(vObj * 420.0))) * touch;`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = wreck > 0.5 ? 0.12 : mix(vSurf.y, 0.75, max(chip, bare));')
@@ -185,7 +192,7 @@ export function modelMaterial(climate: Climate = { wet: 0, rim: 0x000000 }): THR
         }`)
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += ownLight;
         // Pile of velvet and thin cloth: a pale edge where the fibres stand against the light
-        totalEmissiveRadiance += diffuseColor.rgb * (velvet * 0.10 + (rip + cloth) * 0.03) * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.0);
+        totalEmissiveRadiance += diffuseColor.rgb * (velvet * 0.10 + woven * 0.08 + (rip + cloth) * 0.03) * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.0);
         totalEmissiveRadiance += uRim * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0) * (1.0 - vSurf.z) * (0.55 + 0.45 * vObjN.y) * min(1.0, vSurf.w);`)
       // Flakes tilt the paint under the clear coat and leave the coat itself smooth.
       .replace('#include <clearcoat_normal_fragment_maps>', `vec3 coatNormal = normal;
@@ -446,14 +453,16 @@ export class Sculpt {
   bare = false;
 
   /** `crease` is the angle in degrees above which an edge stays sharp. Shapes with their own normals keep them. */
-  add(geo: THREE.BufferGeometry, surf: Surf, color: THREE.ColorRepresentation, at: Place | THREE.Matrix4 = {}, crease = 40): this {
+  add(geo: THREE.BufferGeometry, surf: Surf, color: THREE.ColorRepresentation, at: Place | THREE.Matrix4 = {}, crease = 40, grain?: Grain): this {
     if (this.bare && surf === SURF.snow) return this;
     let g = geo;
     if (!g.attributes.normal) g = toCreasedNormals(g, (crease * Math.PI) / 180);
     else g = g.index ? g.toNonIndexed() : g.clone();
     for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal') g.deleteAttribute(n);
-    g.applyMatrix4(at instanceof THREE.Matrix4 ? at : place(at));
+    const wooden = surf[0] === WOODEN, way = wooden ? grain ?? grainOf(g) : 'x', to = at instanceof THREE.Matrix4 ? at : place(at);
+    g.applyMatrix4(to);
     if (this.base) g.applyMatrix4(this.base);
+    if (wooden) surf = [surf[0], packed(surf[1], way, g, [to, this.base]), surf[2], surf[3]];
     const n = g.attributes.position.count, c = new Float32Array(n * 3), s = new Float32Array(n * 4);
     col.set(color);
     for (let i = 0; i < n; i++) { c.set([col.r, col.g, col.b], i * 3); s.set(surf, i * 4); }
@@ -478,16 +487,16 @@ export class Sculpt {
     return this;
   }
 
-  box(surf: Surf, color: THREE.ColorRepresentation, x: number, y: number, z: number, w: number, h: number, d: number, o: Place & { r?: number } = {}) {
+  box(surf: Surf, color: THREE.ColorRepresentation, x: number, y: number, z: number, w: number, h: number, d: number, o: Place & { r?: number; grain?: Grain } = {}) {
     const sharp = this.plain || (DETAIL.lite && Math.min(w, h, d) < 0.3);
-    return this.add(sharp ? new THREE.BoxGeometry(w, h, d) : bevelBox(w, h, d, o.r ?? Math.min(0.02, Math.min(w, h, d) * 0.2)), surf, color, { ...o, x, y, z });
+    return this.add(sharp ? new THREE.BoxGeometry(w, h, d) : bevelBox(w, h, d, o.r ?? Math.min(0.02, Math.min(w, h, d) * 0.2)), surf, color, { ...o, x, y, z }, 40, o.grain);
   }
 
   /** Cylinder along an axis. */
   rod(surf: Surf, color: THREE.ColorRepresentation, x: number, y: number, z: number, r: number, len: number, o: { axis?: 'x' | 'y' | 'z'; top?: number; seg?: number } = {}) {
     const g = new THREE.CylinderGeometry(o.top ?? r, r, len, this.plain ? o.seg ?? 12 : sides(Math.max(r, o.top ?? r), o.seg ?? 12));
     if (o.axis === 'x') g.rotateZ(-Math.PI / 2); else if (o.axis === 'z') g.rotateX(Math.PI / 2);
-    return this.add(g, surf, color, { x, y, z });
+    return this.add(g, surf, color, { x, y, z }, 40, o.axis ?? 'y');
   }
 
   ball(surf: Surf, color: THREE.ColorRepresentation, x: number, y: number, z: number, rx: number, ry = rx, rz = rx, seg = 12) {
@@ -500,7 +509,7 @@ export class Sculpt {
     const from = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(from), len = dir.length();
     // Shapes that blend with one another must keep the same points, whatever their size at the moment
     const wide = Math.max(...rings.map((q) => Math.max(q[1], q[2]))), seg = this.exact || this.plain || wide < 0.012 ? o.seg : sides(wide, Math.max(o.seg ?? 12, (o.seg ?? 12) > 4 ? 7 : 0)), g = tube(rings.map(([y, ...rest]) => [y * len, ...rest] as Ring), { ...o, seg });
-    return this.add(g, surf, color, m4.clone().compose(from, new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()), one), 60);
+    return this.add(g, surf, color, m4.clone().compose(from, new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()), one), 60, 'y');
   }
 
   /**

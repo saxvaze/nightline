@@ -9,6 +9,7 @@ import { tiled } from '../world/relief';
 import { lerp, seeded, smooth } from '../world/random';
 import { SURF, Sculpt, grid, modelMaterial, outward, place, profile, sides, swell, tube, type Climate, type Place, type Ring, type Surf, type V3 } from '../world/sculpt';
 import { JP, LATIN, canvas, texture } from '../world/textures';
+import { timber, turned, woven, type Grain, type Kind } from '../world/timber';
 import { CAR_LENGTH, CHUNK, RAIL_Y } from './trainRoute';
 
 type RGB = THREE.ColorRepresentation;
@@ -188,15 +189,15 @@ export const portalPiece = () => piece((s) => {
 /** Inside of the wall, and the solid roof. The vault curves from CORNICE at the walls up to just under it. */
 export const HALF = 2.3, ROOF = 2.95, BAYS = 8, BAY_LEN = CAR_LENGTH / BAYS;
 const CORNICE = 2.44, vaultY = (x: number) => CORNICE + 0.47 * Math.sqrt(Math.max(0, 1 - (x / HALF) ** 2));
-/** High-gloss enamel, and varnished wood without a figure for thin mouldings. */
-const LACQUER: Surf = [0.2, 0.02, 0, 1.5], VARNISH: Surf = [0.33, 0, 0, 1.2], BRASS: Surf = [0.24, 1, 0, 1.7], ENAMEL: Surf = [0.4, 0.1, 0, 1.1], LINEN: Surf = SURF.ripstop;
+/** High-gloss enamel, and dark varnished mouldings. */
+const LACQUER: Surf = [0.2, 0.02, 0, 1.5], VARNISH: Surf = timber('mahogany', 'varnish', 1.2), BRASS: Surf = [0.24, 1, 0, 1.7], ENAMEL: Surf = [0.4, 0.1, 0, 1.1], LINEN: Surf = woven('plain'), PAPER: Surf = SURF.ripstop;
 const GOLD = 0xb58a4a, DIM_GOLD = 0x8a6a3c;
 
-export interface Palette { wood: RGB; dark: RGB; lacquer: RGB; ceiling: RGB; seat: RGB; curtain: RGB; tie: RGB; blind: RGB; lamp: string; motif: 'lozenge' | 'lines' | 'fan'; carpet: [string, string, string] }
+export interface Palette { kind: Kind; wood: RGB; dark: RGB; lacquer: RGB; ceiling: RGB; seat: RGB; curtain: RGB; tie: RGB; blind: RGB; lamp: string; motif: 'lozenge' | 'lines' | 'fan'; carpet: [string, string, string] }
 export const PALETTES: Record<'lounge' | 'coach' | 'dining', Palette> = {
-  lounge: { wood: 0xffffff, dark: 0x3a1f12, lacquer: 0x0f3328, ceiling: 0xb7a37c, seat: 0x6a1019, curtain: 0x5a0f17, tie: 0xb58a4a, blind: 0xcdbf9f, lamp: '#ffc98c', motif: 'lozenge', carpet: ['#4d1016', '#b08a4a', '#1f3a30'] },
-  coach: { wood: 0xd8c4a8, dark: 0x40281a, lacquer: 0x0d2a38, ceiling: 0x8c9a98, seat: 0x142c55, curtain: 0x17434a, tie: 0xc9c0ab, blind: 0xbfc4bd, lamp: '#ffd9ac', motif: 'lines', carpet: ['#14233f', '#9fa9ae', '#7a5a2c'] },
-  dining: { wood: 0xc98a6c, dark: 0x2c0f0a, lacquer: 0x240608, ceiling: 0x5a2018, seat: 0x5c1218, curtain: 0x7a4a16, tie: 0xb58a4a, blind: 0xcdb98f, lamp: '#ffb26b', motif: 'fan', carpet: ['#1a1214', '#a87a38', '#5c141a'] },
+  lounge: { kind: 'walnut', wood: 0x573a28, dark: 0x3a1f12, lacquer: 0x0f3328, ceiling: 0xb7a37c, seat: 0x6a1019, curtain: 0x5a0f17, tie: 0xb58a4a, blind: 0xcdbf9f, lamp: '#ffc98c', motif: 'lozenge', carpet: ['#4d1016', '#b08a4a', '#1f3a30'] },
+  coach: { kind: 'oak', wood: 0x94693c, dark: 0x40281a, lacquer: 0x0d2a38, ceiling: 0x8c9a98, seat: 0x142c55, curtain: 0x17434a, tie: 0xc9c0ab, blind: 0xbfc4bd, lamp: '#ffd9ac', motif: 'lines', carpet: ['#14233f', '#9fa9ae', '#7a5a2c'] },
+  dining: { kind: 'mahogany', wood: 0x74301c, dark: 0x2c0f0a, lacquer: 0x240608, ceiling: 0x5a2018, seat: 0x5c1218, curtain: 0x7a4a16, tie: 0xb58a4a, blind: 0xcdb98f, lamp: '#ffb26b', motif: 'fan', carpet: ['#1a1214', '#a87a38', '#5c141a'] },
 };
 
 /** Swings with the train: x is the lean of the carriage in metres at arm's length, y the time, z how lively it is. */
@@ -212,18 +213,18 @@ function swayMaterial(climate: Climate): THREE.MeshStandardMaterial {
   return m;
 }
 
-/** Walnut veneer: long wavering grain with darker flames, matched like an open book. One tile is 1.4 by 1.4 m. */
-function walnut(): THREE.Texture {
-  const [c, g] = canvas(512, 512), r = seeded(17); g.fillStyle = '#5b3420'; g.fillRect(0, 0, 512, 512);
-  const line = (x: number, w: number, color: string, wave: number, p: number) => { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); for (let y = -8; y <= 520; y += 8) { const q = x + Math.sin(y * 0.01227 * 1 + p) * wave + Math.sin(y * 0.01227 * 3 + p * 2.3) * wave * 0.3; if (y < 0) g.moveTo(q, y); else g.lineTo(q, y); } g.stroke(); };
-  for (let i = 0; i < 230; i++) { const x = r() * 256, dark = r() < 0.55; line(x, 0.6 + r() * r() * 5, dark ? `rgba(28,12,6,${0.08 + r() * 0.3})` : `rgba(168,104,62,${0.05 + r() * 0.18})`, 3 + 9 * Math.sin((x / 256) * 3.1416), 0.7 + (x / 256) * 1.5); }
-  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(20,8,4,${r() * 0.3})`; g.fillRect(r() * 256, r() * 512, 1, 3 + r() * 9); }
-  g.save(); g.translate(512, 0); g.scale(-1, 1); g.drawImage(c, 0, 0, 256, 512, 0, 0, 256, 512); g.restore();
-  return texture(c);
+/** Turns a drawn pattern into pile: every tuft is one colour, lit from above and dark where it meets the next. `n` tufts across. */
+function tufted(c: HTMLCanvasElement, g: CanvasRenderingContext2D, n: number, seed: number) {
+  const W = c.width, H = c.height, t = W / n, img = g.getImageData(0, 0, W, H), d = img.data, from = d.slice(), r = seeded(seed), tone = Float32Array.from({ length: n * n }, () => 0.72 + r() * 0.5);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const a = Math.min(n - 1, Math.floor(x / t)), b = Math.min(n - 1, Math.floor(y / t)), q = (Math.floor((b + 0.5) * t) * W + Math.floor((a + 0.5) * t)) * 4, i = (y * W + x) * 4, u = x / t - a - 0.5, v = y / t - b - 0.5, k = tone[b * n + a] * (1.16 - (u * u + v * v) * 1.5 - v * 0.2);
+    for (let e = 0; e < 3; e++) d[i + e] = from[q + e] * k;
+  }
+  g.putImageData(img, 0, 0);
 }
 /** Woven runner with a key border. Runs the length of the aisle; one repeat is as long as it is wide. */
 function runner([field, line, accent]: Palette['carpet'], motif: Palette['motif']): THREE.Texture {
-  const S = 256, [c, g] = canvas(S, S), r = seeded(6); g.fillStyle = field; g.fillRect(0, 0, S, S);
+  const S = 256, k0 = DETAIL.lite ? 1 : 4, [c, g] = canvas(S * k0, S * k0), r = seeded(6); g.scale(k0, k0); g.fillStyle = field; g.fillRect(0, 0, S, S);
   g.fillStyle = accent; g.fillRect(12, 0, 34, S); g.fillRect(S - 46, 0, 34, S); g.fillStyle = line; for (const x of [10, 45, S - 47, S - 12]) g.fillRect(x, 0, 2.5, S); g.lineWidth = 2.6; g.strokeStyle = line;
   for (let k = 0; k < 8; k++) for (const m of [0, 1]) { const y = k * 32, X = (v: number) => (m ? S - v : v); g.beginPath(); g.moveTo(X(17), y); g.lineTo(X(17), y + 25); g.lineTo(X(39), y + 25); g.lineTo(X(39), y + 7); g.lineTo(X(26), y + 7); g.lineTo(X(26), y + 17); g.lineTo(X(32), y + 17); g.stroke(); }
   g.lineWidth = 2; const mid = S / 2;
@@ -231,12 +232,14 @@ function runner([field, line, accent]: Palette['carpet'], motif: Palette['motif'
   else if (motif === 'lines') { g.globalAlpha = 0.55; for (let k = 0; k < 8; k++) for (let j = -2; j <= 2; j++) { g.strokeStyle = (k + j) % 3 ? line : accent; g.beginPath(); g.moveTo(mid + j * 24 - 8, k * 32 + (j & 1) * 16 + 4); g.lineTo(mid + j * 24 + 8, k * 32 + (j & 1) * 16 + 20); g.stroke(); } g.globalAlpha = 1; }
   else for (let k = 0; k < 5; k++) for (let j = -2; j <= 2; j++) { const x = mid + j * 32 + (k % 2) * 16 - 8, y = k * 64; g.strokeStyle = k % 2 ? line : accent; for (const q of [28, 20, 12]) { g.beginPath(); g.arc(x, y, q, 0, Math.PI); g.stroke(); } }
   for (let i = 0; i < 9000; i++) { g.fillStyle = r() < 0.6 ? 'rgba(0,0,0,.16)' : 'rgba(255,240,220,.05)'; g.fillRect(r() * S, r() * S, 1.4, 2.6); } g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect(mid - 38, 0, 76, S); // Walked on for years
+  if (!DETAIL.lite) tufted(c, g, 340, 7);
   return texture(c);
 }
 function field([base, line, accent]: Palette['carpet']): THREE.Texture {
-  const [c, g] = canvas(128, 128), r = seeded(2); g.fillStyle = base; g.fillRect(0, 0, 128, 128); g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, 128, 128);
+  const k = DETAIL.lite ? 1 : 4, [c, g] = canvas(128 * k, 128 * k), r = seeded(2); g.scale(k, k); g.fillStyle = base; g.fillRect(0, 0, 128, 128); g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, 128, 128);
   for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.globalAlpha = 0.45; g.fillStyle = (x + y) % 2 ? line : accent; const px = x * 32 + (y % 2) * 16, py = y * 32; g.beginPath(); g.moveTo(px + 16, py + 9); g.lineTo(px + 20, py + 16); g.lineTo(px + 16, py + 23); g.lineTo(px + 12, py + 16); g.fill(); } g.globalAlpha = 1;
   for (let i = 0; i < 2600; i++) { g.fillStyle = r() < 0.6 ? 'rgba(0,0,0,.2)' : 'rgba(255,240,220,.05)'; g.fillRect(r() * 128, r() * 128, 1.2, 2.2); }
+  if (!DETAIL.lite) tufted(c, g, 176, 3);
   return texture(c);
 }
 function netting(): THREE.Texture { const [c, g] = canvas(128, 128); g.clearRect(0, 0, 128, 128); g.strokeStyle = '#8a7a5c'; g.lineWidth = 7; for (const [a, b, d, e] of [[0, 0, 128, 128], [128, 0, 0, 128]]) { g.beginPath(); g.moveTo(a - (d - a) * 0.1, b - (e - b) * 0.1); g.lineTo(d + (d - a) * 0.1, e + (e - b) * 0.1); g.stroke(); } g.fillStyle = '#a3916e'; for (const [x, y] of [[64, 64], [0, 0], [128, 0], [0, 128], [128, 128]]) { g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); } return texture(c); }
@@ -281,7 +284,7 @@ export function carriageMaterials(mats: Materials, climate: Climate) {
   const plate = chequer(), std = ({ surf, ...o }: THREE.MeshStandardMaterialParameters & { surf: number }) => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, ...o }); m.userData.surf = surf; return m; };
   const cloth = (k: keyof typeof PALETTES) => ({ runner: std({ map: runner(PALETTES[k].carpet, PALETTES[k].motif), surf: 0.95, roughness: 0.96, envMapIntensity: 0.3 }), field: std({ map: field(PALETTES[k].carpet), surf: 0.95, roughness: 0.96, envMapIntensity: 0.3 }) });
   return {
-    model: mats.model, sway: swayMaterial(climate), veneer: std({ map: walnut(), surf: 0.85, roughness: 0.3, envMapIntensity: 0.9 }), prints: std({ map: prints(), surf: 0.85, roughness: 0.22, envMapIntensity: 0.8 }), marble: std({ map: marble(), surf: 0.93, roughness: 0.1, envMapIntensity: 1.3 }),
+    model: mats.model, sway: swayMaterial(climate), prints: std({ map: prints(), surf: 0.85, roughness: 0.22, envMapIntensity: 0.8 }), marble: std({ map: marble(), surf: 0.93, roughness: 0.1, envMapIntensity: 1.3 }),
     net: std({ map: netting(), surf: 0.95, roughness: 0.9, side: THREE.DoubleSide, alphaTest: 0.4, alphaToCoverage: true }), plate: std({ surf: 0.38, map: plate.map, bumpMap: plate.bump, bumpScale: 1.6, roughness: 0.4, metalness: 0.75 }),
     lounge: cloth('lounge'), coach: cloth('coach'), dining: cloth('dining'),
     /** Lamp glass. Unlike other glowing parts it fades with the power. */
@@ -313,6 +316,8 @@ export class Assembly {
     const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, t = o.tile ?? 1.4, k = o.shift ?? x * 0.37 + y; for (let f = 0; f < 6; f++) { const fw = f < 2 ? d : w, fh = f === 2 || f === 3 ? d : h; for (let i = f * 4; i < f * 4 + 4; i++) uv.setXY(i, ((uv.getX(i) - 0.5) * fw) / t + k, (uv.getY(i) * fh) / t); }
     return this.textured(mat, g, color, { ...o, x, y, z });
   }
+  /** Varnished wood of this carriage. It keeps sharp edges and is not darkened by what stands on it. The grain stands upright unless told otherwise. */
+  panel(p: Palette, x: number, y: number, z: number, w: number, h: number, d: number, grain: Grain = 'y') { const q = new Sculpt(); q.base = this.s.base; q.plain = true; q.box(timber(p.kind, 'varnish', 1), p.wood, x, y, z, w, h, d, { grain }); return this.put(this.m.model, q.merge()); }
   /** Flat picture facing +z. `region` is the part of the texture it shows. */
   sheet(mat: THREE.Material, color: RGB, w: number, h: number, at: Place, region: [number, number, number, number] = [0, 0, 1, 1]) { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) ? region[2] : region[0], uv.getY(i) ? region[3] : region[1]); return this.textured(mat, g, color, at); }
   /** Lamp glass: brightest in the middle, darker at the rim. */
@@ -334,7 +339,7 @@ export class Room {
   constructor(readonly m: CarMats, readonly from: number, readonly to: number) { this.a = new Assembly(m); }
   /** `tint` makes one copy a little lighter or darker than the next. */
   stamp(a: Assembly, at: THREE.Matrix4, tint = 1) {
-    for (const [mat, list] of a.made) for (const g of list) { const q = g.clone().applyMatrix4(at); if (tint !== 1) { const c = q.attributes.color.array; for (let i = 0; i < c.length; i++) c[i] *= tint; } this.take(mat, q); } return this;
+    for (const [mat, list] of a.made) for (const g of list) { const q = turned(g.clone(), at); if (tint !== 1) { const c = q.attributes.color.array; for (let i = 0; i < c.length; i++) c[i] *= tint; } this.take(mat, q); } return this;
   }
   take(mat: THREE.Material, g: THREE.BufferGeometry) { const l = this.parts.get(mat); if (l) l.push(g); else this.parts.set(mat, [g]); }
   finish(): THREE.Group {
@@ -380,8 +385,8 @@ function glow(a: Assembly, color: RGB, k: number, r: number, at: Place) {
 
 /** One window with the wall round it, from floor to cornice. `len` runs from the middle of one post to the next. */
 export function windowBay(m: CarMats, p: Palette, len: number, vent: boolean): Assembly {
-  const a = new Assembly(m), { s } = a, open = len - 0.62, W = open / 2, wood = p.wood, dark = p.dark;
-  a.board(m.veneer, wood, 0, 0.46, -0.01, len, 0.92, 0.02); a.board(m.veneer, wood, 0, 2.28, -0.01, len, 0.36, 0.02); for (const e of [-1, 1]) a.board(m.veneer, wood, e * (len / 2 - 0.155), 1.51, -0.01, 0.31, 1.18, 0.02);
+  const a = new Assembly(m), { s } = a, open = len - 0.62, W = open / 2, dark = p.dark;
+  a.panel(p, 0, 0.46, -0.01, len, 0.92, 0.02); a.panel(p, 0, 2.28, -0.01, len, 0.36, 0.02); for (const e of [-1, 1]) a.panel(p, e * (len / 2 - 0.155), 1.51, -0.01, 0.31, 1.18, 0.02);
   // Reveal, sash and casing
   s.box(VARNISH, dark, 0, 0.905, -0.075, open, 0.03, 0.15, { r: 0.004 }); s.box(VARNISH, dark, 0, 2.115, -0.075, open, 0.03, 0.15, { r: 0.004 }); for (const e of [-1, 1]) s.box(VARNISH, dark, e * (W + 0.012), 1.51, -0.075, 0.03, 1.2, 0.15, { r: 0.004 });
   frame(s, BRASS, DIM_GOLD, 0, 1.51, -0.1, open - 0.05, 1.13, 0.026, 0.03, 0.006); s.box(BRASS, DIM_GOLD, 0, 1.83, -0.1, open - 0.05, 0.03, 0.034, { r: 0.008 }); for (const e of [-1, 1]) s.box(BRASS, GOLD, e * open * 0.3, 1.856, -0.075, 0.07, 0.016, 0.02, { r: 0.006 });
@@ -441,14 +446,14 @@ const DIAMOND = (x: number, z: number) => Math.sqrt(Math.abs(Math.sin((x / 0.2 +
 const FLUTE = (x: number) => Math.pow(Math.abs(Math.sin((x / 0.12) * Math.PI)), 0.6);
 /** A bench for two. Its back is towards +z; `aisle` says which end is seen. Fills the solid boxes of a seat and no more. */
 export function bench(m: CarMats, p: Palette, w: number, aisle: number, style: 'button' | 'flute' | 'hide'): Assembly {
-  const a = new Assembly(m), { s } = a, surf = style === 'hide' ? SURF.leather : SURF.velvet, trim = p.tie, half = w / 2, brown = 0x4a2a18, button = style === 'button', fine = button ? 22 : 36;
+  const a = new Assembly(m), { s } = a, surf = style === 'hide' ? SURF.leather : woven(style === 'button' ? 'diamond' : 'herringbone'), trim = p.tie, half = w / 2, brown = 0x4a2a18, button = style === 'button', fine = button ? 22 : 36;
   s.add(cushion(w - 0.1, 0.53, 0.11, fine, button ? 9 : 5, button ? DIAMOND : (x) => 0.55 + 0.45 * FLUTE(x), 0.014), surf, p.seat, { y: 0.355, z: -0.015 }, 80);
   s.box(surf, p.seat, 0, 0.325, -0.015, w - 0.11, 0.075, 0.51, { r: 0.025 }); s.rod(SURF.webbing, trim, 0, 0.358, -0.275, 0.008, w - 0.13, { axis: 'x', seg: 6 });
   s.add(cushion(w - 0.1, 0.74, 0.085, fine, button ? 12 : 5, button ? DIAMOND : FLUTE, 0.018), surf, p.seat, { y: 0.815, z: 0.292, rx: -Math.PI / 2 + 0.09 }, 80); s.rod(SURF.webbing, trim, 0, 1.188, 0.315, 0.009, w - 0.13, { axis: 'x', seg: 6 });
   // Linen over the headrests, worn soft
   if (style !== 'hide') for (const e of [-1, 1]) { const rows = [[0.9, 0.2], [1.0, 0.212], [1.1, 0.226], [1.172, 0.25], [1.206, 0.3], [1.18, 0.356], [1.06, 0.366]].map(([y, z], i) => Array.from({ length: 9 }, (_, j): V3 => { const u = j / 8 - 0.5; return [e * w * 0.235 + u * 0.4, y - (i === 0 ? 0.012 * Math.abs(Math.sin(u * 25)) : 0), z - 0.004 + 0.004 * Math.sin(u * 17 + i * 1.3 + e)]; })); s.add(outward(grid(rows), [e * w * 0.235, 1.0, 0.3]), LINEN, 0xcfc4a8, {}, 60); }
   // Frame, feet and the panel behind
-  a.board(m.veneer, p.wood, 0, 0.66, 0.355, w - 0.05, 1.06, 0.022); inlay(s, 0, 0.7, 0.368, w - 0.2, 0.86, 0.04); s.box(VARNISH, brown, 0, 1.196, 0.352, w - 0.04, 0.034, 0.036, { r: 0.013 });
+  a.panel(p, 0, 0.66, 0.355, w - 0.05, 1.06, 0.022); inlay(s, 0, 0.7, 0.368, w - 0.2, 0.86, 0.04); s.box(VARNISH, brown, 0, 1.196, 0.352, w - 0.04, 0.034, 0.036, { r: 0.013 });
   s.box(VARNISH, brown, 0, 0.24, -0.02, w - 0.08, 0.1, 0.47, { r: 0.015 }); s.box(SURF.satin, 0x0b0b0c, 0, 0.12, 0.03, w - 0.16, 0.16, 0.36); for (const e of [-1, 1]) for (const z of [-0.21, 0.3]) { s.rod(BRASS, GOLD, e * (half - 0.09), 0.095, z, 0.014, 0.19, { top: 0.022, seg: 9 }); s.rod(BRASS, GOLD, e * (half - 0.09), 0.012, z, 0.026, 0.024, { seg: 10 }); }
   // The end that faces the aisle is what people see most of
   const side: [number, number][] = [[-0.2, 0.05], [-0.265, 0.3], [-0.285, 0.55], [-0.265, 0.655], [-0.02, 0.665], [0.1, 0.72], [0.165, 0.95], [0.2, 1.2], [0.285, 1.22], [0.368, 1.19], [0.368, 0.05]], X = aisle * (half - 0.022);
@@ -461,7 +466,7 @@ export function bench(m: CarMats, p: Palette, w: number, aisle: number, style: '
 }
 /** Folding table between two benches: walnut, brass edge, one leg. */
 export function tableTop(m: CarMats, p: Palette): Assembly {
-  const a = new Assembly(m), { s } = a; a.board(m.veneer, p.wood, 0, 0.72, 0, 0.88, 0.028, 0.48, { tile: 1.1 }); for (const e of [-1, 1]) { s.box(BRASS, GOLD, 0, 0.72, e * 0.244, 0.9, 0.032, 0.012, { r: 0.004 }); s.box(BRASS, GOLD, e * 0.444, 0.72, 0, 0.012, 0.032, 0.49, { r: 0.004 }); }
+  const a = new Assembly(m), { s } = a; a.panel(p, 0, 0.72, 0, 0.88, 0.028, 0.48, 'x'); for (const e of [-1, 1]) { s.box(BRASS, GOLD, 0, 0.72, e * 0.244, 0.9, 0.032, 0.012, { r: 0.004 }); s.box(BRASS, GOLD, e * 0.444, 0.72, 0, 0.012, 0.032, 0.49, { r: 0.004 }); }
   s.box(VARNISH, p.dark, 0, 0.68, 0, 0.78, 0.05, 0.36, { r: 0.012 }); s.rod(BRASS, GOLD, -0.22, 0.33, 0, 0.018, 0.66, { seg: 10 }); s.rod(BRASS, GOLD, -0.22, 0.02, 0, 0.09, 0.03, { top: 0.05, seg: 16 }); s.rod(BRASS, GOLD, -0.22, 0.61, 0, 0.05, 0.05, { top: 0.075, seg: 12 }); return a.seal(true);
 }
 
@@ -496,7 +501,7 @@ export function hungCoat(a: Assembly, x: number, y: number, z: number, c: RGB, l
 export const lathe = (pts: [number, number][], seg = 16) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), sides(Math.max(...pts.map((q) => q[0])), seg));
 export function cup(s: Sculpt, x: number, y: number, z: number, c: RGB = 0xd8d0be) { s.add(lathe([[0.001, 0.004], [0.075, 0.008], [0.082, 0.018], [0.05, 0.008]]), LACQUER, c, { x, y, z }); s.add(lathe([[0.02, 0.012], [0.034, 0.02], [0.042, 0.05], [0.044, 0.075], [0.041, 0.075], [0.038, 0.05], [0.001, 0.046]]), LACQUER, c, { x, y, z }); s.rod(SURF.leather, 0x1a0d06, x, y + 0.056, z, 0.037, 0.004, { seg: 14 }); s.add(new THREE.TorusGeometry(0.018, 0.004, 5, 10), LACQUER, c, { x: x + 0.052, y: y + 0.045, z }); }
 export function paper(s: Sculpt, x: number, y: number, z: number, ry: number, w = 0.3, h = 0.4) {
-  for (let i = 0; i < 3; i++) s.box(LINEN, 0xb0aa98, x + i * 0.004, y + 0.003 + i * 0.004, z, w, 0.004, h, { ry: ry + i * 0.03, r: 0.001 }); s.plain = true; const c = Math.cos(ry), q = Math.sin(ry), at = (u: number, v: number, pw: number, ph: number, col: RGB) => s.box(LINEN, col, x + u * c + v * q, y + 0.0155, z - u * q + v * c, pw, 0.002, ph, { ry: ry + 0.06 });
+  for (let i = 0; i < 3; i++) s.box(PAPER, 0xb0aa98, x + i * 0.004, y + 0.003 + i * 0.004, z, w, 0.004, h, { ry: ry + i * 0.03, r: 0.001 }); s.plain = true; const c = Math.cos(ry), q = Math.sin(ry), at = (u: number, v: number, pw: number, ph: number, col: RGB) => s.box(LINEN, col, x + u * c + v * q, y + 0.0155, z - u * q + v * c, pw, 0.002, ph, { ry: ry + 0.06 });
   at(0, -h * 0.4, w * 0.8, 0.034, 0x26241f); at(-w * 0.2, -h * 0.12, w * 0.4, h * 0.3, 0x55534c); for (let i = 0; i < 8; i++) { at(w * 0.23, -h * 0.26 + i * 0.022, w * 0.36, 0.006, 0x6b685f); at(-w * 0.2, h * 0.1 + i * 0.022, w * 0.36, 0.006, 0x6b685f); } s.plain = false;
 }
 export const book = (s: Sculpt, x: number, y: number, z: number, ry: number, c: RGB) => { s.box(SURF.leather, c, x, y + 0.016, z, 0.13, 0.032, 0.19, { ry, r: 0.004 }); s.box(LINEN, 0xb8ae96, x + 0.004 * Math.cos(ry), y + 0.016, z, 0.126, 0.024, 0.182, { ry, r: 0.002 }); };
@@ -504,7 +509,7 @@ export const book = (s: Sculpt, x: number, y: number, z: number, ry: number, c: 
 // ---- Shell of a passenger carriage ------------------------------------------------
 /** Wall without a window: `len` along the carriage, with a tall lacquer panel and, if wanted, a picture. */
 export function sidePanel(m: CarMats, p: Palette, len: number, print: number | null): Assembly {
-  const a = new Assembly(m), { s } = a; a.board(m.veneer, p.wood, 0, 1.23, -0.01, len, 2.46, 0.02); lacquer(s, p.lacquer, 0, 0.55, 0, len - 0.24, 0.42); lacquer(s, p.lacquer, 0, 1.5, 0, len - 0.24, 1.12, 0.06, 0.05);
+  const a = new Assembly(m), { s } = a; a.panel(p, 0, 1.23, -0.01, len, 2.46, 0.02); lacquer(s, p.lacquer, 0, 0.55, 0, len - 0.24, 0.42); lacquer(s, p.lacquer, 0, 1.5, 0, len - 0.24, 1.12, 0.06, 0.05);
   s.box(VARNISH, p.dark, 0, 0.9, 0.022, len, 0.034, 0.05, { r: 0.014 }); s.box(VARNISH, p.dark, 0, 0.13, 0.02, len, 0.26, 0.05, { r: 0.014 }); s.box(LACQUER, p.lacquer, 0, 2.29, 0.004, len, 0.15, 0.02, { r: 0.005 }); s.box(VARNISH, p.dark, 0, 2.43, 0.03, len, 0.075, 0.075, { r: 0.028 }); s.box(VARNISH, p.dark, 0, 2.475, 0.075, len, 0.05, 0.06, { r: 0.02 }); s.rod(BRASS, GOLD, 0, 2.405, 0.062, 0.007, len, { axis: 'x', seg: 6 });
   if (print !== null) picture(a, print, 0, 1.55, 0.02, 0.54, 0.72); return a.seal();
 }
@@ -513,12 +518,12 @@ export function hooks(a: Assembly, x: number, y: number, z: number, n: number) {
 /** Inside of an end wall, facing +z, with the casing of the door and the frame of the display over it. */
 export function endPanel(m: CarMats, p: Palette, prints: [number | null, number | null]): Assembly {
   const a = new Assembly(m), { s } = a, L = HALF - 0.66; for (const e of [-1, 1]) {
-    const x = e * (0.66 + L / 2); a.board(m.veneer, p.wood, x, 1.23, 0.01, L, 2.46, 0.02); lacquer(s, p.lacquer, x + e * 0.03, 0.55, 0.02, L - 0.36, 0.46); lacquer(s, p.lacquer, x + e * 0.03, 1.52, 0.02, L - 0.36, 1.16, 0.06, 0.05); s.box(VARNISH, p.dark, x, 0.9, 0.04, L, 0.034, 0.05, { r: 0.014 }); s.box(VARNISH, p.dark, x, 0.13, 0.04, L, 0.26, 0.05, { r: 0.014 });
+    const x = e * (0.66 + L / 2); a.panel(p, x, 1.23, 0.01, L, 2.46, 0.02); lacquer(s, p.lacquer, x + e * 0.03, 0.55, 0.02, L - 0.36, 0.46); lacquer(s, p.lacquer, x + e * 0.03, 1.52, 0.02, L - 0.36, 1.16, 0.06, 0.05); s.box(VARNISH, p.dark, x, 0.9, 0.04, L, 0.034, 0.05, { r: 0.014 }); s.box(VARNISH, p.dark, x, 0.13, 0.04, L, 0.26, 0.05, { r: 0.014 });
     const i = prints[e < 0 ? 0 : 1]; if (i !== null) picture(a, i, x + e * 0.03, 1.55, 0.04, 0.58, 0.77);
     // Fluted post beside the door
     s.box(VARNISH, p.dark, e * 0.7, 1.1, 0.045, 0.15, 2.2, 0.07, { r: 0.016 }); for (let k = -1; k <= 1; k++) s.box(BRASS, GOLD, e * 0.7 + k * 0.036, 1.18, 0.082, 0.008, 1.8, 0.006, { r: 0.002 }); s.box(BRASS, GOLD, e * 0.7, 0.13, 0.05, 0.164, 0.24, 0.075, { r: 0.008 });
   }
-  a.board(m.veneer, p.wood, 0, 2.55, 0.01, HALF * 2, 0.82, 0.02); s.box(VARNISH, p.dark, 0, 2.225, 0.05, 1.66, 0.11, 0.085, { r: 0.022 }); s.box(BRASS, GOLD, 0, 2.225, 0.094, 1.5, 0.008, 0.005, { r: 0.002 }); frame(s, VARNISH, p.dark, 0, 2.52, 0.035, 1.9, 0.3, 0.05, 0.06, 0.014); frame(s, BRASS, GOLD, 0, 2.52, 0.05, 1.9, 0.3, 0.012, 0.05, 0.004); s.box(SURF.satin, 0x050506, 0, 2.52, 0.022, 1.9, 0.3, 0.012);
+  a.panel(p, 0, 2.55, 0.01, HALF * 2, 0.82, 0.02, 'x'); s.box(VARNISH, p.dark, 0, 2.225, 0.05, 1.66, 0.11, 0.085, { r: 0.022 }); s.box(BRASS, GOLD, 0, 2.225, 0.094, 1.5, 0.008, 0.005, { r: 0.002 }); frame(s, VARNISH, p.dark, 0, 2.52, 0.035, 1.9, 0.3, 0.05, 0.06, 0.014); frame(s, BRASS, GOLD, 0, 2.52, 0.05, 1.9, 0.3, 0.012, 0.05, 0.004); s.box(SURF.satin, 0x050506, 0, 2.52, 0.022, 1.9, 0.3, 0.012);
   for (const e of [-1, 1]) { s.box(VARNISH, p.dark, e * 1.62, 2.43, 0.05, 1.2, 0.075, 0.075, { r: 0.028 }); } return a.seal();
 }
 /** One half of a sliding door, middle at the origin. `s` is the side it slides to. */
@@ -570,7 +575,7 @@ export const goblet = (): THREE.BufferGeometry => { const s = new Sculpt(); s.ad
 export const tumbler = (): THREE.BufferGeometry => { const s = new Sculpt(); s.add(lathe([[0.001, 0.002], [0.03, 0.002], [0.035, 0.09], [0.032, 0.09], [0.028, 0.012], [0.001, 0.012]], 12), SURF.lens, 0x4e5a64); return s.merge(); };
 /** Bar counter with its front towards -x; `len` along z, middle at the origin. Stays inside 0.62 by 1.08. */
 export function barCounter(m: CarMats, p: Palette, len: number): Assembly {
-  const a = new Assembly(m), { s } = a, n = Math.round(len / 1.2), step = len / n; a.board(m.veneer, p.wood, 0.02, 0.56, 0, 0.5, 0.9, len - 0.04, { tile: 1.2 });
+  const a = new Assembly(m), { s } = a, n = Math.round(len / 1.2), step = len / n; a.panel(p, 0.02, 0.56, 0, 0.5, 0.9, len - 0.04);
   // Ribbed lacquer between wooden posts
   for (let i = 0; i < n; i++) { const z0 = -len / 2 + (i + 0.5) * step, rows = [0.24, 0.92].map((y) => Array.from({ length: 73 }, (_, k): V3 => { const u = k / 72; return [-0.232 - 0.026 * Math.abs(Math.sin(u * 12 * Math.PI)), y, z0 + (u - 0.5) * (step - 0.16)]; })); s.add(outward(grid(rows), [3, 0.5, z0]), LACQUER, p.lacquer, {}, 50); for (const y of [0.24, 0.92]) s.box(BRASS, GOLD, -0.245, y, z0, 0.04, 0.018, step - 0.15, { r: 0.005 }); }
   for (let i = 0; i <= n; i++) { const z = Math.max(-len / 2 + 0.07, Math.min(len / 2 - 0.07, -len / 2 + i * step)); s.box(VARNISH, p.dark, -0.25, 0.56, z, 0.075, 0.9, 0.14, { r: 0.016 }); s.box(BRASS, GOLD, -0.289, 0.58, z, 0.004, 0.6, 0.014, { r: 0.001 }); s.box(BRASS, GOLD, -0.27, 0.16, z, 0.05, 0.09, 0.15, { r: 0.006 }); if (i % 2 === 0) { s.limb(BRASS, GOLD, [-0.26, 0.2, z], [-0.41, 0.2, z], [[0, 0.012, 0.012], [1, 0.011, 0.011]], { seg: 8, smooth: 1 }); s.ball(BRASS, GOLD, -0.41, 0.2, z, 0.031, 0.031, 0.031, 10); } }
@@ -579,12 +584,12 @@ export function barCounter(m: CarMats, p: Palette, len: number): Assembly {
 }
 /** Cupboards, marble shelf, mirror and three lit shelves behind the bar. Its back is at x 0 and it faces -x. */
 export function backBar(m: CarMats, p: Palette, len: number): Assembly {
-  const a = new Assembly(m), { s } = a, n = 6, step = len / n; a.board(m.veneer, p.wood, -0.155, 0.46, 0, 0.31, 0.88, len, { tile: 1.2 }); s.box(SURF.satin, 0x0b0a0a, -0.14, 0.03, 0, 0.28, 0.06, len); a.board(m.marble, 0xffffff, -0.17, 0.92, 0, 0.34, 0.035, len, { tile: 1.5 });
+  const a = new Assembly(m), { s } = a, n = 6, step = len / n; a.panel(p, -0.155, 0.46, 0, 0.31, 0.88, len); s.box(SURF.satin, 0x0b0a0a, -0.14, 0.03, 0, 0.28, 0.06, len); a.board(m.marble, 0xffffff, -0.17, 0.92, 0, 0.34, 0.035, len, { tile: 1.5 });
   for (let i = 0; i < n; i++) { const z = -len / 2 + (i + 0.5) * step; if (i === 1) { s.box(SURF.alu, 0x9aa0a8, -0.316, 0.47, z, 0.012, 0.76, step - 0.08, { r: 0.004 }); s.box(SURF.lens, 0x4d5b62, -0.324, 0.5, z, 0.008, 0.62, step - 0.2, { r: 0.002 }); } else for (const e of [-1, 1]) { s.box(LACQUER, p.lacquer, -0.316, 0.47, z + e * step * 0.245, 0.018, 0.74, step * 0.45, { r: 0.006 }); s.ball(BRASS, GOLD, -0.336, 0.52, z + e * 0.045, 0.013, 0.013, 0.013, 8); } }
   s.box(SURF.glass, 0x7a6a58, -0.012, 1.5, 0, 0.012, 1.1, len - 0.1, { r: 0.002 }); // Old mirror, gone brown
   for (let i = 0; i <= n; i++) { const z = Math.max(-len / 2 + 0.035, Math.min(len / 2 - 0.035, -len / 2 + i * step)); s.box(VARNISH, p.dark, -0.13, 1.5, z, 0.24, 1.14, 0.06, { r: 0.012 }); s.box(BRASS, GOLD, -0.252, 1.5, z, 0.004, 1.06, 0.01, { r: 0.001 }); }
   for (const y of [1.22, 1.6]) { s.box(SURF.lens, 0x3c3020, -0.12, y, 0, 0.21, 0.014, len - 0.08, { r: 0.003 }); s.box(BRASS, GOLD, -0.228, y, 0, 0.012, 0.022, len - 0.08, { r: 0.004 }); s.rod(BRASS, GOLD, -0.232, y + 0.055, 0, 0.005, len - 0.08, { axis: 'z', seg: 6 }); }
-  a.board(m.veneer, p.wood, -0.16, 2.06, 0, 0.32, 0.08, len, { tile: 1.2 }); s.box(VARNISH, p.dark, -0.17, 2.09, 0, 0.35, 0.03, len + 0.02, { r: 0.012 }); s.box(BRASS, GOLD, -0.322, 2.06, 0, 0.005, 0.012, len, { r: 0.001 });
+  a.panel(p, -0.16, 2.06, 0, 0.32, 0.08, len, 'z'); s.box(VARNISH, p.dark, -0.17, 2.09, 0, 0.35, 0.03, len + 0.02, { r: 0.012 }); s.box(BRASS, GOLD, -0.322, 2.06, 0, 0.005, 0.012, len, { r: 0.001 });
   for (let i = 0; i < n; i++) { const z = -len / 2 + (i + 0.5) * step; a.lamp(new THREE.BoxGeometry(0.05, 0.018, step - 0.2), '#ffb464', 2.0, { x: -0.21, y: 2.012, z }); a.lamp(new THREE.PlaneGeometry(step - 0.1, 0.36), '#ff9a45', 0.16, { x: -0.019, y: 1.82, z, ry: -Math.PI / 2 }); a.lamp(new THREE.PlaneGeometry(step - 0.1, 0.34), '#ff9a45', 0.09, { x: -0.019, y: 1.41, z, ry: -Math.PI / 2 }); }
   return a.seal(true);
 }

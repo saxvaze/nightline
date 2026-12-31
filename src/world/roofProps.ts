@@ -5,6 +5,7 @@ import { seeded } from './random';
 import { DETAIL } from './detail';
 import { SURF, Sculpt, grid, outward, place, type V3 } from './sculpt';
 import { CAST, against, cageLamp, pipe, serviceDoor, stain } from './streetParts';
+import { PLANED } from './timber';
 
 /** Things that stand on roofs and building sites. As in `props.ts`, each fills the solid box named beside it. */
 const at = (s: Sculpt, o: Parameters<typeof place>[0], make: () => void) => { const old = s.base; s.base = place(o); make(); s.base = old; s.bake({ ground: true }); };
@@ -168,7 +169,7 @@ export function blockPallet(s: Sculpt, x: number, z: number, w: number, h: numbe
     }
     if (layers < half * 2) { // The opened one: what was left on top at the end of the shift
       s.box(CAST, 0xa9aba7, w * 0.24, h + 0.06, -0.14, 0.24, 0.12, 0.2, { r: 0.01, ry: 0.5 }); s.box(CAST, 0x9ea09c, w * 0.3, h + 0.05, 0.2, 0.2, 0.1, 0.16, { r: 0.012, ry: -0.3 });
-      s.rod(SURF.satin, 0x2a2d33, -w * 0.22, h + 0.14, 0.06, 0.11, 0.28, { top: 0.14, seg: 18 }); s.rod(CAST, 0x8d8b84, -w * 0.22, h + 0.27, 0.06, 0.126, 0.012, { seg: 18 }); s.box(SURF.wood, 0x9a6a3a, -w * 0.18, h + 0.36, 0.06, 0.03, 0.26, 0.03, { r: 0.008, rz: -0.22 });
+      s.rod(SURF.satin, 0x2a2d33, -w * 0.22, h + 0.14, 0.06, 0.11, 0.28, { top: 0.14, seg: 18 }); s.rod(CAST, 0x8d8b84, -w * 0.22, h + 0.27, 0.06, 0.126, 0.012, { seg: 18 }); s.box(PLANED, 0x9a6a3a, -w * 0.18, h + 0.36, 0.06, 0.03, 0.26, 0.03, { r: 0.008, rz: -0.22 });
     }
   });
 }

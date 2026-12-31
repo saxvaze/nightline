@@ -13,6 +13,7 @@ import { raijin } from './raijin';
 import { undertow } from './undertow';
 import { follower, followerAt, magazineRounds, magazineShell, meridian, reticle } from './meridian';
 import { RELOADS, type Fingers } from './reload';
+import { timber as wooden } from '../world/timber';
 
 export interface WeaponSpec {
   id: WeaponId; name: string; damage: number; head: number; pellets: number;
@@ -132,7 +133,7 @@ export class Counter {
 
 type P2 = [number, number];
 const { steel, alu, polymer, rubber, glow, lens } = SURF;
-const STEEL = 0x98a1b0, DARK = 0x5e6673, ALU = 0x6e7888, POLY = 0x434b58, SOFT = 0x2b3038, BLACK = 0x0b0d10, BRASS = 0xc49a52, WALNUT = 0x7a4a2e;
+const STEEL = 0x98a1b0, DARK = 0x5e6673, ALU = 0x6e7888, POLY = 0x434b58, SOFT = 0x2b3038, BLACK = 0x0b0d10, BRASS = 0xc49a52, WALNUT = 0x57331f;
 
 /** Parts turned on a lathe: [z, radius] pairs from the muzzle end backwards. */
 const lathe = (pts: P2[], seg = 24) => { const g = new THREE.LatheGeometry(pts.map(([z, r]) => new THREE.Vector2(Math.max(r, 1e-5), z)), seg).rotateX(Math.PI / 2); g.deleteAttribute('normal'); g.deleteAttribute('uv'); return g; };
@@ -192,20 +193,8 @@ export class Print {
   }
 }
 const LEFT = -Math.PI / 2;
-/** Oiled wood. Any smoother and rain stands on it in beads, which look like woodworm. */
-const OILED: Surf = [0.725, 0, 0, 1.1];
-
-/** Walnut: long dark lines that follow the length of the wood. Paints what is already built. */
-function grain(g: THREE.BufferGeometry) {
-  const p = g.attributes.position, s = g.attributes.surf, c = g.attributes.color, wave = (a: number) => Math.sin(a) * 0.6 + Math.sin(a * 2.3 + 1) * 0.4;
-  for (let i = 0; i < p.count; i++) {
-    if (Math.abs(s.getX(i) - OILED[0]) > 0.004) continue;
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x * 0.9 + 0.034, y + 0.085 + z * 0.13 + 0.007 * wave(z * 21 + y * 9)), broad = wave(r * 210 + z * 4), ring = r * (640 + 60 * wave(z * 5)) + broad * 2.4;
-    // Wide pale and dark bands with thin, near-black lines of uneven strength between them
-    const line = Math.max(0, wave(ring) * 1.15 - 0.42) * (0.5 + 0.5 * wave(z * 19 + r * 700)), k = clamp(0.8 + 0.2 * broad + 0.09 * wave(z * 33 + y * 610) - line * 0.95, 0.24, 1.15);
-    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k * lerp(0.82, 1.06, k), c.getZ(i) * k * lerp(0.75, 1.04, k));
-  }
-}
+/** Oiled walnut. Any smoother and rain stands on it in beads, which look like woodworm. */
+const OILED = wooden('walnut', 'oil', 1.1);
 
 /** The barrel points to -z and the origin is the top of the grip. The player mostly sees the left side, the top and the back. */
 export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponModel {
@@ -446,7 +435,7 @@ export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponM
     }
   }
   const root = new THREE.Group(), hand = new THREE.Group(), parts = id === 'mg' ? [body, slide] : id === 'shotgun' && !hands ? [body, slide] : [body, slide, mag, ...(handle ? [handle] : [])];
-  const [bodyGroup, slideGroup, magGroup = new THREE.Group(), handleGroup] = Sculpt.together(parts).map((g) => { if (near) grain(g); const mesh = new THREE.Mesh(g, m.model), o = new THREE.Group(); mesh.matrixAutoUpdate = false; o.add(mesh); return o; });
+  const [bodyGroup, slideGroup, magGroup = new THREE.Group(), handleGroup] = Sculpt.together(parts).map((g) => { const mesh = new THREE.Mesh(g, m.model), o = new THREE.Group(); mesh.matrixAutoUpdate = false; o.add(mesh); return o; });
   root.add(bodyGroup, magGroup, slideGroup); if (handleGroup) root.add(handleGroup);
   let counter: Counter | null = null, heat: THREE.Mesh | null = null, arms: WeaponModel['arms'] = null;
   if (hands && right) {

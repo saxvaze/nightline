@@ -4,6 +4,7 @@ import { bank, bar, belt, blanket, block, bolts, inside, iron, lettering, old, p
 import { hdr } from './materials';
 import { seeded } from './random';
 import { SURF, Sculpt, grid, outward, place, profile, tube, type Place, type Ring, type V3 } from './sculpt';
+import { OLD_WOOD, PAINTED, PLANED } from './timber';
 
 /**
  * Wrecks of an old war, in olive and rust, and what Orison has put up beside them, in white and blue. Nothing here drives
@@ -56,8 +57,8 @@ function petals(s: Sculpt, r: number, seed: number, n = 9, long = 0.16) {
 }
 /** Hand tool strapped to a hull: along z. */
 const TOOLS = {
-  shovel: (s: Sculpt, x: number, y: number, z: number, e: number) => { bar(s, SURF.wood, 0x7a5c3a, [x, y, z - 0.45], [x, y, z + 0.35], 0.017); s.add(sheet((u, v) => [(u - 0.5) * 0.2 * (1 - v ** 3 * 0.7), Math.sin(u * Math.PI) * 0.02, v * 0.28], 4, 4, 0.006), P, 0x4b4a44, { x, y, z: z + 0.35, rz: (-e * Math.PI) / 2 }, 50); },
-  axe: (s: Sculpt, x: number, y: number, z: number) => { bar(s, SURF.wood, 0x6d5030, [x, y, z - 0.4], [x, y, z + 0.4], 0.018); s.add(profile([[-0.05, -0.03], [0.04, -0.04], [0.06, 0.12], [-0.08, 0.13]], 0.03, { bevel: 0.008 }), P, 0x4a3a32, { x, y: y - 0.02, z: z - 0.36 }); },
+  shovel: (s: Sculpt, x: number, y: number, z: number, e: number) => { bar(s, PLANED, 0x7a5c3a, [x, y, z - 0.45], [x, y, z + 0.35], 0.017); s.add(sheet((u, v) => [(u - 0.5) * 0.2 * (1 - v ** 3 * 0.7), Math.sin(u * Math.PI) * 0.02, v * 0.28], 4, 4, 0.006), P, 0x4b4a44, { x, y, z: z + 0.35, rz: (-e * Math.PI) / 2 }, 50); },
+  axe: (s: Sculpt, x: number, y: number, z: number) => { bar(s, PLANED, 0x6d5030, [x, y, z - 0.4], [x, y, z + 0.4], 0.018); s.add(profile([[-0.05, -0.03], [0.04, -0.04], [0.06, 0.12], [-0.08, 0.13]], 0.03, { bevel: 0.008 }), P, 0x4a3a32, { x, y: y - 0.02, z: z - 0.36 }); },
   bar: (s: Sculpt, x: number, y: number, z: number) => bar(s, SURF.metal, 0x46403a, [x, y, z - 0.6], [x, y, z + 0.6], 0.015),
 };
 /** Riveted box for tools or blankets, with a lid and two catches on +x or -x. */
@@ -263,9 +264,9 @@ function lorry(s: Sculpt, rags: number, seed: number) {
   }
   s.box(P, shade(C, 0.6), 0, 2.0, -0.7, 1.7, 0.5, 0.02); bar(s, RUIN, 0x4a3b30, [w - 0.1, 1.0, -0.55], [w - 0.1, 2.62, -0.55], 0.055, 0.055, 12); bar(s, RUIN, 0x4a3b30, [w - 0.1, 2.6, -0.55], [w - 0.1, 2.74, -0.46], 0.05, 0.05, 12);
   // Bed: planks, drop sides with ribs, tailgate hanging
-  for (let i = 0; i < 9; i++) s.box(SURF.wood, shade(0x6a5a44, 0.7 + r() * 0.5), -w + 0.125 + i * 0.249, 1.1, 1.35, 0.24, 0.05, 3.7, { r: 0.006 }); for (let i = 0; i < 6; i++) s.box(WORN, 0x5e594e, 0, 1.03, -0.3 + i * 0.68, 2.2, 0.1, 0.07);
-  for (const e of [-1, 1]) { for (let i = 0; i < 3; i++) s.box(SURF.wood, shade(0x6f7654, 0.75 + r() * 0.4), e * w, 1.23 + i * 0.17, 1.35, 0.035, 0.155, 3.7, { r: 0.006 }); for (let i = 0; i < 7; i++) s.box(P, shade(C, 0.75), e * (w + 0.025), 1.38, -0.4 + i * 0.58, 0.03, 0.56, 0.06); s.box(P, C, e * w, 1.665, 1.35, 0.06, 0.035, 3.72); s.box(P, shade(C, 0.8), e * 0.98, 1.0, 3.1, 0.3, 0.34, 0.02); s.box(SURF.lens, 0x4a0c08, e * 0.98, 0.98, 3.22, 0.16, 0.08, 0.03); }
-  for (let i = 0; i < 3; i++) s.box(SURF.wood, shade(0x6f7654, 0.8 + r() * 0.3), 0, 1.23 + i * 0.17, -0.48, 2.2, 0.155, 0.035); inside(s, { y: 1.08, z: 3.22, rx: Math.PI - 0.12 }, () => { for (let i = 0; i < 3; i++) s.box(SURF.wood, shade(0x6f7654, 0.75 + r() * 0.4), 0, 0.12 + i * 0.17, 0, 2.2, 0.155, 0.035, { r: 0.006 }); for (const q of [-0.9, 0, 0.9]) s.box(P, shade(C, 0.75), q, 0.29, -0.03, 0.06, 0.54, 0.03); }); for (const e of [-1, 1]) rope(s, SURF.metal, 0x4a4038, [[e * w, 1.6, 3.2], [e * (w - 0.03), 1.2, 3.34], [e * (w - 0.05), 0.72, 3.3]], 0.009, 0.1, 4);
+  for (let i = 0; i < 9; i++) s.box(OLD_WOOD, shade(0x6a5a44, 0.7 + r() * 0.5), -w + 0.125 + i * 0.249, 1.1, 1.35, 0.24, 0.05, 3.7, { r: 0.006 }); for (let i = 0; i < 6; i++) s.box(WORN, 0x5e594e, 0, 1.03, -0.3 + i * 0.68, 2.2, 0.1, 0.07);
+  for (const e of [-1, 1]) { for (let i = 0; i < 3; i++) s.box(PAINTED, shade(0x6f7654, 0.75 + r() * 0.4), e * w, 1.23 + i * 0.17, 1.35, 0.035, 0.155, 3.7, { r: 0.006 }); for (let i = 0; i < 7; i++) s.box(P, shade(C, 0.75), e * (w + 0.025), 1.38, -0.4 + i * 0.58, 0.03, 0.56, 0.06); s.box(P, C, e * w, 1.665, 1.35, 0.06, 0.035, 3.72); s.box(P, shade(C, 0.8), e * 0.98, 1.0, 3.1, 0.3, 0.34, 0.02); s.box(SURF.lens, 0x4a0c08, e * 0.98, 0.98, 3.22, 0.16, 0.08, 0.03); }
+  for (let i = 0; i < 3; i++) s.box(PAINTED, shade(0x6f7654, 0.8 + r() * 0.3), 0, 1.23 + i * 0.17, -0.48, 2.2, 0.155, 0.035); inside(s, { y: 1.08, z: 3.22, rx: Math.PI - 0.12 }, () => { for (let i = 0; i < 3; i++) s.box(PAINTED, shade(0x6f7654, 0.75 + r() * 0.4), 0, 0.12 + i * 0.17, 0, 2.2, 0.155, 0.035, { r: 0.006 }); for (const q of [-0.9, 0, 0.9]) s.box(P, shade(C, 0.75), q, 0.29, -0.03, 0.06, 0.54, 0.03); }); for (const e of [-1, 1]) rope(s, SURF.metal, 0x4a4038, [[e * w, 1.6, 3.2], [e * (w - 0.03), 1.2, 3.34], [e * (w - 0.05), 0.72, 3.3]], 0.009, 0.1, 4);
   // Hoops and canvas
   const arch = (u: number, k = 1): [number, number] => { const a = Math.PI * u, c = Math.cos(a), n = Math.sin(a); return [-Math.sign(c) * Math.abs(c) ** 0.55 * w * k, 1.66 + Math.abs(n) ** 0.7 * 1.2 * k]; };
   for (let i = 0; i < 5; i++) { const q = -0.42 + i * 0.885, lean = rags > 0.5 ? (r() - 0.5) * 0.35 : 0; rope(s, P, shade(C, 0.7), Array.from({ length: 13 }, (_, j): V3 => { const [px, py] = arch(j / 12, 0.985); return [px, py, q + lean * (py - 1.66)]; }), 0.018, 0.14, 6); }
@@ -409,7 +410,7 @@ export function tent(s: Sculpt, x: number, z: number, ry: number) {
     warning(s, { x: 1.45, y: 1.35, z: -L - 0.03, ry: Math.PI }, 0.62, '前進基地 3', 'ORISON FORWARD', { kind: 'orison' });
     for (let i = 0; i < 3; i++) for (const e of [-1, 1]) { const q = -L + 0.1 + i * 2; blanket(s, [[e * 0.12, R - 0.11, q], [e * 0.95, R - 0.52, q], [e * 0.95, R - 0.52, q + 1.8], [e * 0.12, R - 0.11, q + 1.8]], 0.13, 80 + i * 2 + (e > 0 ? 1 : 0), { n: 9 }); }
     // Inside: matting, bunk, locker, lamp on a hook
-    for (let i = 0; i < 9; i++) s.box(SURF.wood, shade(0x6c5f4d, 0.8 + (i % 3) * 0.12), 0, 0.02, -2.55 + i * 0.64, 1.5, 0.03, 0.56, { r: 0.006 }); s.box(SURF.ripstop, 0x2c3f66, -1.62, 0.44, 1.2, 0.72, 0.05, 1.95, { r: 0.02 }); s.add(tube([[-0.9, 0.3, 0.05], [-0.6, 0.33, 0.09], [0.6, 0.32, 0.08], [0.9, 0.26, 0.05]] as Ring[], { seg: 12, square: 3, folds: 0.04 }), SURF.velvet, 0x5b6578, { x: -1.62, y: 0.5, z: 1.15, rx: Math.PI / 2 }, 70); for (const q of [0.35, 1.2, 2.05]) for (const f of [-1, 1]) bar(s, SURF.alu, 0x9aa3b0, [-1.62 + f * 0.34, 0.0, q + 0.1], [-1.62 - f * 0.34, 0.44, q + 0.1], 0.014, 0.014, 6);
+    for (let i = 0; i < 9; i++) s.box(OLD_WOOD, shade(0x6c5f4d, 0.8 + (i % 3) * 0.12), 0, 0.02, -2.55 + i * 0.64, 1.5, 0.03, 0.56, { r: 0.006 }); s.box(SURF.ripstop, 0x2c3f66, -1.62, 0.44, 1.2, 0.72, 0.05, 1.95, { r: 0.02 }); s.add(tube([[-0.9, 0.3, 0.05], [-0.6, 0.33, 0.09], [0.6, 0.32, 0.08], [0.9, 0.26, 0.05]] as Ring[], { seg: 12, square: 3, folds: 0.04 }), SURF.velvet, 0x5b6578, { x: -1.62, y: 0.5, z: 1.15, rx: Math.PI / 2 }, 70); for (const q of [0.35, 1.2, 2.05]) for (const f of [-1, 1]) bar(s, SURF.alu, 0x9aa3b0, [-1.62 + f * 0.34, 0.0, q + 0.1], [-1.62 - f * 0.34, 0.44, q + 0.1], 0.014, 0.014, 6);
     // Transit cases, one on the other: ribbed shells, latches, corner guards, a lamp that says they are locked
     for (const [y, h, seed] of [[0.29, 0.54, 1], [0.835, 0.53, 2]] as const) {
       s.box(SURF.armour, seed > 1 ? CLEAN : shade(CLEAN, 0.62), 1.7, y, 2.2, 0.58, h, 1.08, { r: 0.045 }); s.box(SURF.rubber, 0x0b0d11, 1.7, y + h * 0.18, 2.2, 0.592, 0.018, 1.092, { r: 0.004 });

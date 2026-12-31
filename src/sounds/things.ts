@@ -24,7 +24,7 @@ export const THINGS = {
   // The player's shot landing on somebody. `ping` is the head: a bell tuned to 2349 Hz, and nothing else may ring there.
   'body-plate-1': { secs: 0.2, gain: 0.44 }, 'body-plate-2': { secs: 0.22, gain: 0.44 }, 'body-cloth-1': { secs: 0.2, gain: 0.52 }, 'body-cloth-2': { secs: 0.24, gain: 0.52 }, 'body-glass-1': { secs: 0.22, gain: 0.46 },
   'body-glass-2': { secs: 0.24, gain: 0.46 }, 'body-metal-1': { secs: 0.24, gain: 0.4 }, 'body-metal-2': { secs: 0.28, gain: 0.4 }, 'body-head-1': { secs: 0.24, gain: 0.25 }, 'body-head-2': { secs: 0.24, gain: 0.25 },
-  'ping': { secs: 0.3, gain: 0.4 }, 'kill-1': { secs: 0.66, gain: 0.69 }, 'kill-2': { secs: 0.72, gain: 0.69 },
+  'ping': { secs: 0.3, gain: 0.4 }, 'kill-1': { secs: 0.56, gain: 0.69 }, 'kill-2': { secs: 0.6, gain: 0.69 },
   // The player.
   'hurt-1': { secs: 0.34, gain: 1.4 }, 'hurt-2': { secs: 0.36, gain: 1.4 }, 'heart': { secs: 0.24, gain: 1.6 }, 'whiz-1': { secs: 0.34, gain: 0.15 }, 'whiz-2': { secs: 0.34, gain: 0.15 }, 'drop-1': { secs: 0.32, gain: 1.1 },
   'drop-2': { secs: 0.3, gain: 1.1 }, 'land': { secs: 0.32, gain: 0.85 }, 'fall': { secs: 1.1, gain: 2.2, on: 'mountain valley' }, 'empty': { secs: 0.09, gain: 0.15 }, 'take-gun': { secs: 0.74, gain: 0.6 },
@@ -36,13 +36,13 @@ export const THINGS = {
   'step-moss-1': { secs: 0.3, gain: 0.79, on: 'cedar' }, 'step-moss-2': { secs: 0.3, gain: 0.79, on: 'cedar' }, 'step-moss-3': { secs: 0.3, gain: 0.79, on: 'cedar' }, 'step-moss-4': { secs: 0.3, gain: 0.79, on: 'cedar' },
   'step-moss-5': { secs: 0.3, gain: 0.79, on: 'cedar' },
   // Panels, menus and news.
-  'ui': { secs: 0.12, gain: 0.37 }, 'work': { secs: 0.09, gain: 0.39 }, 'accept': { secs: 0.42, gain: 0.79 }, 'objective': { secs: 1.6, gain: 0.46 }, 'radio': { secs: 0.12, gain: 0.26 },
+  'ui': { secs: 0.12, gain: 0.37 }, 'work': { secs: 0.09, gain: 0.39 }, 'accept': { secs: 0.42, gain: 0.79 }, 'radio': { secs: 0.12, gain: 0.26 },
   // Blasts.
   'explode': { secs: 1.9, gain: 3.2 }, 'big-blast': { secs: 2.9, gain: 3, on: 'range' },
   // Heard in some places only.
-  'clang-1': { secs: 0.36, gain: 0.49, on: 'city skyline' }, 'clang-2': { secs: 0.4, gain: 0.49, on: 'city skyline' }, 'charge': { secs: 0.64, gain: 0.19, on: 'skyline' }, 'shell': { secs: 0.95, gain: 0.37, on: 'valley' },
-  'door-1': { secs: 0.6, gain: 0.65, on: 'train' }, 'door-2': { secs: 0.62, gain: 0.65, on: 'train' }, 'jolt': { secs: 1.3, gain: 1.4, on: 'train' }, 'horn': { secs: 2.5, gain: 0.52, on: 'train skyline valley' },
-  'engine': { secs: 2.95, gain: 0.29, on: 'mountain' }, 'breaker': { secs: 2.8, gain: 1.4, on: 'valley' }, 'dial': { secs: 0.07, gain: 0.11, on: 'cedar' }, 'wail': { secs: 4.2, gain: 1, on: 'breakwater' },
+  'clang-1': { secs: 0.36, gain: 0.49, on: 'city skyline' }, 'clang-2': { secs: 0.4, gain: 0.49, on: 'city skyline' }, 'charge': { secs: 0.64, gain: 0.19, on: 'skyline' }, 'shell': { secs: 0.95, gain: 0.37, on: 'mountain' },
+  'door-1': { secs: 0.6, gain: 0.65, on: 'train' }, 'door-2': { secs: 0.62, gain: 0.65, on: 'train' }, 'jolt': { secs: 1.3, gain: 1.4, on: 'train' }, 'horn': { secs: 2.5, gain: 0.52, on: 'train skyline valley cedar breakwater' },
+  'engine': { secs: 2.95, gain: 0.29, on: 'mountain' }, 'breaker': { secs: 2.8, gain: 1.4, on: 'valley breakwater' }, 'dial': { secs: 0.07, gain: 0.11, on: 'cedar' }, 'wail': { secs: 4.2, gain: 1, on: 'breakwater' },
   // The proving ground and its launcher. A shutter hits its stop after 1.0 s going up and 0.86 s coming down.
   'slam-open': { secs: 1.5, gain: 0.85, on: 'range breakwater' }, 'slam-shut': { secs: 1.6, gain: 1.6, on: 'range breakwater' }, 'lamp-call': { secs: 0.58, gain: 1.2, on: 'range breakwater' },
   'gong-start': { secs: 2.6, gain: 2.4, on: 'range' }, 'gong-end': { secs: 2.2, gain: 1.3, on: 'range' }, 'load-open': { secs: 0.5, gain: 0.64, on: 'range' }, 'load-slide': { secs: 0.4, gain: 0.95, on: 'range' },

@@ -4,6 +4,7 @@ import { hdr, type Materials } from './materials';
 import { pick, seeded } from './random';
 import { SURF, Sculpt, place } from './sculpt';
 import { BAY, FLOOR } from './textures';
+import { OLD_WOOD, turned as turnShape } from './timber';
 
 /**
  * Relief on buildings: everything that stands out from the painted skin of a facade.
@@ -71,7 +72,7 @@ const dish = () => part('dish', (s) => {
 });
 
 const tank = () => part('tank', (s) => {
-  s.rod(SURF.wood, 0x5b4636, 0, 3.0, 0, 1.45, 2.6, { seg: 22 }); for (const y of [1.95, 2.6, 3.3, 4.0]) s.rod(SURF.metal, 0x3f434c, 0, y, 0, 1.475, 0.06, { seg: 22 });
+  s.rod(OLD_WOOD, 0x5b4636, 0, 3.0, 0, 1.45, 2.6, { seg: 22 }); for (const y of [1.95, 2.6, 3.3, 4.0]) s.rod(SURF.metal, 0x3f434c, 0, y, 0, 1.475, 0.06, { seg: 22 });
   s.add(new THREE.ConeGeometry(1.65, 0.8, 22), SURF.metal, 0x474b55, { y: 4.7 });
   for (const x of [-1, 1]) for (const z of [-1, 1]) { s.box(SURF.metal, 0x3a3d46, x * 0.95, 0.85, z * 0.95, 0.13, 1.7, 0.13); } for (const z of [-0.95, 0.95]) s.box(SURF.metal, 0x3a3d46, 0, 0.8, z, 2.4, 0.08, 0.06, { rz: 0.7 });
   s.box(SURF.metal, 0x3a3d46, 0, 1.66, 0, 2.7, 0.1, 2.7);
@@ -126,7 +127,7 @@ export function crane(b: Batcher, mats: Materials, x: number, y0: number, z: num
 
 /** Adds a roof's worth of machinery. */
 export function dressRoof(b: Batcher, small: Batcher, mats: Materials, x: number, y: number, z: number, w: number, d: number, seed: number) {
-  const r = seeded(seed), put = (g: THREE.BufferGeometry, px: number, pz: number, ry = 0) => small.put(mats.model, g.clone().applyMatrix4(place({ x: px, y, z: pz, ry })));
+  const r = seeded(seed), put = (g: THREE.BufferGeometry, px: number, pz: number, ry = 0) => small.put(mats.model, turnShape(g.clone(), place({ x: px, y, z: pz, ry })));
   if (r() < 0.65) put(tank(), x + w * 0.24, z - d * 0.2);
   put(plant(), x - w * 0.22, z + d * 0.2, r() < 0.5 ? 0 : Math.PI / 2);
   for (let i = 0; i < 3; i++) if (r() < 0.6) put(dish(), x + (r() - 0.5) * w * 0.8, z + (r() - 0.5) * d * 0.8, r() * 6);
@@ -149,7 +150,7 @@ export function dressFront(b: Batcher, small: Batcher, mats: Materials, f: Front
   };
   const put = (g: THREE.BufferGeometry, u: number, y: number, w: number, h: number, d: number) => {
     if (u - w / 2 < 0 || u + w / 2 > len || !free(u, y + h / 2, w, h, d, true)) return false;
-    small.put(mats.model, g.clone().applyMatrix4(place({ x: ox + ux * u, y, z: oz + uz * u, ry }))); return true;
+    small.put(mats.model, turnShape(g.clone(), place({ x: ox + ux * u, y, z: oz + uz * u, ry }))); return true;
   };
   const tint = new THREE.Color(f.tint), stone = tint.clone().multiplyScalar(0.95), dark = tint.clone().multiplyScalar(0.42), top = Math.min(f.h, 46);
   const bays = Math.floor(len / BAY), floors = Math.floor((top - f.base) / FLOOR), first = f.base ? 0 : 1, taken = new Set<string>();

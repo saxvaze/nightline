@@ -16,8 +16,6 @@ export class Input {
   lockless = false;
   /** Played with fingers: no mouse to capture. Set when a mission starts, by what it was started with. */
   touch = false;
-  /** The player's choice: the space bar shoots, as a click does. */
-  spaceFires = false;
   /** From the stick on the screen, -1 to 1: to the right, and forward. */
   moveX = 0;
   moveY = 0;
@@ -30,14 +28,15 @@ export class Input {
   private fresh = new Set<Action>();
   onLockLost: () => void = () => {};
 
-  constructor(private target: HTMLElement) {
+  /** `fires` asks for the player's choice: the space bar shoots, as a click does. Asked at every press, so no copy of the setting can be out of date. */
+  constructor(private target: HTMLElement, private fires: () => boolean) {
     addEventListener('keydown', (e) => {
-      const a = actionOf(e.code, this.spaceFires);
+      const a = actionOf(e.code, this.fires());
       if (!a || !this.active) return;
       e.preventDefault();
       if (!e.repeat) this.press(a);
     });
-    addEventListener('keyup', (e) => { const a = actionOf(e.code, this.spaceFires); if (a) this.release(a); });
+    addEventListener('keyup', (e) => { const a = actionOf(e.code, this.fires()); if (a) this.release(a); });
     addEventListener('mousemove', (e) => {
       if (!this.active || (!this.lockless && document.pointerLockElement !== this.target)) return;
       // Some browsers report one huge jump right after capture; drop it.

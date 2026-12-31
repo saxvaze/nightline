@@ -163,7 +163,7 @@ export class Sound {
   /** Browsers only allow sound after a click, so call this from one. */
   unlock() {
     if (this.ctx) { this.wake(); return; }
-    const c = (this.ctx = new AudioContext()); void this.fetched(['ui', 'objective']); // Heard before any mission has loaded
+    const c = (this.ctx = new AudioContext()); void this.fetched(['ui']); // Heard before any mission has loaded
     const limiter = c.createDynamicsCompressor();
     limiter.threshold.value = -10; limiter.ratio.value = 8;
     // The curve covers -1 to 1, so the sound goes in at a third and nothing up to 3 is cut
@@ -580,7 +580,6 @@ export class Sound {
   ui(good = true) { const o = this.out(undefined, 0.16); if (this.thing(o, 'ui', good ? 1 : 0.68)) return; this.tone(o, 'square', good ? 660 : 300, good ? 880 : 200, 0.05, 0.4); }
   /** A carriage door: the air lets go, the leaf runs, and it lands in its frame. */
   door() { const o = this.out(undefined, 0.42, { room: true }); if (this.thing(o, 'door', 0.96 + Math.random() * 0.08)) return; this.hiss(o, 0.09, 0.12, 'highpass', 2600, 3800); this.hiss(o, 0.46, 0.5, 'bandpass', 500, 1700, 1.5, 0.03); this.tone(o, 'sawtooth', 70, 110, 0.4, 0.14); this.tone(o, 'sine', 118, 52, 0.11, 0.55, 0.42); this.hiss(o, 0.035, 0.42, 'bandpass', 1300, 700, 1.6, 0.42); }
-  objective() { const o = this.out(undefined, 0.24); if (this.thing(o, 'objective')) return; [392, 587, 784].forEach((f, i) => this.tone(o, 'triangle', f, f, 0.24, 0.42, i * 0.09)); }
   jolt(power: number) { const o = this.out(undefined, 0.85 * power); if (this.thing(o, 'jolt', 0.92 + Math.random() * 0.16)) return; this.tone(o, 'sine', 78, 26, 0.5, 1.2); this.hiss(o, 0.35, 0.8, 'lowpass', 700, 90); this.tone(o, 'triangle', 340, 190, 0.3, 0.2, 0.04); this.hiss(o, 0.5, 0.2, 'bandpass', 3200, 2200, 9, 0.05); }
   /** A gust on its way: wind that climbs for `secs`, with a howl in it. */
   gale(secs: number) {

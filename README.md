@@ -102,13 +102,14 @@ Some missions have weapons of their own:
 Enemy fire is always red or orange, so you can tell who is shooting. The last shots of a magazine ring, higher with every round, so you hear that it is running out.
 
 ## Settings
-Mouse or look speed, field of view, volume, music, picture quality (Automatic, Low, Medium, High), inverted mouse, the spacebar for shooting and easier fights. **Show great shots** switches off the short slow-motion scene after a long headshot. **Shake** turns down the movement of the camera from running, the train and the wind. Use it if the game makes you feel sick. Phones and tablets also have button size, aim help and a mode that fires by itself.
+Mouse or look speed, field of view, volume, music, picture quality (Automatic, Low, Medium, High), inverted mouse, the spacebar for shooting and easier fights. **Headshot animation** is the short slow-motion scene after a long headshot: untick it and the game never stops for one. **Shake** turns down the movement of the camera from running, the train and the wind. Use it if the game makes you feel sick. Phones and tablets also have button size, aim help and a mode that fires by itself.
 
 ## Graphics
 Everything you see is generated in code: models, textures and signs. Nothing is downloaded during play. The only outside assets are the Chakra Petch font, and the sound, which was made with ElevenLabs: the voice of Paracetamol, every gun, hit, footstep, door, machine and storm, and the music. If a recording does not arrive, a sound made in code takes its place.
 
 - Lamps and the moon cast shadows, corners are darkened, and metal and glass mirror the place around them.
 - Wet streets and roofs reflect the city.
+- Wood has grain, knots, pores and worn paint, in six kinds: pine, weathered grey, oak, walnut, mahogany and painted boards. The seats of the train are woven cotton, and no two boards are the same.
 - Windows, bottles, lamps, screens and ice crack and break when shot. Other surfaces keep marks that fit what they are made of.
 - Enemies keep the marks of your shots too, and a badly hit drone smokes and drags a rotor. Armour, cloth, glass and metal each sound different when hit.
 - The sky over the city is full of traffic. You hear it pass, and it sparks and swerves when you shoot at it.

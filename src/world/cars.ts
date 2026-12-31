@@ -5,6 +5,7 @@ import { Model, Only, Opening, Role, bend, carMaterials, coat, cross, curve, dot
 import { hdr, type Materials } from './materials';
 import { lerp, seeded, smooth } from './random';
 import { SURF, Sculpt, tube, type Ring, type Surf, type V3 } from './sculpt';
+import { woven } from './timber';
 
 /** Original designs. The first three nod to 90s Japanese coupes and saloons; no real names or badges. */
 export type CarKind = 'coupe' | 'sedan' | 'hatch' | 'wedge' | 'van';
@@ -387,7 +388,7 @@ function wheelOf(kind: CarKind, r: number, fine: boolean): Model {
 
 /** Seats, dashboard and wheel: seen as dark shapes through the glass, against the lights on the far side of the street. */
 function interior(k: Kit) {
-  const { b, p, half, once, kind } = k, van = kind === 'van', wedge = kind === 'wedge', belt = b.top(0, p.wide[0][1]), cloth = coat(kind === 'sedan' ? SURF.leather : SURF.velvet, kind === 'sedan' ? 0x3b2f27 : kind === 'coupe' ? 0x1d1f25 : 0x23262d), trim = coat(SURF.polymer, 0x15171b);
+  const { b, p, half, once, kind } = k, van = kind === 'van', wedge = kind === 'wedge', belt = b.top(0, p.wide[0][1]), cloth = coat(kind === 'sedan' ? SURF.leather : woven('herringbone'), kind === 'sedan' ? 0x3b2f27 : kind === 'coupe' ? 0x1d1f25 : 0x23262d), trim = coat(SURF.polymer, 0x15171b);
   const head = Math.max(...p.roof.map((q) => q[1])) - (van ? 0.42 : 0.13), dash = p.screen[1] - (van ? -0.1 : wedge ? 0.05 : 0.02) + 0.22, wide = b.wide(dash) - 0.13;
   // Door cards and the ledge under the glass
   const u0 = b.uAt(dash + 0.35), u1 = b.uAt(p.rearScreen[0] + 0.25);

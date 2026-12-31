@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { seeded } from './random';
 import { SURF, Sculpt, grid, outward, place, sides, swell, type Place, type Surf, type V3 } from './sculpt';
+import { turned } from './timber';
 import { JP, LATIN, canvas } from './textures';
 
 /** Tools for big steel things: welded hulls, bent sheet, lattices, chains, painted words. Used by army.ts and powerStation.ts. */
@@ -167,7 +168,7 @@ export const wobble = (seed: number) => { const r = seeded(seed), a = [r() * 9, 
 
 // ---- Added for the power station -----------------------------------------------------------------------------------
 /** Puts a finished shape (with colours and surfaces) in as it is, in the space that is set now. */
-export function splice(s: Sculpt, g: THREE.BufferGeometry) { if (s.base) g.applyMatrix4(s.base); (s as unknown as { parts: THREE.BufferGeometry[] }).parts.push(g); }
+export function splice(s: Sculpt, g: THREE.BufferGeometry) { if (s.base) turned(g, s.base); (s as unknown as { parts: THREE.BufferGeometry[] }).parts.push(g); }
 /** Moves every point of what `f` draws, for steel that was bent after it was made. Long pieces need points along their length. */
 export function bent(s: Sculpt, f: (q: Sculpt) => void, move: (p: THREE.Vector3) => void) {
   const q = new Sculpt(); f(q); const g = q.merge(), p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), t = new THREE.Vector3(), e = 0.004;

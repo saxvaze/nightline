@@ -35,6 +35,12 @@ describe('everything else that is recorded', () => {
     expect(worldFor('range')).toContain('slam-shut'); expect(worldFor('city')).not.toContain('slam-shut'); expect(worldFor('cedar')).toContain('step-moss-1'); expect(worldFor('train')).toContain('loop-rail'); expect(worldFor('valley')).toContain('wood-river');
     for (const map of maps) for (const id of ['foe-guard-1', 'ping', 'music-calm', 'music-fight', 'explode'] as World[]) expect(worldFor(map), map).toContain(id);
   });
+  it('is loaded wherever a mission plays it', () => {
+    const files = import.meta.glob('../src/missions/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const places: Record<string, string[]> = { skyline: ['skyline'], northbound: ['train'], whiteout: ['mountain'], treeline: ['valley'], longshot: ['cedar'], breakwater: ['breakwater'], deadDrop: ['city'], provingGround: ['range'] };
+    for (const [name, maps] of Object.entries(places)) for (const [, id] of files[`../src/missions/${name}.ts`].matchAll(/g\.play\('(horn|engine|breaker)'\)/g)) for (const map of maps) expect(on(id as Thing) ?? [map], `${id} in ${name}`).toContain(map);
+    expect(on('shell')).toContain('mountain'); // The shelling of Treeline comes before the fall, up on the terrace of Whiteout
+  });
   it('keeps short what comes again and again', () => {
     for (const id of Object.keys(THINGS) as Thing[]) if (/^(step|hit|body|foe|whiz)-?/.test(id)) expect(THINGS[id].secs, id).toBeLessThan(0.4);
     for (const id of ['ui', 'work', 'empty', 'dial'] as Thing[]) expect(THINGS[id].secs, id).toBeLessThan(0.15);

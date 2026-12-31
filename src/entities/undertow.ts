@@ -5,6 +5,7 @@ import { SURF, tube, type Ring, type Surf } from '../world/sculpt';
 import type { Hold, Solid } from './hands';
 import type { Bench } from './meridian';
 import { RELOADS, type Fingers } from './reload';
+import { timber } from '../world/timber';
 
 /**
  * The Undertow: made to throw a line from ship to ship, and rebuilt for something heavier. Navy steel, bronze and teak,
@@ -12,8 +13,8 @@ import { RELOADS, type Fingers } from './reload';
  */
 const { steel, alu, armour, rubber, glow } = SURF;
 /** Oiled wood, the same as on the shotgun: `grain` in `weapons.ts` draws its lines. */
-const TEAK_WOOD: Surf = [0.725, 0, 0, 1.1];
-const NAVY = 0x2a3f5c, DEEP = 0x1c2b40, STEEL = 0x98a1b0, GUN = 0x59616e, DARK = 0x3d444f, SOFT = 0x24282f, BLACK = 0x0b0d10, BRONZE = 0xb08546, TEAK = 0x9a6a3c;
+const TEAK_WOOD: Surf = timber('mahogany', 'oil', 1.1);
+const NAVY = 0x2a3f5c, DEEP = 0x1c2b40, STEEL = 0x98a1b0, GUN = 0x59616e, DARK = 0x3d444f, SOFT = 0x24282f, BLACK = 0x0b0d10, BRONZE = 0xb08546, TEAK = 0x70482a;
 const LEFT = -Math.PI / 2, BORE = 0.03, TAU = Math.PI * 2, S = 0.106;
 
 export function undertow(b: Bench): { muzzle: THREE.Vector3; sight: number; heat: THREE.BufferGeometry; right: [Hold, Solid[]] | null; left: Partial<Record<Fingers, [Hold, Solid[]]>> } {

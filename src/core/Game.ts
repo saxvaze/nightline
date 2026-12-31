@@ -185,7 +185,7 @@ export class Game {
 
     this.runner = new MissionRunner<Game>(def, this, {
       onCheckpoint: (i) => save.saveProgress({ missionId: def.id, checkpoint: i, ...this.player.save() }),
-      onObjective: (text) => { this.detail = ''; this.title = text; hud.objective(text); sound.objective(); },
+      onObjective: (text) => { this.detail = ''; this.title = text; hud.objective(text); },
       onTravel: () => { this.over = 'away'; },
       onComplete: () => { this.endIn = 2.4; },
     });

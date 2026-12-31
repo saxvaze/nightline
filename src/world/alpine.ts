@@ -3,6 +3,7 @@ import { hdr } from './materials';
 import { DETAIL } from './detail';
 import { lerp, seeded, smooth } from './random';
 import { SURF, Sculpt, grid, outward, place, profile, swell, tube, type Ring, type Surf, type V3 } from './sculpt';
+import { OILED_OAK, OILED_RED, OLD_WOOD, PAINTED, PLANED, woven } from './timber';
 
 /** Things that stand in the snow on the mountain. Like props.ts: each fills the solid box it is given, `x`/`z` is the middle, `y` 0 the ground. */
 type RGB = THREE.ColorRepresentation;
@@ -139,8 +140,8 @@ export function icicle(s: Sculpt, x: number, y: number, z: number, l: number, r:
 export function snowFence(s: Sculpt, x: number, z: number, turned: boolean, seed: number) {
   const r = seeded(seed + 40);
   stand(s, x, z, turned ? Math.PI / 2 : 0, () => {
-    for (let i = 0; i < 17; i++) s.box(SURF.wood, new THREE.Color(0x6b4a34).multiplyScalar(0.7 + r() * 0.55), -1.44 + i * 0.18, 0.6 + (r() - 0.5) * 0.05, 0.02, 0.1, 1.16, 0.03, { r: 0.008, rz: (r() - 0.5) * 0.05 });
-    for (const y of [0.42, 0.98]) s.box(SURF.wood, 0x4a3324, 0, y, 0.055, 3, 0.09, 0.05, { r: 0.012 });
+    for (let i = 0; i < 17; i++) s.box(OLD_WOOD, new THREE.Color(0x6b4a34).multiplyScalar(0.7 + r() * 0.55), -1.44 + i * 0.18, 0.6 + (r() - 0.5) * 0.05, 0.02, 0.1, 1.16, 0.03, { r: 0.008, rz: (r() - 0.5) * 0.05 });
+    for (const y of [0.42, 0.98]) s.box(OLD_WOOD, 0x4a3324, 0, y, 0.055, 3, 0.09, 0.05, { r: 0.012 });
     for (const e of [-1.35, 0, 1.35]) { s.rod(SURF.metal, 0x59616e, e, 0.62, 0.1, 0.03, 1.3, { seg: 8 }); s.box(SNOW, WHITE, e, 1.28, 0.1, 0.1, 0.05, 0.1, { r: 0.02 }); }
     for (let i = 0; i < 6; i++) s.box(SNOW, WHITE, -1.25 + i * 0.5, 1.19, 0.03, 0.42, 0.05, 0.1, { r: 0.022 });
     // The bank behind it, high enough to stop a bullet
@@ -239,8 +240,8 @@ export function woodPile(s: Sculpt, x: number, z: number, w: number, h: number, 
       s.rod(SURF.wood, new THREE.Color(0x4a3426).multiplyScalar(0.7 + r() * 0.6), lx, y, 0, k, long, { axis: 'z', seg: 12 });
       for (const e of [-1, 1]) { const c = 0.7 + r() * 0.5; s.rod(SURF.wood, new THREE.Color(0xb08a5a).multiplyScalar(c), lx, y, e * long * 0.5, k * 0.88, 0.012, { axis: 'z', seg: 12 }); if (!DETAIL.lite) s.rod(SURF.wood, new THREE.Color(0x8a6238).multiplyScalar(c), lx + (r() - 0.5) * 0.03, y + (r() - 0.5) * 0.03, e * (long * 0.5 + 0.004), k * 0.4, 0.012, { axis: 'z', seg: 10 }); } // Cut ends, darker at the heart
     }
-    for (const e of [-1, 1]) s.box(SURF.wood, 0x3a281d, e * (L / 2 + 0.02), h / 2, 0, 0.08, h, 0.1, { r: 0.012 });
-    snowCap(s, 0, h - 0.12, 0, L + 0.06, D + 0.04, 0.2, seed); for (const e of [-1, 1]) { s.box(SURF.wood, 0x2f2119, e * L * 0.32, 0.05, 0, 0.14, 0.12, D * 0.96, { r: 0.02 }); drift(s, 0, e * D * 0.55, L * 0.42, 0.3, 0.17); }
+    for (const e of [-1, 1]) s.box(OLD_WOOD, 0x3a281d, e * (L / 2 + 0.02), h / 2, 0, 0.08, h, 0.1, { r: 0.012 });
+    snowCap(s, 0, h - 0.12, 0, L + 0.06, D + 0.04, 0.2, seed); for (const e of [-1, 1]) { s.box(OLD_WOOD, 0x2f2119, e * L * 0.32, 0.05, 0, 0.14, 0.12, D * 0.96, { r: 0.02 }); drift(s, 0, e * D * 0.55, L * 0.42, 0.3, 0.17); }
   });
 }
 
@@ -266,11 +267,11 @@ export function boat(s: Sculpt, x: number, z: number, ry: number) {
     const at = (t: number, q: number, off: number, e: number): V3 => { const a = Math.min(1, q) * 1.5707, w = half(t); return [e * (Math.cos(a) ** 0.8 * w + off * Math.cos(a)), Math.sin(a) ** 0.72 * tall(t) + off * Math.sin(a), (t - 0.5) * L]; };
     for (const e of [-1, 1]) for (let p = 0; p < planks; p++) {
       const q0 = p / planks, q1 = (p + 1) / planks + 0.012, rows = Array.from({ length: N + 1 }, (_, i) => { const t = i / N; return [at(t, q0, 0.03, e), at(t, (q0 + q1) / 2, 0.02, e), at(t, Math.min(1, q1), 0.004, e), at(t, Math.min(1, q1), -0.02, e), at(t, q0, 0.004, e)]; });
-      s.add(outward(grid(rows, { ring: true, caps: true }), [e * 0.1, 0.1, 0]), SURF.wood, new THREE.Color(p === 0 ? 0xc3b48e : 0x3b6d70).multiplyScalar(0.86 + ((p * 7 + 3) % 5) * 0.06), {}, 34);
+      s.add(outward(grid(rows, { ring: true, caps: true }), [e * 0.1, 0.1, 0]), PAINTED, new THREE.Color(p === 0 ? 0xc3b48e : 0x3b6d70).multiplyScalar(0.86 + ((p * 7 + 3) % 5) * 0.06), {}, 34);
     }
-    const stern = Array.from({ length: 13 }, (_, j) => { const [px, py] = at(1, Math.min(1, j < 7 ? j / 6 : (12 - j) / 6), 0, j < 7 ? 1 : -1); return new THREE.Vector2(px, py); }), board = new THREE.ExtrudeGeometry(new THREE.Shape(stern), { depth: 0.05, bevelEnabled: false }); s.add(board, SURF.wood, 0x6b4a34, { z: L / 2 - 0.05 });
-    s.limb(SURF.wood, 0x6b4a34, [0, -0.02, -L / 2 - 0.02], [0, 0.95, -L / 2 - 0.01], [[0, 0.05, 0.07], [1, 0.045, 0.06]], { seg: 10, smooth: 1 }); // The stem the planks run into
-    const keel = Array.from({ length: 9 }, (_, i): Ring => [(i / 8 - 0.5) * L * 0.99, 0.028, 0.045]); s.add(tube(keel, { seg: 8, square: 5 }), SURF.wood, 0x6b4a34, { rx: Math.PI / 2, y: 0.88 });
+    const stern = Array.from({ length: 13 }, (_, j) => { const [px, py] = at(1, Math.min(1, j < 7 ? j / 6 : (12 - j) / 6), 0, j < 7 ? 1 : -1); return new THREE.Vector2(px, py); }), board = new THREE.ExtrudeGeometry(new THREE.Shape(stern), { depth: 0.05, bevelEnabled: false }); s.add(board, PLANED, 0x6b4a34, { z: L / 2 - 0.05 });
+    s.limb(PLANED, 0x6b4a34, [0, -0.02, -L / 2 - 0.02], [0, 0.95, -L / 2 - 0.01], [[0, 0.05, 0.07], [1, 0.045, 0.06]], { seg: 10, smooth: 1 }); // The stem the planks run into
+    const keel = Array.from({ length: 9 }, (_, i): Ring => [(i / 8 - 0.5) * L * 0.99, 0.028, 0.045]); s.add(tube(keel, { seg: 8, square: 5 }), PLANED, 0x6b4a34, { rx: Math.PI / 2, y: 0.88 });
     // Snow lies over the back of it and thins out down the planks
     const rows = Array.from({ length: 17 }, (_, i) => { const t = 0.05 + (i / 16) * 0.9, end = Math.sin((i / 16) * Math.PI) ** 0.4, wob = Math.sin(t * 19) * 0.03 + Math.sin(t * 43) * 0.015; return Array.from({ length: 13 }, (_, j): V3 => { const v = (j / 12) * 2 - 1, e = Math.sign(v) || 1, q = 1 - Math.abs(v) * (0.36 + wob), thick = Math.abs(v) > 0.99 ? -0.02 : 0.045 + 0.10 * (1 - v * v) ** 0.6 * end * (1 + wob * 4); return at(t, q, thick, e); }); });
     for (const i of [0, 16]) for (const p of rows[i]) p[1] -= 0.09; s.add(outward(grid(rows), [0, 0, 0]), SNOW, WHITE, {}, 80); for (const e of [-1, 1]) drift(s, e * 0.72, 0.1, 0.42, 1.8, 0.27);
@@ -279,7 +280,7 @@ export function boat(s: Sculpt, x: number, z: number, ry: number) {
 
 /** Wooden pole with an enamel lamp shade on an arm. The bulb itself is drawn elsewhere, because it is switched. */
 export function lampPole(s: Sculpt, x: number, z: number, arm: number, h = 4.4) {
-  s.rod(SURF.wood, 0x3d2c22, x, h / 2, z, 0.1, h, { top: 0.075, seg: 9 }); s.box(SURF.wood, 0x35261d, x, h - 0.35, z, 1.1, 0.09, 0.09, { r: 0.02 }); for (const e of [-0.48, 0.48]) { s.rod(SURF.glass, 0x3c6b66, x + e, h - 0.24, z, 0.045, 0.13, { top: 0.03, seg: 10 }); }
+  s.rod(OLD_WOOD, 0x3d2c22, x, h / 2, z, 0.1, h, { top: 0.075, seg: 9 }); s.box(OLD_WOOD, 0x35261d, x, h - 0.35, z, 1.1, 0.09, 0.09, { r: 0.02 }); for (const e of [-0.48, 0.48]) { s.rod(SURF.glass, 0x3c6b66, x + e, h - 0.24, z, 0.045, 0.13, { top: 0.03, seg: 10 }); }
   const ax = x + Math.cos(arm) * 0.62, az = z + Math.sin(arm) * 0.62; s.limb(SURF.metal, 0x3a404a, [x, h - 0.95, z], [ax, h - 0.72, az], [[0, 0.02, 0.02], [0.5, 0.02, 0.02], [1, 0.02, 0.02]], { seg: 7, smooth: 1 });
   s.rod(SURF.paint, 0x2f5548, ax, h - 0.82, az, 0.27, 0.16, { top: 0.06, seg: 18 }); s.rod(SURF.satin, 0xd9dde0, ax, h - 0.905, az, 0.25, 0.01, { seg: 18 }); s.rod(SNOW, WHITE, ax, h - 0.71, az, 0.17, 0.08, { top: 0.07, seg: 12 }); s.rod(SNOW, WHITE, x, h + 0.03, z, 0.1, 0.09, { top: 0.04, seg: 9 });
   drift(s, x + 0.15, z + 0.1, 0.55, 0.45, 0.22); s.bake({ ground: true });
@@ -328,12 +329,12 @@ export function logWall(s: Sculpt, x: number, z: number, alongZ: boolean, len: n
   s.base = place({ x, z, ry: alongZ ? -Math.PI / 2 : 0 });
   for (let i = 0; i < n; i++) {
     const y = q + i * q * 1.86, c = new THREE.Color(0x5b3f2c).multiplyScalar(0.72 + r() * 0.42);
-    for (const [a, b] of parts.filter(([, , y0, y1]) => y > y0 && y < y1)) { const out0 = a === 0 ? 0.26 + r() * 0.08 : 0, out1 = b === len ? 0.26 + r() * 0.08 : 0; s.rod(SURF.wood, c, (a + b) / 2 + (out1 - out0) / 2, y, 0, q, b - a + out0 + out1, { axis: 'x', seg: 10 }); }
+    for (const [a, b] of parts.filter(([, , y0, y1]) => y > y0 && y < y1)) { const out0 = a === 0 ? 0.26 + r() * 0.08 : 0, out1 = b === len ? 0.26 + r() * 0.08 : 0; s.rod(PLANED, c, (a + b) / 2 + (out1 - out0) / 2, y, 0, q, b - a + out0 + out1, { axis: 'x', seg: 10 }); }
     for (const [a, b] of parts.filter(([, , y0, y1]) => y > y0 && y < y1)) s.box(SURF.wood, 0x9a8a72, (a + b) / 2, y + q * 0.93, 0, b - a, 0.05, 0.16, { r: 0.01 });
   }
   for (const [a, b, y0, y1] of gaps) {
     const c = 0x2f4d46; for (const e of [a, b]) s.box(SURF.satin, c, e, (y0 + y1) / 2, 0, 0.12, y1 - y0 + 0.12, 0.42, { r: 0.02 }); s.box(SURF.satin, c, (a + b) / 2, y1 + 0.03, 0, b - a + 0.3, 0.13, 0.44, { r: 0.02 });
-    if (y0 > 0) { s.box(SURF.satin, c, (a + b) / 2, y0, 0, b - a + 0.3, 0.09, 0.5, { r: 0.02 }); for (const e of [-1, 1]) { const px = e < 0 ? a - (b - a) * 0.27 : b + (b - a) * 0.27; for (let k = 0; k < 4; k++) s.box(SURF.wood, new THREE.Color(0x3c6157).multiplyScalar(0.85 + r() * 0.3), px + (k - 1.5) * (b - a) * 0.118, (y0 + y1) / 2, out * 0.19, (b - a) * 0.11, y1 - y0, 0.03, { r: 0.006 }); s.box(SURF.wood, 0x2c4a42, px, (y0 + y1) / 2 + 0.25, out * 0.215, (b - a) * 0.47, 0.07, 0.03, { r: 0.006 }); } s.box(SNOW, WHITE, (a + b) / 2, y0 + 0.07, out * 0.12, b - a, 0.06, 0.22, { r: 0.025 }); }
+    if (y0 > 0) { s.box(SURF.satin, c, (a + b) / 2, y0, 0, b - a + 0.3, 0.09, 0.5, { r: 0.02 }); for (const e of [-1, 1]) { const px = e < 0 ? a - (b - a) * 0.27 : b + (b - a) * 0.27; for (let k = 0; k < 4; k++) s.box(PAINTED, new THREE.Color(0x3c6157).multiplyScalar(0.85 + r() * 0.3), px + (k - 1.5) * (b - a) * 0.118, (y0 + y1) / 2, out * 0.19, (b - a) * 0.11, y1 - y0, 0.03, { r: 0.006 }); s.box(PAINTED, 0x2c4a42, px, (y0 + y1) / 2 + 0.25, out * 0.215, (b - a) * 0.47, 0.07, 0.03, { r: 0.006 }); } s.box(SNOW, WHITE, (a + b) / 2, y0 + 0.07, out * 0.12, b - a, 0.06, 0.22, { r: 0.025 }); }
   }
   s.base = old; s.bake();
 }
@@ -390,7 +391,7 @@ export function racks(s: Sculpt, x: number, z: number, turned: boolean, len: num
 export function desk(s: Sculpt, x: number, z: number, turned: boolean, len: number, seed: number) {
   const r = seeded(seed + 33);
   stand(s, x, z, turned ? Math.PI / 2 : 0, () => {
-    s.box(SURF.wood, 0x6b4a32, 0, 0.75, 0, len, 0.05, 0.8, { r: 0.012 }); for (const e of [-1, 1]) { s.box(SURF.wood, 0x4a3324, e * (len / 2 - 0.3), 0.37, 0, 0.5, 0.72, 0.7, { r: 0.012 }); for (let i = 0; i < 3; i++) for (const f of [-1, 1]) { s.box(SURF.wood, 0x5d4030, e * (len / 2 - 0.3), 0.16 + i * 0.22, f * 0.355, 0.44, 0.19, 0.02, { r: 0.008 }); s.box(SURF.metal, 0xa8926a, e * (len / 2 - 0.3), 0.16 + i * 0.22, f * 0.372, 0.12, 0.02, 0.02, { r: 0.006 }); } }
+    s.box(OILED_OAK, 0x6b4a32, 0, 0.75, 0, len, 0.05, 0.8, { r: 0.012 }); for (const e of [-1, 1]) { s.box(OILED_OAK, 0x4a3324, e * (len / 2 - 0.3), 0.37, 0, 0.5, 0.72, 0.7, { r: 0.012 }); for (let i = 0; i < 3; i++) for (const f of [-1, 1]) { s.box(OILED_OAK, 0x5d4030, e * (len / 2 - 0.3), 0.16 + i * 0.22, f * 0.355, 0.44, 0.19, 0.02, { r: 0.008 }); s.box(SURF.metal, 0xa8926a, e * (len / 2 - 0.3), 0.16 + i * 0.22, f * 0.372, 0.12, 0.02, 0.02, { r: 0.006 }); } }
     for (let i = 0; i < 5; i++) s.box(SURF.cloth, pickPaper(r), (r() - 0.5) * (len - 0.5), 0.782 + i * 0.002, (r() - 0.5) * 0.4, 0.21, 0.004, 0.297, { r: 0.001, ry: r() * 1.4 }); s.rod(SURF.paint, 0xd9dde0, len * 0.2, 0.83, 0.2, 0.04, 0.1, { seg: 14 });
     const lx = -len / 2 + 0.4; s.rod(SURF.satin, 0x1d2027, lx, 0.79, -0.15, 0.09, 0.025, { seg: 16 }); s.limb(SURF.metal, 0x8a7a54, [lx, 0.8, -0.15], [lx + 0.08, 1.16, -0.1], [[0, 0.01, 0.01], [1, 0.01, 0.01]], { seg: 6, smooth: 1 }); s.rod(SURF.paint, 0x2f5548, lx + 0.12, 1.16, -0.06, 0.11, 0.1, { top: 0.04, seg: 16 }); s.rod(SURF.glow, hdr('#ffc27a', 2.4), lx + 0.12, 1.112, -0.06, 0.08, 0.01, { seg: 14 });
   });
@@ -444,10 +445,10 @@ const tint = (c: Paint, k: number) => new THREE.Color(c).multiplyScalar(k);
 const wall = (s: Sculpt, x: number, z: number, ry: number, f: () => void) => stand(s, x, z, ry, f, 0.02);
 
 /** Floorboards, wall boards or ceiling: planks of different lengths and shades. `flat` lies, `x` and `z` stand up along that axis. */
-export function planks(s: Sculpt, way: 'flat' | 'x' | 'z', x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, wide: number, color: Paint, seed: number) {
+export function planks(s: Sculpt, way: 'flat' | 'x' | 'z', x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, wide: number, color: Paint, seed: number, wood = PLANED) {
   const r = seeded(seed + 301), was = s.plain; s.plain = true;
-  if (way === 'flat') for (let x = x0; x < x1 - 0.02; x += wide) for (let z = z0 - r() * 2; z < z1 - 0.02; ) { const l = 2.2 + r() * 1.9, a = Math.max(z, z0), e = Math.min(z + l, z1), w = Math.min(wide, x1 - x); if (e - a > 0.05) s.box(SURF.wood, tint(color, 0.72 + r() * 0.5), x + w / 2, (y0 + y1) / 2 + (r() - 0.5) * 0.004, (a + e) / 2, w - 0.012, y1 - y0, e - a - 0.01); z += l; }
-  else for (let t = way === 'x' ? x0 : z0; t < (way === 'x' ? x1 : z1) - 0.02; t += wide) { const w = Math.min(wide, (way === 'x' ? x1 : z1) - t), c = tint(color, 0.76 + r() * 0.42); if (way === 'x') s.box(SURF.wood, c, t + w / 2, (y0 + y1) / 2, (z0 + z1) / 2, w - 0.01, y1 - y0, z1 - z0); else s.box(SURF.wood, c, (x0 + x1) / 2, (y0 + y1) / 2, t + w / 2, x1 - x0, y1 - y0, w - 0.01); }
+  if (way === 'flat') for (let x = x0; x < x1 - 0.02; x += wide) for (let z = z0 - r() * 2; z < z1 - 0.02; ) { const l = 2.2 + r() * 1.9, a = Math.max(z, z0), e = Math.min(z + l, z1), w = Math.min(wide, x1 - x); if (e - a > 0.05) s.box(wood, tint(color, 0.72 + r() * 0.5), x + w / 2, (y0 + y1) / 2 + (r() - 0.5) * 0.004, (a + e) / 2, w - 0.012, y1 - y0, e - a - 0.01); z += l; }
+  else for (let t = way === 'x' ? x0 : z0; t < (way === 'x' ? x1 : z1) - 0.02; t += wide) { const w = Math.min(wide, (way === 'x' ? x1 : z1) - t), c = tint(color, 0.76 + r() * 0.42); if (way === 'x') s.box(wood, c, t + w / 2, (y0 + y1) / 2, (z0 + z1) / 2, w - 0.01, y1 - y0, z1 - z0); else s.box(wood, c, (x0 + x1) / 2, (y0 + y1) / 2, t + w / 2, x1 - x0, y1 - y0, w - 0.01); }
   s.plain = was;
 }
 
@@ -466,7 +467,7 @@ export function snowRoof(s: Sculpt, x: number, y: number, z: number, w: number, 
 export function skiRack(s: Sculpt, x: number, z: number, ry: number, n: number, seed: number) {
   const r = seeded(seed + 80);
   wall(s, x, z, ry, () => {
-    for (const y of [0.32, 1.32]) s.box(SURF.wood, 0x4a382a, 0, y, 0.05, n * 0.34 + 0.2, 0.09, 0.05, { r: 0.012 });
+    for (const y of [0.32, 1.32]) s.box(OILED_OAK, 0x4a382a, 0, y, 0.05, n * 0.34 + 0.2, 0.09, 0.05, { r: 0.012 });
     for (let i = 0; i < n; i++) for (const e of [-1, 1]) {
       const lx = (i - (n - 1) / 2) * 0.34 + e * 0.045, c = [0xb23a2e, 0x2f5a70, 0xc9b27a, 0x3d6a55][Math.floor(r() * 4 + i) % 4], tall = 1.78 + r() * 0.1;
       s.add(profile([[0.2, 0.02], [0.212, 0.02], [0.125, tall - 0.16], [0.15, tall - 0.05], [0.2, tall], [0.19, tall + 0.012], [0.138, tall - 0.04], [0.112, tall - 0.16]], 0.072, { bevel: 0.003, round: 0.004 }), SURF.paint, c, { x: lx }); s.box(SURF.metal, 0x9aa1ad, lx, 0.82, 0.185, 0.066, 0.13, 0.045, { r: 0.01, rx: -0.05 }); s.box(SURF.webbing, 0x1d2027, lx, 0.93, 0.19, 0.07, 0.03, 0.05, { r: 0.008 });
@@ -479,7 +480,7 @@ export function skiRack(s: Sculpt, x: number, z: number, ry: number, n: number, 
 export function coats(s: Sculpt, x: number, z: number, ry: number, colors: Paint[], seed: number) {
   const r = seeded(seed + 90), n = colors.length;
   wall(s, x, z, ry, () => {
-    s.box(SURF.wood, 0x5a4330, 0, 1.78, 0.025, n * 0.42 + 0.16, 0.12, 0.04, { r: 0.01 });
+    s.box(OILED_OAK, 0x5a4330, 0, 1.78, 0.025, n * 0.42 + 0.16, 0.12, 0.04, { r: 0.01 });
     colors.forEach((c, i) => {
       const lx = (i - (n - 1) / 2) * 0.42, long = 0.95 + r() * 0.25, lean = (r() - 0.5) * 0.06; s.limb(SURF.metal, 0xb09a62, [lx, 1.78, 0.04], [lx, 1.8, 0.12], [[0, 0.009, 0.009], [1, 0.007, 0.007]], { seg: 6, smooth: 1 });
       s.add(tube([[-long, 0.2, 0.09, lean], [-long * 0.6, 0.19, 0.085, lean * 0.5], [-0.32, 0.18, 0.08], [-0.12, 0.17, 0.075], [-0.03, 0.09, 0.055], [0.02, 0.05, 0.04]] as Ring[], { seg: 20, folds: 0.028, seed: seed + i }), SURF.cloth, c, { x: lx, y: 1.76, z: 0.13 }, 70);
@@ -494,9 +495,9 @@ export function coats(s: Sculpt, x: number, z: number, ry: number, colors: Paint
 export function shelves(s: Sculpt, x: number, z: number, ry: number, w: number, list: [y: number, what: 'tins' | 'books' | 'gear'][], seed: number, sides = false) {
   const r = seeded(seed + 110);
   wall(s, x, z, ry, () => {
-    if (sides) { for (const e of [-1, 1]) s.box(SURF.wood, 0x4f3b2b, e * (w / 2), (list[list.length - 1][0] + 0.4) / 2, 0.15, 0.035, list[list.length - 1][0] + 0.4, 0.3, { r: 0.008 }); s.box(SURF.wood, 0x4f3b2b, 0, list[list.length - 1][0] + 0.4, 0.15, w + 0.06, 0.035, 0.32, { r: 0.008 }); }
+    if (sides) { for (const e of [-1, 1]) s.box(OILED_OAK, 0x4f3b2b, e * (w / 2), (list[list.length - 1][0] + 0.4) / 2, 0.15, 0.035, list[list.length - 1][0] + 0.4, 0.3, { r: 0.008 }); s.box(OILED_OAK, 0x4f3b2b, 0, list[list.length - 1][0] + 0.4, 0.15, w + 0.06, 0.035, 0.32, { r: 0.008 }); }
     for (const [y, what] of list) {
-      s.box(SURF.wood, 0x66503a, 0, y, 0.145, w, 0.03, 0.28, { r: 0.006 }); if (!sides) for (const e of [-1, 1]) { s.box(SURF.metal, 0x3a404a, e * (w / 2 - 0.18), y - 0.1, 0.012, 0.025, 0.2, 0.02, { r: 0.004 }); s.limb(SURF.metal, 0x3a404a, [e * (w / 2 - 0.18), y - 0.18, 0.02], [e * (w / 2 - 0.18), y - 0.02, 0.22], [[0, 0.008, 0.008], [1, 0.008, 0.008]], { seg: 5, smooth: 1 }); }
+      s.box(OILED_OAK, 0x66503a, 0, y, 0.145, w, 0.03, 0.28, { r: 0.006 }); if (!sides) for (const e of [-1, 1]) { s.box(SURF.metal, 0x3a404a, e * (w / 2 - 0.18), y - 0.1, 0.012, 0.025, 0.2, 0.02, { r: 0.004 }); s.limb(SURF.metal, 0x3a404a, [e * (w / 2 - 0.18), y - 0.18, 0.02], [e * (w / 2 - 0.18), y - 0.02, 0.22], [[0, 0.008, 0.008], [1, 0.008, 0.008]], { seg: 5, smooth: 1 }); }
       for (let t = -w / 2 + 0.06; t < w / 2 - 0.08; ) {
         if (what === 'books') { if (r() < 0.12) { t += 0.1 + r() * 0.16; continue; } const k = 0.03 + r() * 0.045, h = 0.21 + r() * 0.09; s.box(r() < 0.5 ? SURF.cloth : SURF.leather, [0x5b2b26, 0x24405a, 0x2f4d3c, 0x7a6a44, 0x3a3d44, 0x8c8472, 0x6a4a2c][Math.floor(r() * 7)], t + k / 2, y + 0.016 + h / 2, 0.15 + (r() - 0.5) * 0.03, k - 0.003, h, 0.18, { r: 0.005, rz: r() < 0.1 ? 0.16 : 0 }); if (r() < 0.7) s.box(SURF.cloth, 0xd8d0ba, t + k / 2, y + 0.06 + h * 0.5, 0.247, k * 0.6, 0.05, 0.003, { r: 0.001 }); t += k; }
         else if (what === 'tins') { const k = 0.035 + r() * 0.035, h = 0.09 + r() * 0.13, c = [0x8f2f28, 0xc9ccc4, 0x35594a, 0xb08a34, 0x2f4d66, 0x8a8f98][Math.floor(r() * 6)]; s.rod(r() < 0.6 ? SURF.paint : SURF.metal, c, t + k, y + 0.016 + h / 2, 0.12 + r() * 0.07, k, h, { seg: 14 }); s.rod(SURF.metal, 0xaab0ba, t + k, y + 0.018 + h, 0.15, k * 0.72, 0.012, { seg: 12 }); if (r() < 0.7) s.rod(SURF.cloth, 0xddd5bd, t + k, y + 0.016 + h * 0.5, 0.12 + r() * 0.07, k * 1.012, h * 0.45, { seg: 14 }); t += k * 2 + 0.015 + r() * 0.09; }
@@ -512,9 +513,9 @@ export function toolBoard(s: Sculpt, x: number, y: number, z: number, ry: number
   wall(s, x, z, ry, () => {
     for (let i = 0; i < 6; i++) s.box(SURF.wood, tint(0x5b4632, 0.8 + r() * 0.4), 0, y - 0.31 + i * 0.125, 0.015, 1.66, 0.118, 0.025, { r: 0.004 });
     for (let i = 0; i < 5; i++) { const lx = -0.72 + i * 0.09, l = 0.16 + i * 0.035; s.box(SURF.metal, 0xa3aab6, lx, y + 0.12 - l / 2, 0.036, 0.022, l, 0.01, { r: 0.004 }); for (const e of [0, -l]) s.rod(SURF.metal, 0xa3aab6, lx, y + 0.12 + e, 0.036, 0.021, 0.012, { axis: 'z', seg: 10 }); }
-    s.box(SURF.wood, 0x9a7446, -0.12, y - 0.06, 0.05, 0.028, 0.34, 0.032, { r: 0.012 }); s.box(SURF.metal, 0x4c525c, -0.12, y + 0.13, 0.055, 0.15, 0.045, 0.045, { r: 0.01 }); // Hammer
-    s.add(profile([[-0.16, 0], [0.34, 0.03], [0.34, 0.06], [-0.16, 0.16]], 0.006, { bevel: 0.001 }), SURF.metal, 0xb3bac4, { x: 0.28, y: y + 0.02, z: 0.04, ry: Math.PI / 2 }); s.box(SURF.wood, 0x9a5a34, 0.1, y + 0.1, 0.04, 0.1, 0.15, 0.026, { r: 0.02 }); // Saw
-    s.limb(SURF.wood, 0x9a7446, [0.62, y - 0.32, 0.05], [0.7, y + 0.26, 0.05], [[0, 0.018, 0.013], [0.5, 0.015, 0.011], [1, 0.017, 0.013]], { seg: 8 }); s.add(profile([[-0.05, -0.05], [0.05, -0.04], [0.13, -0.09], [0.15, 0.06], [0.05, 0.04], [-0.05, 0.05]], 0.028, { bevel: 0.006 }), SURF.metal, 0x8b929e, { x: 0.7, y: y + 0.22, z: 0.05, ry: -Math.PI / 2 }); // Axe
+    s.box(PLANED, 0x9a7446, -0.12, y - 0.06, 0.05, 0.028, 0.34, 0.032, { r: 0.012 }); s.box(SURF.metal, 0x4c525c, -0.12, y + 0.13, 0.055, 0.15, 0.045, 0.045, { r: 0.01 }); // Hammer
+    s.add(profile([[-0.16, 0], [0.34, 0.03], [0.34, 0.06], [-0.16, 0.16]], 0.006, { bevel: 0.001 }), SURF.metal, 0xb3bac4, { x: 0.28, y: y + 0.02, z: 0.04, ry: Math.PI / 2 }); s.box(OILED_RED, 0x9a5a34, 0.1, y + 0.1, 0.04, 0.1, 0.15, 0.026, { r: 0.02 }); // Saw
+    s.limb(PLANED, 0x9a7446, [0.62, y - 0.32, 0.05], [0.7, y + 0.26, 0.05], [[0, 0.018, 0.013], [0.5, 0.015, 0.011], [1, 0.017, 0.013]], { seg: 8 }); s.add(profile([[-0.05, -0.05], [0.05, -0.04], [0.13, -0.09], [0.15, 0.06], [0.05, 0.04], [-0.05, 0.05]], 0.028, { bevel: 0.006 }), SURF.metal, 0x8b929e, { x: 0.7, y: y + 0.22, z: 0.05, ry: -Math.PI / 2 }); // Axe
     for (let i = 0; i < 5; i++) s.add(new THREE.TorusGeometry(0.11 - i * 0.006, 0.011, 6, 22), SURF.webbing, tint(0xb09a6a, 0.85 + r() * 0.3), { x: 0.42 + (r() - 0.5) * 0.012, y: y - 0.2, z: 0.03 + i * 0.013 });
   });
 }
@@ -522,8 +523,8 @@ export function toolBoard(s: Sculpt, x: number, y: number, z: number, ry: number
 /** Snowshoes, a shovel and two ice axes on pegs. 1.7 wide. */
 export function wallGear(s: Sculpt, x: number, z: number, ry: number) {
   wall(s, x, z, ry, () => {
-    for (const e of [-1, 1]) { const lx = -0.55 + e * 0.15; s.add(new THREE.TorusGeometry(0.13, 0.011, 6, 26).scale(0.85, 2.3, 1), SURF.wood, 0xa07a4a, { x: lx, y: 1.55, z: 0.04, rz: e * 0.04 }); for (let i = -4; i <= 4; i++) { const k = Math.sqrt(1 - (i / 4.6) ** 2) * 0.105; for (const f of [-1, 1]) s.limb(SURF.webbing, 0xb9a988, [lx - k, 1.55 + i * 0.06, 0.04], [lx + k, 1.55 + i * 0.06 + f * 0.05, 0.04], [[0, 0.003, 0.003], [1, 0.003, 0.003]], { seg: 4, smooth: 1 }); } s.box(SURF.leather, 0x3a2a1f, lx, 1.55, 0.055, 0.2, 0.05, 0.02, { r: 0.006 }); s.limb(SURF.wood, 0x3d2c20, [lx, 1.86, 0], [lx, 1.87, 0.09], [[0, 0.01, 0.01], [1, 0.01, 0.01]], { seg: 6, smooth: 1 }); }
-    s.limb(SURF.wood, 0x9a7446, [0.12, 0.42, 0.13], [0.12, 1.5, 0.05], [[0, 0.017, 0.017], [1, 0.016, 0.016]], { seg: 8, smooth: 1 }); s.add(profile([[0, 0], [0.012, 0], [0.05, 0.2], [0.03, 0.4], [0.016, 0.4], [0.034, 0.2]], 0.27, { bevel: 0.003, round: 0.004 }), SURF.alu, 0xb4bcc8, { x: 0.12, y: 0.04, z: 0.11 }); s.box(SURF.polymer, 0x15171b, 0.12, 1.52, 0.05, 0.13, 0.03, 0.03, { r: 0.012 });
+    for (const e of [-1, 1]) { const lx = -0.55 + e * 0.15; s.add(new THREE.TorusGeometry(0.13, 0.011, 6, 26).scale(0.85, 2.3, 1), PLANED, 0xa07a4a, { x: lx, y: 1.55, z: 0.04, rz: e * 0.04 }); for (let i = -4; i <= 4; i++) { const k = Math.sqrt(1 - (i / 4.6) ** 2) * 0.105; for (const f of [-1, 1]) s.limb(SURF.webbing, 0xb9a988, [lx - k, 1.55 + i * 0.06, 0.04], [lx + k, 1.55 + i * 0.06 + f * 0.05, 0.04], [[0, 0.003, 0.003], [1, 0.003, 0.003]], { seg: 4, smooth: 1 }); } s.box(SURF.leather, 0x3a2a1f, lx, 1.55, 0.055, 0.2, 0.05, 0.02, { r: 0.006 }); s.limb(PLANED, 0x3d2c20, [lx, 1.86, 0], [lx, 1.87, 0.09], [[0, 0.01, 0.01], [1, 0.01, 0.01]], { seg: 6, smooth: 1 }); }
+    s.limb(PLANED, 0x9a7446, [0.12, 0.42, 0.13], [0.12, 1.5, 0.05], [[0, 0.017, 0.017], [1, 0.016, 0.016]], { seg: 8, smooth: 1 }); s.add(profile([[0, 0], [0.012, 0], [0.05, 0.2], [0.03, 0.4], [0.016, 0.4], [0.034, 0.2]], 0.27, { bevel: 0.003, round: 0.004 }), SURF.alu, 0xb4bcc8, { x: 0.12, y: 0.04, z: 0.11 }); s.box(SURF.polymer, 0x15171b, 0.12, 1.52, 0.05, 0.13, 0.03, 0.03, { r: 0.012 });
     for (const e of [0, 1]) { const lx = 0.48 + e * 0.24; s.limb(SURF.alu, e ? 0xc7402e : 0x3a6ea5, [lx, 1.1, 0.04], [lx, 1.72, 0.04], [[0, 0.012, 0.009], [1, 0.013, 0.01]], { seg: 8, smooth: 1 }); s.add(profile([[-0.15, -0.045], [-0.02, 0.012], [0.09, 0.012], [0.1, -0.015], [0, -0.014], [-0.13, -0.06]], 0.014, { bevel: 0.002 }), SURF.metal, 0xb3bac4, { x: lx, y: 1.73, z: 0.04, ry: Math.PI / 2 }); }
   });
 }
@@ -551,8 +552,8 @@ export function lockers(s: Sculpt, x: number, z: number, ry: number, n: number) 
 /** Bed folded up against the wall, with its blanket roll on the straps. 1.9 wide. */
 export function foldedBunk(s: Sculpt, x: number, y: number, z: number, ry: number, blanket: Paint) {
   wall(s, x, z, ry, () => {
-    s.box(SURF.wood, 0x54402f, 0, y, 0.05, 1.92, 0.7, 0.05, { r: 0.012 }); s.box(SURF.ripstop, 0xa9a48f, 0, y, 0.12, 1.8, 0.6, 0.1, { r: 0.045 }); for (let i = 0; i < 6; i++) s.box(SURF.webbing, 0x7c7762, -0.75 + i * 0.3, y, 0.172, 0.012, 0.58, 0.006, { r: 0.002 });
-    s.rod(SURF.velvet, blanket, 0.35, y + 0.44, 0.13, 0.095, 0.85, { axis: 'x', seg: 16 }); s.rod(SURF.velvet, tint(blanket, 0.6), 0.35, y + 0.44, 0.13, 0.05, 0.86, { axis: 'x', seg: 12 }); s.add(new THREE.SphereGeometry(1, 14, 10).scale(0.26, 0.085, 0.12), SURF.cloth, 0xcfc9b6, { x: -0.52, y: y + 0.42, z: 0.13 }, 80);
+    s.box(PLANED, 0x54402f, 0, y, 0.05, 1.92, 0.7, 0.05, { r: 0.012 }); s.box(SURF.ripstop, 0xa9a48f, 0, y, 0.12, 1.8, 0.6, 0.1, { r: 0.045 }); for (let i = 0; i < 6; i++) s.box(SURF.webbing, 0x7c7762, -0.75 + i * 0.3, y, 0.172, 0.012, 0.58, 0.006, { r: 0.002 });
+    s.rod(woven('wool'), blanket, 0.35, y + 0.44, 0.13, 0.095, 0.85, { axis: 'x', seg: 16 }); s.rod(SURF.velvet, tint(blanket, 0.6), 0.35, y + 0.44, 0.13, 0.05, 0.86, { axis: 'x', seg: 12 }); s.add(new THREE.SphereGeometry(1, 14, 10).scale(0.26, 0.085, 0.12), SURF.cloth, 0xcfc9b6, { x: -0.52, y: y + 0.42, z: 0.13 }, 80);
     for (const e of [-0.62, 0.62]) { s.box(SURF.webbing, 0x2c2f27, e, y, 0.18, 0.045, 0.74, 0.008, { r: 0.002 }); s.box(SURF.metal, 0x9aa1ad, e, y + 0.12, 0.187, 0.06, 0.045, 0.01, { r: 0.003 }); }
   });
 }
@@ -596,7 +597,7 @@ export function cans(s: Sculpt, x: number, z: number, ry: number, colors: Paint[
 /** Woven mat. */
 export function rug(s: Sculpt, x: number, z: number, w: number, d: number, colors: [Paint, Paint, Paint], ry = 0) {
   const old = s.base; s.base = within(old, { x, z, ry }); const n = 13;
-  for (let i = 0; i < n; i++) s.box(SURF.velvet, colors[i === 0 || i === n - 1 ? 2 : i % 4 === 2 ? 1 : i % 4 === 0 ? 2 : 0], ((i + 0.5) / n - 0.5) * w, 0.055, 0, w / n + 0.002, 0.016, d - (i % 2) * 0.01, { r: 0.005 }); for (let i = 0; i < 26; i++) for (const e of [-1, 1]) s.box(SURF.webbing, 0xb9ad92, ((i + 0.5) / 26 - 0.5) * w, 0.051, e * (d / 2 + 0.03), 0.012, 0.006, 0.07); s.base = old;
+  for (let i = 0; i < n; i++) s.box(woven('wool'), colors[i === 0 || i === n - 1 ? 2 : i % 4 === 2 ? 1 : i % 4 === 0 ? 2 : 0], ((i + 0.5) / n - 0.5) * w, 0.055, 0, w / n + 0.002, 0.016, d - (i % 2) * 0.01, { r: 0.005 }); for (let i = 0; i < 26; i++) for (const e of [-1, 1]) s.box(SURF.webbing, 0xb9ad92, ((i + 0.5) / 26 - 0.5) * w, 0.051, e * (d / 2 + 0.03), 0.012, 0.006, 0.07); s.base = old;
 }
 
 /** Six-element beam aerial on a short mast. */

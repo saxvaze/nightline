@@ -28,6 +28,7 @@ import type { GameMap } from './GameMap';
 import { CloudSea, HAZE, THIN, highSky } from './highSky';
 import { Stage } from './stage';
 import { BLOCKS, LIFT_PLATE, ROOF_HOUSE } from './skylineStarts';
+import { WALNUT } from '../world/timber';
 
 /** Seconds in the lift, and how far it climbs. */
 export const LIFT_SECS = 35, CLIMB = 48;
@@ -462,7 +463,7 @@ export function buildSkyline(renderer: THREE.WebGLRenderer): SkylineMap {
       for (let i = 0; i < 8; i++) { // A window: lamp-lit wall, luggage rack, seat backs, now and then a head, a blind half down
         const x = -9.6 + i * 2.75, z = e * 2.325, k = (i * 7 + (e > 0 ? 3 : 0)) % 5; c.box(SURF.glow, hdr('#ffc27a', 1.35), x, y - 1.35, z, 2.0, 1.0, 0.02);
         if (!near) { for (const q of [-0.52, 0.5]) c.box(SURF.cloth, i % 2 ? 0x5f1f28 : 0x2c4560, x + q, y - 1.68, z + e * 0.008, 0.62, 0.36, 0.02); if (k < 3) c.box(SURF.cloth, 0x191210, x + (k - 1) * 0.5, y - 1.6, z + e * 0.012, 0.34, 0.5, 0.02); if (k === 4) c.box(SURF.cloth, 0xa9987a, x, y - 1.05, z + e * 0.012, 1.98, 0.4, 0.02); continue; } // The same dark shapes, or the change shows
-        c.box(SURF.glow, hdr('#fff0cc', 2.2), x, y - 0.94, z + e * 0.006, 1.7, 0.05, 0.02); c.box(SURF.wood, 0x5a3420, x, y - 1.12, z + e * 0.008, 2.0, 0.035, 0.02); if (k !== 1) c.box(SURF.cloth, 0x33241d, x - 0.4 + k * 0.2, y - 1.05, z + e * 0.008, 0.5, 0.13, 0.02);
+        c.box(SURF.glow, hdr('#fff0cc', 2.2), x, y - 0.94, z + e * 0.006, 1.7, 0.05, 0.02); c.box(WALNUT, 0x5a3420, x, y - 1.12, z + e * 0.008, 2.0, 0.035, 0.02); if (k !== 1) c.box(SURF.cloth, 0x33241d, x - 0.4 + k * 0.2, y - 1.05, z + e * 0.008, 0.5, 0.13, 0.02);
         for (const q of [-0.52, 0.5]) c.box(SURF.cloth, i % 2 ? 0x5f1f28 : 0x2c4560, x + q, y - 1.68, z + e * 0.008, 0.62, 0.36, 0.02); if (k < 3) { c.ball(SURF.cloth, 0x140e0c, x + (k - 1) * 0.5, y - 1.42, z, 0.1, 0.13, 0.03, 10); c.ball(SURF.cloth, 0x191210, x + (k - 1) * 0.5, y - 1.72, z, 0.24, 0.2, 0.03, 10); } if (k === 4) c.box(SURF.cloth, 0xa9987a, x, y - 1.05, z + e * 0.012, 1.98, 0.4, 0.02);
         for (const q of [-1.03, 1.03]) c.box(SURF.chrome, 0xb8a27c, x + q, y - 1.35, z + e * 0.012, 0.06, 1.12, 0.05); for (const h of [-0.82, -1.88]) c.box(SURF.chrome, 0xb8a27c, x, y + h, z + e * 0.012, 2.1, 0.06, 0.05);
       }

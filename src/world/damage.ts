@@ -15,7 +15,7 @@ export type Skin = 'stone' | 'metal' | 'paint' | 'wood' | 'cloth' | 'rubber' | '
 
 const SKINS: Record<keyof typeof SURF, Skin> = {
   paint: 'paint', armour: 'paint', satin: 'metal', metal: 'metal', chrome: 'metal', steel: 'metal', alu: 'metal', glass: 'glass', rubber: 'rubber', tyre: 'rubber', polymer: 'plastic', carbon: 'plastic',
-  cloth: 'cloth', leather: 'cloth', skin: 'cloth', ripstop: 'cloth', webbing: 'cloth', velvet: 'cloth', concrete: 'stone', rock: 'stone', wood: 'wood', bark: 'wood', glow: 'lamp', lens: 'lamp', snow: 'snow', ice: 'ice', wreck: 'metal', poured: 'stone', porcelain: 'stone', eye: 'glass', face: 'cloth',
+  cloth: 'cloth', leather: 'cloth', skin: 'cloth', ripstop: 'cloth', webbing: 'cloth', velvet: 'cloth', concrete: 'stone', rock: 'stone', wood: 'wood', woven: 'cloth', bark: 'wood', glow: 'lamp', lens: 'lamp', snow: 'snow', ice: 'ice', wreck: 'metal', poured: 'stone', porcelain: 'stone', eye: 'glass', face: 'cloth',
 };
 const BY_ROUGHNESS = (Object.keys(SURF) as (keyof typeof SURF)[]).map((k) => [SURF[k][0], SKINS[k]] as const);
 /** The roughness stored in a model names its surface. */

@@ -184,7 +184,8 @@ function builtMaterial(inside: boolean): THREE.ShaderMaterial {
           gl_FragColor = vec4(mix(o, vec3(0.012, 0.012, 0.014), 1.0 - exp(-dist * 0.006)), 1.0);
         #else
           float snowy = is(0.76); vec3 o = c * (lit(n, vW, snowy * 0.15, 1.0) + vec3(1.0, 0.60, 0.29) * vS.z * 2.6);
-          if (vS.y > 0.6) { vec3 eye = normalize(cameraPosition - vW); o += MOONLIGHT * pow(max(0.0, dot(reflect(-eye, n), uDir)), 24.0) * 0.35 * (1.0 - trainShade(vW)); }
+          if (vS.y > 0.6 && vS.y < 1.5) { // Above that it is a kind of wood
+            vec3 eye = normalize(cameraPosition - vW); o += MOONLIGHT * pow(max(0.0, dot(reflect(-eye, n), uDir)), 24.0) * 0.35 * (1.0 - trainShade(vW)); }
           gl_FragColor = vec4(air(o, vW), 1.0);
         #endif
       }`,

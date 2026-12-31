@@ -5,6 +5,7 @@ import { SURF, Sculpt, grid, outward, place, tube, type Ring, type Surf, type V3
 import { DETAIL } from './detail';
 import { Foliage } from './foliage';
 import { CAST, stain } from './streetParts';
+import { OILED_RED } from './timber';
 
 /**
  * Things to hide behind. Each one fills the solid box it is given, so bullets stop where the shape is.
@@ -182,7 +183,7 @@ export function planter(s: Sculpt, x: number, z: number, seed: number, green: (g
   for (let i = 0; i < 4; i++) {
     s.base = place({ x, z, ry: (i * Math.PI) / 2 });
     s.box(SURF.glow, hdr('#ff4d9a', 1.9), 0, 0.09, 1.735, 3.3, 0.035, 0.02); for (const lx of [-1.15, 0, 1.15]) s.box(CAST, 0x4a4d56, lx, 0.45, 1.732, 0.035, 0.6, 0.02, { r: 0.004 });
-    for (let k = 0; k < 4; k++) s.box(SURF.wood, new THREE.Color(0x7a4a2c).multiplyScalar(0.8 + r() * 0.4), 0, 0.92, 1.33 + k * 0.13, 2.5, 0.05, 0.105, { r: 0.012 });
+    for (let k = 0; k < 4; k++) s.box(OILED_RED, new THREE.Color(0x7a4a2c).multiplyScalar(0.8 + r() * 0.4), 0, 0.92, 1.33 + k * 0.13, 2.5, 0.05, 0.105, { r: 0.012 });
   }
   s.base = place({ x, z });
   const bark = 0x33231e, tips: V3[] = [];

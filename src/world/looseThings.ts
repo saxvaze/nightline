@@ -6,6 +6,7 @@ import { Loose, type Body, type Build, type Carrier, type Knock, type Walker } f
 import { Sculpt, SURF, type Surf, type V3 } from './sculpt';
 import { CAST, stain } from './streetParts';
 import { suitcase } from '../maps/trainParts';
+import { PLANED } from './timber';
 
 /** A kind of thing: how it behaves, and how it is made. It is made standing on the floor; `mid` is how high its middle is. */
 interface Kind extends Build { mid: number; make(s: Sculpt): void; /** Too small to be missed in a puddle or to throw a shadow worth drawing. */ small?: true; /** Bursts when it is shot. The colour of its splinters. */ glass?: number }
@@ -109,7 +110,7 @@ export const THINGS = {
     knock: 'steel', mass: 1.7, size: [0.22, 0.06, 1.1], mid: 0.022, points: [[-0.11, 0, 0.34], [0.11, 0, 0.34], [-0.1, 0.012, 0.6], [0.1, 0.012, 0.6], [-0.055, 0.006, -0.52], [0.055, 0.006, -0.52], [0, 0.05, 0.36], [0, 0.036, -0.5]], core: [[0, 0.03, 0.47, 0.03], [0, 0.03, 0.2, 0.018], [0, 0.028, -0.1, 0.018], [0, 0.026, -0.4, 0.018]], bounce: 0.18, grip: 0.5,
     make(s) {
       s.add(sheet((u, v) => { const x = (u - 0.5) * 0.23 * (1 - 0.12 * v * v); return [x, 0.004 + Math.abs(u - 0.5) ** 2 * 0.09 + v * v * 0.012 + 0.012 * Math.exp(-(((u - 0.5) * 11) ** 2)) * (1 - v), 0.33 + v * 0.27]; }, 8, 5, 0.004), SURF.alu, 0x9ba6b2, {}, 50);
-      s.limb(SURF.metal, 0x7d8691, [0, 0.018, 0.4], [0, 0.03, 0.2], [[0, 0.022, 0.012], [0.4, 0.02, 0.018], [1, 0.0185, 0.0185]], { seg: 9 }); s.limb(SURF.wood, 0x8f6a3e, [0, 0.03, 0.26], [0, 0.026, -0.44], [[0, 0.0155, 0.0155], [0.5, 0.0165, 0.0165], [1, 0.016, 0.016]], { seg: 9 });
+      s.limb(SURF.metal, 0x7d8691, [0, 0.018, 0.4], [0, 0.03, 0.2], [[0, 0.022, 0.012], [0.4, 0.02, 0.018], [1, 0.0185, 0.0185]], { seg: 9 }); s.limb(PLANED, 0x8f6a3e, [0, 0.03, 0.26], [0, 0.026, -0.44], [[0, 0.0155, 0.0155], [0.5, 0.0165, 0.0165], [1, 0.016, 0.016]], { seg: 9 });
       for (const e of [-1, 1]) bar(s, SURF.polymer, 0x24272c, [0, 0.026, -0.42], [e * 0.05, 0.022, -0.51], 0.011, 0.011, 7); s.rod(SURF.polymer, 0x24272c, 0, 0.022, -0.515, 0.0145, 0.125, { axis: 'x', seg: 9 }); bolts(s, [[0, 0.049, 0.23], [0, 0.049, 0.3]], 'y', 0.006, 0xb0b6be);
     },
   }),

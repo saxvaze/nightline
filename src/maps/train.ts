@@ -18,6 +18,7 @@ import { MOON, SNOW_FOG, TrainExterior } from './trainExterior';
 import { container, gangwayGuard, snowCap, tieDown, wagonDeck, DESK_SCREENS, cabScreens, cabinets, cableTray, dieselBlock, driverDesk, flange, generator, pipe, tipUpSeat, transformer, turbine, valve, windscreen, DOME, cage, cratedPump, drums, mailSacks, steelEnd, steelMaterials, steelShell, stencil, tarped, whiteUnit, woodCrate, Assembly, BAY_LEN, BOWL, backBar, barCounter, bottles, dressedTable, espresso, goblet, picture, setting, stool, tumbler, Fragile, HALF, PALETTES, ROOF, Room, SHADE, SWAY, arch, bench, book, bowlMount, cabinEnvironment, carriageMaterials, cup, curtain, doorLeaf, endPanel, floorStrip, foldedCoat, guitarCase, hatBox, hooks, hungCoat, lampFoot, onWall, opal, paneMaterial, paper, post, rack, rucksack, sidePanel, suitcase, tableTop, vault, washRound, windowBay, type CarMats, type Palette } from './trainParts';
 import { deckPowder, engineNose } from './trainSnow';
 import { CAR_LENGTH, CAR_STEP, TRAIN_SPEED, carZ, sectionAt, tunnelFactor, type Section } from './trainRoute';
+import { WALNUT } from '../world/timber';
 
 export { CAR_LENGTH, CAR_STEP, carZ };
 export { HALF, ROOF };
@@ -164,7 +165,7 @@ export function buildTrain(renderer: THREE.WebGLRenderer): TrainMap {
         room.stamp(bays[(k + (s > 0 ? 1 : 0)) % 3 ? 0 : 1], at(w)); for (const e of [0, 1]) if (rnd() < 0.93) room.stamp(hang[e][rnd() < 0.5 ? 0 : 1], mul(at(w), (e ? 1 : -1) * open / 2, 0, 0), 0.85 + rnd() * 0.3);
         glassy.add(mul(at(w), 0, 1.51, -0.1, open - 0.04, 1.15), { kind: 'pane', hits: 3, color: 0x9fb4c8 });
         // Blinds were left where people wanted them
-        const drop = rnd() < 0.45 ? 0.07 : 0.12 + rnd() * rnd() * 0.75, old = a.s.base; a.s.base = at(w); a.s.rod(SURF.wood, 0x3a2416, 0, 2.075, -0.045, 0.022, open - 0.03, { axis: 'x', seg: 8 }); a.s.box(SURF.ripstop, p.blind, 0, 2.07 - drop / 2, -0.062, open - 0.06, drop, 0.004); a.s.box(SURF.wood, 0x4a2e1c, 0, 2.07 - drop, -0.062, open - 0.05, 0.026, 0.014, { r: 0.005 }); a.s.rod(SURF.webbing, p.tie, (rnd() - 0.5) * 0.3, 2.07 - drop - 0.05, -0.058, 0.004, 0.08, { seg: 5 }); a.s.base = old;
+        const drop = rnd() < 0.45 ? 0.07 : 0.12 + rnd() * rnd() * 0.75, old = a.s.base; a.s.base = at(w); a.s.rod(WALNUT, 0x3a2416, 0, 2.075, -0.045, 0.022, open - 0.03, { axis: 'x', seg: 8 }); a.s.box(SURF.ripstop, p.blind, 0, 2.07 - drop / 2, -0.062, open - 0.06, drop, 0.004); a.s.box(WALNUT, 0x4a2e1c, 0, 2.07 - drop, -0.062, open - 0.05, 0.026, 0.014, { r: 0.005 }); a.s.rod(SURF.webbing, p.tie, (rnd() - 0.5) * 0.3, 2.07 - drop - 0.05, -0.058, 0.004, 0.08, { seg: 5 }); a.s.base = old;
         if (i < 2) room.stamp(racks, at(w));
         // Posts on both sides, with a lamp that is lit here and there
         for (const e of k === 0 || Math.abs(wins[k - 1] - w - look.len) > 0.01 ? [-1, 1] : [-1]) {

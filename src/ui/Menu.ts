@@ -119,7 +119,7 @@ export class Menu {
       ...(thumbs ? [slider('Look speed', 'touchSpeed', 0.3, 2.5, 0.05, (v) => v.toFixed(2)), toggle('Aim help', 'aimHelp', 'Slows the swipe on an enemy and leans towards them'), toggle('Fire by itself', 'autoFire', 'Shoots while an enemy is in your sight'), slider('Button size', 'buttons', 0.8, 1.3, 0.05, pct)] : [slider('Mouse speed', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2)), toggle('Use spacebar for shooting', 'spaceFires', 'For a trackpad: aim with two fingers, fire with the spacebar. Jump is then V')]),
       slider('Field of view', 'fov', 50, 105, 1, (v) => `${v}°`),
       slider('Shake', 'shake', 0, 1, 0.05, pct, 'Running, the train and wind. Turn down if it makes you feel sick'), slider('Volume', 'volume', 0, 1, 0.05, pct), slider('Music', 'music', 0, 1, 0.05, pct),
-      el('label', '', el('span', '', 'Picture quality'), quality, el('output')), toggle('Show great shots', 'showShots', 'Now and then, a long headshot in slow motion'), toggle('Easier fights', 'easy', 'Enemies miss more and hurt less'), toggle(thumbs ? 'Invert up and down' : 'Invert mouse', 'invertY')),
+      el('label', '', el('span', '', 'Picture quality'), quality, el('output')), toggle('Headshot animation', 'showShots', 'Now and then, a long headshot in slow motion. Untick it and the game never stops for one'), toggle('Easier fights', 'easy', 'Enemies miss more and hurt less'), toggle(thumbs ? 'Invert up and down' : 'Invert mouse', 'invertY')),
       this.board([{ time: '', name: 'Back', hot: true, go: back }, { time: '', name: 'Reset settings', go: () => { this.act.settings({ ...this.save.defaults }); this.settings(back); } }], ['', '', '']));
   }
 }
