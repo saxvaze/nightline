@@ -65,7 +65,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
 /** From this far an aimed shot of the pistol to the head puts a guard down, whatever is left of their health. */
 export const CLEAN_FROM = 16;
 export const WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'shotgun', 'rifle'];
-/** What stands ready on the proving ground, and nowhere else. */
+/** The two heavy weapons. No mission has them now: they are kept, complete and tested, for one that will. Give a map this list in `GUNS` (`Game.ts`) and it has them, with their sounds. */
 export const HEAVY_ORDER: WeaponId[] = ['mg', 'launcher'];
 /** What there is on the storm barrier, and nowhere else. The bag went with the first wave. */
 export const SEA_ORDER: WeaponId[] = ['pistol', 'undertow', 'monsoon'];

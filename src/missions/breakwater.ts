@@ -2,8 +2,7 @@ import type { Game } from '../core/Game';
 import type { EnemyKind } from '../entities/Enemy';
 import { BOATS, HALL, PATROL, POST, WHEEL } from '../maps/breakwaterShape';
 import type { MissionDef, Objective, SpawnPoint } from './MissionRunner';
-import { line } from './rounds';
-import { LANDINGS, RUSH, RUSH_TOTAL } from './rush';
+import { LANDINGS, RUSH, RUSH_TOTAL, line } from './rush';
 
 export type Crew = readonly (readonly [EnemyKind, x: number, z: number, yaw?: number])[];
 const S = Math.PI, EAST = -Math.PI / 2;

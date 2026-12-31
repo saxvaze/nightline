@@ -1,14 +1,15 @@
 # Nightline
 
-A first-person shooter that runs in the browser. You are a courier carrying stolen data out of a rain-soaked cyberpunk city, then north on the last night train through snowy mountains, down into the forest, up a ridge with a sniper rifle, out onto the enemy's own testing range, and home over a storm barrier while the sea tries to take it.
+A first-person shooter that runs in the browser. You are a courier carrying stolen data out of a rain-soaked cyberpunk city, then north on the last night train through snowy mountains, down into the forest, up a ridge with a sniper rifle, and home over a storm barrier while the sea tries to take it.
 
 **Play:** https://nightline-ecru.vercel.app (computer with keyboard and mouse, or a phone or tablet held sideways)
 
+![A wet city street at night, lit by neon signs, with a noodle bar on the right](docs/screenshots/city.jpg)
+
 | | |
 |---|---|
-| ![A wet city street at night, lit by neon signs, with a noodle bar on the right](docs/screenshots/city.jpg) | ![A rooftop garden with pink trees under the moon, a guard between glass walls](docs/screenshots/rooftops.jpg) |
-| ![Two guards in the aisle of a passenger carriage, snowy trees outside](docs/screenshots/train.jpg) | ![A frozen lake below black mountains and green northern lights](docs/screenshots/mountain.jpg) |
-| ![A guard with a torch in a snowy forest at night](docs/screenshots/forest.jpg) | ![An explosion on a concrete testing range, seen over a machine gun](docs/screenshots/range.jpg) |
+| ![A rooftop garden with pink trees under the moon, a guard between glass walls](docs/screenshots/rooftops.jpg) | ![Two guards in the aisle of a passenger carriage, snowy trees outside](docs/screenshots/train.jpg) |
+| ![A frozen lake below black mountains and green northern lights](docs/screenshots/mountain.jpg) | ![A guard with a torch in a snowy forest at night](docs/screenshots/forest.jpg) |
 | ![A sniper rifle over a mossy log, a lit timber yard far below in a green forest](docs/screenshots/cedar.jpg) | ![Guards and three blue glasses on a cliff, seen through a rifle scope](docs/screenshots/scope.jpg) |
 | ![A wave breaking over the wall of a storm barrier in the rain](docs/screenshots/barrier.jpg) | ![Paracetamol, the fixer, with a coffee on a wet street](docs/screenshots/paracetamol.jpg) |
 
@@ -26,8 +27,7 @@ Later, with the screens and the power out of its hands, Orison turns to the sea.
 | 4 | Whiteout | The mountain | Gusts of snow blind everybody for a few seconds. Guards lose you, but you can still see their visors |
 | 5 | Treeline | The forest and the power station | Fog and trunks hide everybody, so enemies go by ear. Creep, or be heard. Some of them only carry a knife, and they are fast |
 | 6 | Longshot | The cedar wood | A sniper mission: only the pistol and a sniper rifle, few enemies, and all of them far away, on towers and up a cliff. Thunder hides your shot: see the lightning, count to three, fire. Wind moves through the grass and the trees. Paracetamol watches through their cameras and tells you what to do |
-| 7 | Proving Ground | The enemy's testing range | You hold a platform in the middle through ten rounds. A machine gun that never runs dry, a launcher that flattens a whole group, and up to twelve doors they come out of |
-| 8 | Breakwater | The storm barrier | The sea fights too. A siren sounds, and seconds later a wave crosses the deck. In the open it knocks you over, and it washes guards away. Two weapons are found only here, and you will need them when the boats land |
+| 7 | Breakwater | The storm barrier | The sea fights too. A siren sounds, and seconds later a wave crosses the deck. In the open it knocks you over, and it washes guards away. Two weapons are found only here, and you will need them when the boats land |
 
 Every mission can be started from the menu. Each objective is a checkpoint and saves by itself, in your browser.
 
@@ -94,10 +94,10 @@ Some missions have weapons of their own:
 | Weapon | Where | Colour of its shots | Good for |
 |---|---|---|---|
 | Raijin | Longshot | Violet-white | One enormous shot at a time, through a scope, as far as you can see. It is heavy, and useless without aiming |
-| Cicada | Proving Ground | Electric blue | A machine gun that never runs dry. Its barrels need a moment to spin up |
-| Bonsho | Proving Ground | White | A launcher for whole groups. It is heavy, and you cannot run with it |
 | Undertow | Breakwater | Deep blue | One hard shot at a time, which goes on into whoever stands behind |
 | Monsoon | Breakwater | White | A belt-fed machine gun for big crowds. Crouch to hold it steady |
+
+Two more are finished but in no mission at the moment: the Cicada, a machine gun that never runs dry, and the Bonsho, a launcher for whole groups. They wait in the code for a later one.
 
 Enemy fire is always red or orange, so you can tell who is shooting. The last shots of a magazine ring, higher with every round, so you hear that it is running out.
 
@@ -143,7 +143,7 @@ Then open http://localhost:5190.
 |---|---|
 | `src/core` | Menus, the running game, saving, input, sound and drawing |
 | `src/world` | Reusable parts: collision, pathfinding, materials, buildings, cars, weather, damage |
-| `src/maps` | The eight places |
+| `src/maps` | The seven places |
 | `src/sounds` | The recorded sounds and the music, with how long and how loud each is |
 | `src/voice` | The spoken lines |
 | `src/missions` | One file per mission |
@@ -162,8 +162,9 @@ await campaign.many('skyline', 10)   // how often does it die?
 
 More about the design:
 
-- Places: [the game and its story](docs/superpowers/specs/2026-12-25-nightline-design.md), [Skyline](docs/superpowers/specs/2026-12-26-skyline-design.md), [Treeline](docs/superpowers/specs/2026-12-26-treeline-design.md), [Longshot](docs/superpowers/specs/2026-12-31-longshot-design.md), [Proving Ground](docs/superpowers/specs/2026-12-27-proving-ground-design.md), [Breakwater](docs/superpowers/specs/2026-12-29-breakwater-design.md)
+- Places: [the game and its story](docs/superpowers/specs/2026-12-25-nightline-design.md), [Skyline](docs/superpowers/specs/2026-12-26-skyline-design.md), [Treeline](docs/superpowers/specs/2026-12-26-treeline-design.md), [Longshot](docs/superpowers/specs/2026-12-31-longshot-design.md), [Breakwater](docs/superpowers/specs/2026-12-29-breakwater-design.md)
 - Scenes: [the great shot](docs/superpowers/specs/2026-12-26-great-shot-design.md), [the death scene](docs/superpowers/specs/2026-12-26-death-scene-design.md)
+- Weapons: [the two heavy ones](docs/superpowers/specs/2026-12-27-heavy-weapons-design.md), not used at the moment
 - Technique: [the graphics](docs/superpowers/specs/2026-12-26-art-upgrade-design.md), [phones](docs/superpowers/specs/2026-12-26-mobile-design.md)
 
 Rules for working on the code are in [CLAUDE.md](CLAUDE.md).

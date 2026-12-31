@@ -1,3 +1,4 @@
+import type { WeaponId } from '../core/Save';
 /**
  * Everything else that is heard, made with ElevenLabs (eleven_text_to_sound_v3, the music with eleven_music_v2_5): enemies, hits, glass,
  * feet, doors, machines, traffic and music. Each was asked for with the situation, what it does and the time it has, then cut to that time.
@@ -38,22 +39,22 @@ export const THINGS = {
   // Panels, menus and news.
   'ui': { secs: 0.12, gain: 0.37 }, 'work': { secs: 0.09, gain: 0.39 }, 'accept': { secs: 0.42, gain: 0.79 }, 'radio': { secs: 0.12, gain: 0.26 },
   // Blasts.
-  'explode': { secs: 1.9, gain: 3.2 }, 'big-blast': { secs: 2.9, gain: 3, on: 'range' },
+  'explode': { secs: 1.9, gain: 3.2 }, 'big-blast': { secs: 2.9, gain: 3, gun: 'launcher' },
   // Heard in some places only.
   'clang-1': { secs: 0.36, gain: 0.49, on: 'city skyline' }, 'clang-2': { secs: 0.4, gain: 0.49, on: 'city skyline' }, 'charge': { secs: 0.64, gain: 0.19, on: 'skyline' }, 'shell': { secs: 0.95, gain: 0.37, on: 'mountain' },
   'door-1': { secs: 0.6, gain: 0.65, on: 'train' }, 'door-2': { secs: 0.62, gain: 0.65, on: 'train' }, 'jolt': { secs: 1.3, gain: 1.4, on: 'train' }, 'horn': { secs: 2.5, gain: 0.52, on: 'train skyline valley cedar breakwater' },
   'engine': { secs: 2.95, gain: 0.29, on: 'mountain' }, 'breaker': { secs: 2.8, gain: 1.4, on: 'valley breakwater' }, 'dial': { secs: 0.07, gain: 0.11, on: 'cedar' }, 'wail': { secs: 4.2, gain: 1, on: 'breakwater' },
-  // The proving ground and its launcher. A shutter hits its stop after 1.0 s going up and 0.86 s coming down.
-  'slam-open': { secs: 1.5, gain: 0.85, on: 'range breakwater' }, 'slam-shut': { secs: 1.6, gain: 1.6, on: 'range breakwater' }, 'lamp-call': { secs: 0.58, gain: 1.2, on: 'range breakwater' },
-  'gong-start': { secs: 2.6, gain: 2.4, on: 'range' }, 'gong-end': { secs: 2.2, gain: 1.3, on: 'range' }, 'load-open': { secs: 0.5, gain: 0.64, on: 'range' }, 'load-slide': { secs: 0.4, gain: 0.95, on: 'range' },
-  'load-shut': { secs: 0.5, gain: 0.93, on: 'range' }, 'heave': { secs: 0.72, gain: 1.5, on: 'range' }, 'bell': { secs: 2.4, gain: 1.3, on: 'range' },
+  // The rolling doors of the barrier, and the launcher. `gun` loads a sound with the weapon it belongs to, on any map. A shutter hits its stop after 1.0 s going up and 0.86 s coming down.
+  'slam-open': { secs: 1.5, gain: 0.85, on: 'breakwater' }, 'slam-shut': { secs: 1.6, gain: 1.6, on: 'breakwater' }, 'lamp-call': { secs: 0.58, gain: 1.2, on: 'breakwater' },
+  'load-open': { secs: 0.5, gain: 0.64, gun: 'launcher' }, 'load-slide': { secs: 0.4, gain: 0.95, gun: 'launcher' },
+  'load-shut': { secs: 0.5, gain: 0.93, gun: 'launcher' }, 'heave': { secs: 0.72, gain: 1.5, gun: 'launcher' }, 'bell': { secs: 2.4, gain: 1.3, gun: 'launcher' },
   // Loops: weather and machines, then what flies and turns.
   'loop-rain': { secs: 6.5, gain: 0.5, on: 'city skyline breakwater' }, 'loop-rail': { secs: 6.5, gain: 0.5, on: 'train valley' }, 'loop-wind': { secs: 6.5, gain: 0.5 }, 'loop-hum': { secs: 6.5, gain: 0.5 },
   'loop-diesel': { secs: 2.9, gain: 0.5, on: 'mountain' }, 'loop-taxi': { secs: 6.5, gain: 2.8, on: 'city skyline' }, 'loop-racer': { secs: 6.5, gain: 2.9, on: 'city skyline' },
-  'loop-hauler': { secs: 6.5, gain: 2.4, on: 'city skyline' }, 'loop-courier': { secs: 6.5, gain: 3.5, on: 'city skyline' }, 'loop-spin': { secs: 6.5, gain: 3.2, on: 'range' }, 'loop-rocket': { secs: 6.5, gain: 2.1, on: 'range' },
+  'loop-hauler': { secs: 6.5, gain: 2.4, on: 'city skyline' }, 'loop-courier': { secs: 6.5, gain: 3.5, on: 'city skyline' }, 'loop-spin': { secs: 6.5, gain: 3.2, gun: 'mg' }, 'loop-rocket': { secs: 6.5, gain: 2.1, gun: 'launcher' },
   // The music, two loops of the same 16 bars, one over the other: 104 beats a minute, D minor.
   'music-calm': { secs: 37.42, gain: 0.32 }, 'music-fight': { secs: 37.42, gain: 0.77 },
-} as const satisfies Record<string, { secs: number; gain: number; on?: string }>;
+} as const satisfies Record<string, { secs: number; gain: number; on?: string; gun?: WeaponId }>;
 export type Thing = keyof typeof THINGS;
 /** The name without the number of the take. */
 type Bare<T extends string> = T extends `${infer N}-${1 | 2 | 3 | 4 | 5 | 6}` ? N : T;

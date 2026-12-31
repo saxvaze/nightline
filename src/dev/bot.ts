@@ -17,7 +17,7 @@ export function unreachable(g: Game, spots: [number, number][]) {
   else if (g.isMountain()) g.map.gate.set(true);
   else if (g.isValley()) { g.map.blow(); g.map.setLine(true, true); }
   else if (g.isSea()) { g.map.door('north', true, true); g.map.bar.set(true, g.map.nav); }
-  else if (!g.isSky() && !g.isRange()) { g.city.roadblock.set(true, g.map.nav); g.city.gate.set(true, g.map.nav); }
+  else if (!g.isSky()) { g.city.roadblock.set(true, g.map.nav); g.city.gate.set(true, g.map.nav); }
   return spots.filter(([x, z]) => !g.map.nav.find(g.player.pos.x, g.player.pos.z, x, z).length);
 }
 
@@ -45,19 +45,18 @@ export function makeBot(app: App) {
       const sight = g.isMountain() && g.map.storm.blind ? 11 : g.isCedar() ? 230 : 45; // It has no eyes, so a gust has to be explained to it
       const flee = (last === 'edge' && g.time > 8) || last === 'railway'; // More of them come for ever: only shoot what is in the way
       const target = living.find((e) => e.pos.distanceTo(p.pos) < (flee ? 6 : sight) && g.map.collision.clear(eye, e.eye()) && (e.kind === 'drone' || e.pos.distanceTo(p.pos) < 16 || !g.isSky() || g.map.nav.find(p.pos.x, p.pos.z, e.pos.x, e.pos.z).length > 0)), near = target?.pos.distanceTo(p.pos) ?? 99;
-      const use = inner.use, deck = (v: number) => Math.max(-4.6, Math.min(4.6, v)), want = inner.pickups.find((k) => (chased.get(k) ?? 0) < 12 && k.pos.distanceTo(p.pos) < 14 && (!g.isRange() || k.pos.y > 2) && g.map.nav.find(p.pos.x, p.pos.z, k.pos.x, k.pos.z).length > 0 && (k.kind === 'undertow' || k.kind === 'monsoon' || k.kind === 'smg' || k.kind === 'shotgun' || k.kind === 'rifle' || (k.kind === 'stim' && p.stims < 3)));
+      const use = inner.use, want = inner.pickups.find((k) => (chased.get(k) ?? 0) < 12 && k.pos.distanceTo(p.pos) < 14 && g.map.nav.find(p.pos.x, p.pos.z, k.pos.x, k.pos.z).length > 0 && (k.kind === 'undertow' || k.kind === 'monsoon' || k.kind === 'smg' || k.kind === 'shotgun' || k.kind === 'rifle' || (k.kind === 'stim' && p.stims < 3)));
       if (want) chased.set(want, (chased.get(want) ?? 0) + dt);
       const open = g.ship?.mind.open ? ([0, 1] as const).filter((i) => g.ship!.mind.engines[i] > 0 && g.map.collision.clear(eye, g.ship!.engineAt(i))).map((i) => g.ship!.engineAt(i))[0] : undefined;
       // Under the gunship: keep running round the pad
       const ring = g.ship && !g.ship.down ? (() => { const c = { x: 0, z: -226 }, a = Math.atan2(p.pos.z - c.z, p.pos.x - c.x) + 0.7; return { x: c.x + Math.cos(a) * 8.6, z: c.z + Math.sin(a) * 8.6 }; })() : undefined;
-      const goal = (last === 'gate' && !use ? { x: -12, z: -137 } : undefined) ?? want?.pos ?? use?.at ?? step.marker?.(g) ?? ring ?? (g.isCedar() ? perch(last, t) : undefined) ?? (g.isRange() && living[0] ? { x: deck(living[0].pos.x), z: deck(living[0].pos.z) } : living[0]?.pos); // On the range it stays up on the platform
+      const goal = (last === 'gate' && !use ? { x: -12, z: -137 } : undefined) ?? want?.pos ?? use?.at ?? step.marker?.(g) ?? ring ?? (g.isCedar() ? perch(last, t) : undefined) ?? living[0]?.pos;
       // Over a gap: hold on to the landing place. On the ground with no way to the goal: take the big pad that leads there
       if (p.boost === 'vault') { const to = runUp?.to ?? goal; if (to) p.yaw = Math.atan2(p.pos.x - to.x, p.pos.z - to.z); p.pitch = 0; input.press('forward'); app.step(dt); continue; }
       const sky = g.isSky() ? g.sky.flight : 0, turn = sky > 0 ? turnSoon(sky) : null; if (turn && turn.secs < 0.5) input.press('crouch');
       const loaded = (w: 'smg' | 'shotgun' | 'rifle') => !!p.ammo[w] && p.ammo[w].mag + p.ammo[w].reserve > 0;
       if (p.health < 45) input.press('stim');
       if (g.isCedar()) p.select(target ? (near > 22 ? 'raijin' : 'pistol') : 'raijin'); else if (!g.isSea()) p.select(near < 6 && loaded('shotgun') ? 'shotgun' : near >= 6 && loaded('rifle') ? 'rifle' : loaded('smg') ? 'smg' : loaded('rifle') ? 'rifle' : 'pistol');
-      if (g.isRange()) { const crowd = target ? living.filter((e) => e.pos.distanceTo(target.pos) < 5).length : 0; p.select((crowd > 2 && near > 13) || (p.weapon === 'launcher' && near > 22) ? 'launcher' : 'mg'); }
       if (g.isSea()) {
         const has = (w: 'undertow' | 'monsoon') => !!p.ammo[w] && p.ammo[w].mag + p.ammo[w].reserve > 0, crowd = living.filter((e) => e.alert && e.pos.distanceTo(p.pos) < 32).length;
         p.select(has('monsoon') && (crowd > 3 || near < 9) ? 'monsoon' : has('undertow') ? 'undertow' : has('monsoon') ? 'monsoon' : 'pistol');
@@ -81,7 +80,7 @@ export function makeBot(app: App) {
         p.yaw += Math.max(-0.16, Math.min(0.16, off)); p.pitch += (Math.atan2(dy, Math.hypot(dx, dz)) - p.pitch) * 0.35;
         input.press('aim');
         // Never step where there is no roof
-        const edge = (x: number, z: number) => !g.map.collision.onGround(p.pos.x + x * 1.4, p.pos.z + z * 1.4) || (g.isRange() && Math.max(Math.abs(p.pos.x + x), Math.abs(p.pos.z + z)) > 4.7), sn = Math.sin(p.yaw), cs = Math.cos(p.yaw), left = Math.sin(t * 1.3) > 0;
+        const edge = (x: number, z: number) => !g.map.collision.onGround(p.pos.x + x * 1.4, p.pos.z + z * 1.4), sn = Math.sin(p.yaw), cs = Math.cos(p.yaw), left = Math.sin(t * 1.3) > 0;
         if (!edge(left ? -cs : cs, left ? sn : -sn)) input.press(left ? 'left' : 'right');
         if (near > 14 && !open && !edge(-sn, -cs)) input.press('forward');
         trigger -= dt;

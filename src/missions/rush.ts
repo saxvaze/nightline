@@ -11,5 +11,14 @@ export const LANDINGS: readonly Landing[] = [
 ];
 /** The most that may be in the yard together, how many leave a boat at once, and the seconds between two groups. */
 export const RUSH = { most: DETAIL.lite ? 12 : 24, group: 3, every: 2.4 };
-export const sizeOf = (q: Landing) => Object.values(q.foes).reduce((a, n) => a + n, 0);
+export const sizeOf = (q: Pick<Landing, 'foes'>) => Object.values(q.foes).reduce((a, n) => a + n, 0);
 export const RUSH_TOTAL = LANDINGS.reduce((a, q) => a + sizeOf(q), 0);
+
+/** Who comes in which order: guards all the way through, the others spread over what follows the first few. */
+export function line(q: Pick<Landing, 'foes'>): EnemyKind[] {
+  const n = sizeOf(q), out: (EnemyKind | null)[] = Array(n).fill(null), first = Math.min(5, Math.floor(n / 4));
+  for (const kind of ['heavy', 'drone', 'runner'] as const) {
+    const k = q.foes[kind] ?? 0; for (let i = 0; i < k; i++) { let at = first + Math.floor(((i + 0.5) / k) * (n - first)); while (out[at]) at = at + 1 < n ? at + 1 : first; out[at] = kind; }
+  }
+  return out.map((k) => k ?? 'guard');
+}

@@ -201,13 +201,13 @@ export class Sound {
   };
 
   /** Makes the echo of every space a map has, and forgets the others. A few milliseconds each, so call it while the map loads. */
-  prepare(spaces: readonly SpaceId[]) {
+  prepare(spaces: readonly SpaceId[], guns: readonly WeaponId[] = []) {
     this.spaces = spaces; if (!this.ctx || !spaces.length) return;
     for (const w of this.walls) w.disconnect();
     for (const q of this.rooms.values()) { q.way.disconnect(); q.echo.disconnect(); }
     this.rooms.clear(); this.leaving = null; for (const id of spaces) this.build(id);
     this.enter(spaces.includes(this.room) ? this.room : spaces[0]).gain.value = 1;
-    this.gun?.bus.disconnect(); this.gun = spaces.includes('bowl') ? this.belt() : null;
+    this.gun?.bus.disconnect(); this.gun = guns.includes('mg') ? this.belt() : null;
   }
   private build(id: SpaceId) {
     const c = this.ctx!, had = this.rooms.get(id); if (had) return had;
@@ -649,7 +649,7 @@ export class Sound {
     this.hiss(o, 1.5, 0.65, 'lowpass', 260, 48, 0.7, 0.14); for (let i = 0; i < 6; i++) this.hiss(o, 0.03 + Math.random() * 0.05, 0.1 + Math.random() * 0.2, 'bandpass', 800 + Math.random() * 2200, 500, 1.8, 0.4 + Math.random() ** 1.3 * 0.9);
   }
 
-  // ---- The proving ground ----------------------------------------------------
+  // ---- The two heavy weapons -------------------------------------------------
   /** The recorded shots of the Cicada, without the silence in front. */
   private rounds() { return Array.from({ length: SHOTS.mg.takes }, (_, i) => this.clips.get(`shot-mg-${i + 1}`)).flatMap((q) => (q ? [q.b.getChannelData(0).subarray(Math.round(q.skip * q.b.sampleRate))] : [])); }
   private belt() {
@@ -823,7 +823,7 @@ export class Sound {
     const o = this.out(at, 0.6, { reach: far / Math.max(0.6, Math.hypot(at.x - this.ear.x, at.z - this.ear.z)) }), v = 0.9 + Math.random() * 0.2; if (this.thing(o, 'clang', v)) return;
     this.tone(o, 'triangle', 262 * v, 214 * v, 0.24, 0.5); this.tone(o, 'triangle', 705 * v, 690 * v, 0.16, 0.24); this.tone(o, 'sine', 1480 * v, 1460 * v, 0.1, 0.1); this.hiss(o, 0.035, 0.6, 'bandpass', 2300, 1300);
   }
-  /** Where it lands. A crack, a body three times as long as any other blast, and then the bowl throws it round. Bigger by being longer and lower: the speakers cannot give more than they do for `explode`. */
+  /** Where it lands. A crack, a body three times as long as any other blast, and then the walls throw it round. Bigger by being longer and lower: the speakers cannot give more than they do for `explode`. */
   bigBlast(at: { x: number; y?: number; z: number }) {
     const o = this.out(at, 1, { big: true, reach: 0.4, wall: 0.5 }), v = 0.93 + Math.random() * 0.14, late = this.late;
     this.duck(0.42, late, 0.6); const told = this.thing(o, 'big-blast', v);
@@ -870,18 +870,6 @@ export class Sound {
   }
   /** It goes over the player: everything dull for a moment. */
   soaked() { if (this.world(this.out(undefined, 1), 'wave-over', 0.95 + Math.random() * 0.1)) return; const o = this.out(undefined, 0.8); this.hiss(o, 0.7, 1.1, 'lowpass', 1500, 130); this.tone(o, 'sine', 90, 30, 0.35, 1); this.hiss(o, 1.1, 0.25, 'highpass', 3000, 1600, 0.7, 0.35); }
-  /** A round begins, or is won. It waits for the next step of the music, and stays in its key: D. */
-  gong(kind: 'start' | 'end') {
-    const o = this.out(undefined, 0.44, { room: true }), wait = this.ctx && this.playing ? Math.max(0, Math.min(0.2, this.next - this.ctx.currentTime)) : 0;
-    if (this.thing(o, `gong-${kind}`, 1, wait)) return;
-    if (kind === 'start') { // A skin, and dark metal that has not settled
-      this.tone(o, 'sine', 112, 55, 0.5, 0.85, wait); this.hiss(o, 0.12, 0.4, 'lowpass', 520, 120, 0.8, wait);
-      for (const [f, g, d] of [[73.4, 0.3, 1.5], [110, 0.24, 1.3], [155.6, 0.2, 1.2], [157.4, 0.16, 1.2], [233.1, 0.1, 0.8], [331, 0.06, 0.6]]) this.tone(o, 'sine', f, f * 0.996, d, g, wait);
-    } else { // The same metal, come to rest
-      this.tone(o, 'sine', 82, 55, 0.35, 0.5, wait);
-      [[73.4, 0.3, 2.4], [110, 0.24, 2.2], [146.8, 0.22, 2.1], [220, 0.14, 1.7], [293.7, 0.09, 1.4], [349.2, 0.055, 1.1]].forEach(([f, g, d], i) => this.tone(o, 'sine', f, f, d, g, wait + i * 0.045));
-    }
-  }
   /** The launcher goes up onto the shoulder: straps and cloth, then its weight. */
   heave() {
     const o = this.out(undefined, 0.36, { room: true }); if (this.thing(o, 'heave')) return;
@@ -932,7 +920,7 @@ export class Sound {
     }
     const hot = Math.max(0, Math.min(1, (this.heat - 0.2) / 0.45)), b = this.band, step = 60 / 104 / 4;
     for (const [g, k] of [[b.calm.gain, Math.cos(hot * Math.PI / 2) * WORLD['music-calm'].gain], [b.fight.gain, Math.sin(hot * Math.PI / 2) * WORLD['music-fight'].gain]] as const) { g.cancelScheduledValues(t); g.setTargetAtTime(k, t, 0.12); g.setTargetAtTime(0, t + 0.4, 0.15); }
-    this.next = b.from + Math.ceil((t - b.from) / step) * step; return true; // A gong waits for this
+    this.next = b.from + Math.ceil((t - b.from) / step) * step; return true;
   }
 
   private synth(freq: number, dur: number, gain: number, cut: number, delay: number, attack = 0.008) {

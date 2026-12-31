@@ -83,8 +83,12 @@ function readSettings(v: unknown, d: Settings): Settings {
   };
 }
 
+/** Missions that are no longer in the game, and the one that follows. Whoever stopped in one goes on at the start of the next. */
+const GONE: Record<string, string> = { 'proving-ground': 'breakwater' };
+
 function readProgress(v: unknown): Progress | null {
   if (!isObject(v) || typeof v.missionId !== 'string' || typeof v.checkpoint !== 'number') return null;
+  const instead = GONE[v.missionId];
   const ammo: Progress['ammo'] = {};
   const raw = isObject(v.ammo) ? v.ammo : {};
   for (const id of WEAPONS) {
@@ -94,8 +98,8 @@ function readProgress(v: unknown): Progress | null {
   ammo.pistol ??= { mag: 12, reserve: 0 };
   const weapon = WEAPONS.find((w) => w === v.weapon && ammo[w]) ?? 'pistol';
   return {
-    missionId: v.missionId,
-    checkpoint: Math.floor(num(v.checkpoint, 0, 999, 0)),
+    missionId: instead ?? v.missionId,
+    checkpoint: instead ? 0 : Math.floor(num(v.checkpoint, 0, 999, 0)),
     health: num(v.health, 1, 100, 100),
     stims: Math.floor(num(v.stims, 0, 9, 0)),
     weapon, ammo,
@@ -119,8 +123,8 @@ function parse(raw: string | null, defaults: Settings): SaveData {
   return {
     version: 2,
     current: readProgress(o.current),
-    unlocked: [...new Set([FIRST_MISSION, ...strings(o.unlocked)])],
-    completed: strings(o.completed),
+    unlocked: [...new Set([FIRST_MISSION, ...strings(o.unlocked).map((id) => GONE[id] ?? id)])],
+    completed: strings(o.completed).filter((id) => !(id in GONE)),
     settings: readSettings(o.settings, defaults),
   };
 }

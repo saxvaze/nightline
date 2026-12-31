@@ -20,7 +20,7 @@ export const READY: Record<WeaponId, { secs: number; hit: number; gain: number }
   /** Its handle, the barrels ticking round, the motor waking. */ mg: { secs: 0.705, hit: 0.279, gain: 0.3 },
   /** The tube lands on the shoulder, the latch locks. */ launcher: { secs: 0.83, hit: 0.333, gain: 0.5 },
 };
-/** How far the slide, bolt or pump travels, in metres. The two guns of the range show nothing. */
+/** How far the slide, bolt or pump travels, in metres. The two heavy weapons show nothing. */
 const FAR: Partial<Record<WeaponId, number>> = { pistol: 0.034, smg: 0.052, rifle: 0.064, shotgun: 0.1, undertow: 0.064, monsoon: 0.065, raijin: 0.09 };
 /** How far that part is back, `t` seconds after the gun came out. It is home with the loudest click. */
 export function rack(id: WeaponId, t: number) {

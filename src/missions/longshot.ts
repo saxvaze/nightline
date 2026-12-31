@@ -22,7 +22,7 @@ export function longshot(): MissionDef<Game> {
     if (g.heard) g.once('loud', () => g.say(...para('They heard that one. Wait for the sky next time.')));
   };
   return {
-    id: 'longshot', title: 'Longshot', map: 'cedar', next: 'proving-ground',
+    id: 'longshot', title: 'Longshot', map: 'cedar', next: 'breakwater',
     brief: 'The line runs under a cliff where Orison listens to every train. Nobody gets close to it. You do not have to.',
     kit: { weapon: 'raijin', stims: 3, ammo: { pistol: { mag: 12, reserve: 0 }, raijin: { mag: 5, reserve: 40 } } },
     objectives: ([

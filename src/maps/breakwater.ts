@@ -21,9 +21,7 @@ import { Weather } from '../world/Weather';
 import { WetMirror, type GroundKind } from '../world/WetGround';
 import { Barrier, type GameMap } from './GameMap';
 import { BOAT, BOATS, COVER, DECKS, GATE, HALL, PATROL, POST, RAIL, SPANS, TRAIN, WATER, air, coverSolids, floorAt, floors, indoors, machines, refuges, walls, wetAt } from './breakwaterShape';
-import { EDGE, FOG, MERCURY, SODIUM, Sweep, THICK, WHEEL_AT, bell, breaker, buoy, capsized, flanks, gantry, gateFrame, gateLeaf, guardPost, gunRack, hallShell, handWheel, landingBoat, lighthouse, mastLamp, parapet, patrolBoat, pedestal, ramp, stormSky, town, trestle, wetMap } from './breakwaterScenery';
-import { shutter } from './rangeScenery';
-import { DOOR as SHUTTER } from './rangeShape';
+import { EDGE, FOG, MERCURY, SHUTTER, SODIUM, Sweep, THICK, WHEEL_AT, bell, breaker, buoy, capsized, flanks, gantry, gateFrame, gateLeaf, guardPost, gunRack, hallShell, handWheel, landingBoat, lighthouse, mastLamp, parapet, patrolBoat, pedestal, ramp, shutter, stormSky, town, trestle, wetMap } from './breakwaterScenery';
 import { TIDE, Tide } from './tide';
 
 export type BoatState = 'away' | 'comes' | 'docked';

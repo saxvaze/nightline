@@ -27,5 +27,5 @@ describe('the sound of a reload', () => {
     const { reload, slow = 1 } = WEAPONS[id], heard = RELOADS[id].sounds.map(([at, name]) => [name, at * reload + CLIPS[name as Clip].hit / slow] as const);
     for (const [clip, at] of HOME[id]) expect(Math.min(...heard.filter(([n]) => n === clip).map(([, t]) => Math.abs(t - at * reload))), clip).toBeLessThan(0.04);
   });
-  it('leaves the two guns of the range as they were', () => { expect(RELOADS.mg.sounds).toEqual([]); expect(RELOADS.launcher.sounds.map((s) => s[1])).toEqual(['reload0', 'reload1', 'reload2']); });
+  it('leaves the two heavy weapons as they were', () => { expect(RELOADS.mg.sounds).toEqual([]); expect(RELOADS.launcher.sounds.map((s) => s[1])).toEqual(['reload0', 'reload1', 'reload2']); });
 });

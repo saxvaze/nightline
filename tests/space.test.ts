@@ -66,14 +66,9 @@ describe('the echo of a place', () => {
     const [l] = made.mountain, part = (a: number, b: number) => sum(l, a * RATE, b * RATE) / (b - a);
     expect(part(0.46, 0.56)).toBeGreaterThan(part(0.3, 0.44) * 20);
   });
-  it('is thrown back by the walls of the proving ground, one after the other, and rolls on', () => {
-    const [l, q] = made.bowl, near = (t: number) => sum(l, (t - 0.01) * RATE, (t + 0.03) * RATE) + sum(q, (t - 0.01) * RATE, (t + 0.03) * RATE);
-    expect(near(0.13)).toBeGreaterThan(near(0.085) * 8); expect(near(0.256)).toBeGreaterThan(near(0.225) * 3); expect(near(0.256)).toBeGreaterThan(near(0.13));
-    expect(dies(l)).toBeGreaterThan(0.7); expect(dies(made.gate[0])).toBeLessThan(dies(l) * 0.7);
-  });
   it('knows every place on every map before the mission starts', () => {
     for (const map of Object.keys(SPACES_OF) as Place[]) for (const roofed of [true, false]) for (const tunnel of [true, false]) expect(SPACES_OF[map]).toContain(spaceAt(map, roofed, tunnel));
-    expect(spaceAt('train', true, true)).toBe('carriage'); expect(spaceAt('train', false, true)).toBe('tunnel'); expect(spaceAt('valley', true)).toBe('hall'); expect(spaceAt('mountain', false)).toBe('mountain'); expect(spaceAt('range', false)).toBe('bowl'); expect(spaceAt('range', true)).toBe('gate');
+    expect(spaceAt('train', true, true)).toBe('carriage'); expect(spaceAt('train', false, true)).toBe('tunnel'); expect(spaceAt('valley', true)).toBe('hall'); expect(spaceAt('mountain', false)).toBe('mountain');
   });
 });
 
@@ -122,7 +117,7 @@ describe('the sound of the game', () => {
   });
 
   it('fires the machine gun from one loop, whatever the number of shots', () => {
-    s.prepare(['bowl', 'gate']); const all = () => Object.values(c.made).reduce((a, b) => a + b, 0), hold = (n: number, gap: number) => { for (let i = 0; i < n; i++) { s.cicada(i); c.currentTime += gap; } };
+    s.prepare(['street'], ['mg']); const all = () => Object.values(c.made).reduce((a, b) => a + b, 0), hold = (n: number, gap: number) => { for (let i = 0; i < n; i++) { s.cicada(i); c.currentTime += gap; } };
     s.cicada(0); const first = all(); hold(40, 0.05); expect(all()).toBe(first); hold(20, 0.12); expect(all()).toBe(first); // Nor does a slow frame begin it anew
     expect(c.on.size).toBe(0); // It ends by itself when nobody asks for more
     c.currentTime += 1; s.cicada(0); expect(all()).toBeGreaterThan(first); expect(all() - first).toBeLessThan(8);
@@ -145,8 +140,8 @@ describe('the sound of the game', () => {
     asked = 0; expect(first(() => s.siren(far))).toBeLessThan(0.06); expect(asked).toBe(0);
     for (let i = 0; i < 12; i++) { expect(first(() => s.slam(far, i % 2 > 0))).toBeLessThan(0.08); expect(c.starts.length).toBeGreaterThan(5); }
   });
-  it('keeps the bells and gongs off the ping of a head hit', () => {
-    for (const f of [() => s.launch(), () => s.gong('start'), () => s.gong('end'), () => s.siren(far), () => s.loadShell(0), () => s.loadShell(1), () => s.loadShell(2), () => s.heave(), () => s.slam(far, true), () => s.slam(far, false)]) {
+  it('keeps the bells off the ping of a head hit', () => {
+    for (const f of [() => s.launch(), () => s.siren(far), () => s.loadShell(0), () => s.loadShell(1), () => s.loadShell(2), () => s.heave(), () => s.slam(far, true), () => s.slam(far, false)]) {
       c.notes.length = 0; f(); for (const hz of c.notes) for (const ping of [2349, 3520]) expect(Math.abs(hz / ping - 1)).toBeGreaterThan(0.06);
     }
     c.notes.length = 0; s.launch(); expect(Math.min(...c.notes)).toBeLessThan(65); expect(c.notes.filter((hz) => hz >= 90 && hz <= 200).length).toBeGreaterThan(3);

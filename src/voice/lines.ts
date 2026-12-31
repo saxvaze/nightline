@@ -70,39 +70,6 @@ const LINES: readonly Omit<Voice, 'url'>[] = [
   // [softly] [moved] Eleven thousand people, and every one of them left a light on.
   { id: 'lamps', mission: 'treeline', secs: 3.96, text: 'Eleven thousand people, and every one of them left a light on.', said: [[0.05, 0.61], [0.65, 1.01], [1.09, 1.85], [1.89, 2.13], [2.21, 2.53], [2.61, 2.69], [2.77, 2.85], [2.93, 3.01], [3.09, 3.25], [3.33, 3.37], [3.41, 3.57], [3.65, 3.95]] },
 
-  // ---- Proving Ground. The times of the words were measured with speech recognition
-  // [serious] This mast feeds every screen in the country.
-  { id: 'mast', mission: 'proving-ground', secs: 2.88, text: 'This mast feeds every screen in the country.', said: [[0.06, 0.32], [0.32, 0.74], [0.74, 1.28], [1.28, 1.46], [1.46, 1.74], [1.77, 2.12], [2.12, 2.3], [2.3, 2.8]] },
-  // [quietly] Plug in. The rest is waiting.
-  { id: 'plug', mission: 'proving-ground', secs: 2.14, text: 'Plug in. The rest is waiting.', said: [[0.05, 0.51], [0.51, 0.8], [1.17, 1.35], [1.35, 1.47], [1.47, 1.71], [1.71, 2.11]] },
-  // [grimly] They test their guards here. Tonight they test them on you.
-  { id: 'tested', mission: 'proving-ground', secs: 3.76, text: 'They test their guards here. Tonight they test them on you.', said: [[0.06, 0.2], [0.2, 0.44], [0.44, 0.74], [0.74, 1.16], [1.16, 1.42], [1.86, 2.24], [2.24, 2.6], [2.6, 2.78], [2.78, 3.02], [3.02, 3.2], [3.2, 3.56]] },
-  // [focused] Watch the lamps over the doors. Amber means three seconds.
-  { id: 'amber', mission: 'proving-ground', secs: 3.45, text: 'Watch the lamps over the doors. Amber means three seconds.', said: [[0.06, 0.23], [0.23, 0.53], [0.53, 0.71], [0.71, 0.95], [0.95, 1.07], [1.07, 1.43], [1.62, 2.09], [2.09, 2.39], [2.39, 2.63], [2.63, 3.11]] },
-  // [dry] That was one tenth. Nine to go.
-  { id: 'tenth', mission: 'proving-ground', secs: 2.27, text: 'That was one tenth. Nine to go.', said: [[0.06, 0.24], [0.24, 0.48], [0.48, 0.6], [0.6, 1.2], [1.2, 1.56], [1.56, 1.8], [1.8, 2.1]] },
-  // [cautiously] Fast ones now. They use the stairs.
-  { id: 'fast', mission: 'proving-ground', secs: 2.18, text: 'Fast ones now. They use the stairs.', said: [[0.03, 0.2], [0.2, 0.44], [0.44, 0.86], [1.06, 1.16], [1.16, 1.4], [1.4, 1.58], [1.58, 1.82]] },
-  // [urgent] Behind you this time.
-  { id: 'behind', mission: 'proving-ground', secs: 1.19, text: 'Behind you this time.', said: [[0.07, 0.39], [0.39, 0.51], [0.51, 0.63], [0.63, 0.87]] },
-  // [firmly] Heavy armour. Put a shell in the doorway before they spread.
-  { id: 'armour', mission: 'proving-ground', secs: 3.03, text: 'Heavy armour. Put a shell in the doorway before they spread.', said: [[0.07, 0.39], [0.39, 0.69], [0.94, 1.11], [1.11, 1.23], [1.23, 1.41], [1.41, 1.59], [1.59, 1.71], [1.71, 1.95], [1.95, 2.13], [2.13, 2.31], [2.31, 2.67]] },
-  // [tense] Half of it is out. They have sent drones.
-  { id: 'half', mission: 'proving-ground', secs: 2.33, text: 'Half of it is out. They have sent drones.', said: [[0.06, 0.21], [0.21, 0.33], [0.33, 0.45], [0.45, 0.57], [0.57, 0.81], [0.87, 1.17], [1.17, 1.41], [1.41, 1.53], [1.53, 2.13]] },
-  // [grimly] Eight doors.
-  { id: 'eight', mission: 'proving-ground', secs: 1.07, text: 'Eight doors.', said: [[0.05, 0.15], [0.15, 0.63]] },
-  // [dry] [amused] They are running out of doors.
-  { id: 'running', mission: 'proving-ground', secs: 1.84, text: 'They are running out of doors.', said: [[0.03, 0.41], [0.41, 0.59], [0.59, 0.77], [0.77, 1.07], [1.07, 1.13], [1.13, 1.43]] },
-  // [quietly] One more after this.
-  { id: 'one', mission: 'proving-ground', secs: 1.3, text: 'One more after this.', said: [[0.05, 0.18], [0.18, 0.36], [0.36, 0.54], [0.54, 0.78]] },
-  // [urgent] All twelve. Do not stand still.
-  { id: 'twelve', mission: 'proving-ground', secs: 2.19, text: 'All twelve. Do not stand still.', said: [[0.06, 0.19], [0.19, 0.43], [0.77, 1.03], [1.03, 1.21], [1.21, 1.39], [1.39, 1.75]] },
-  // [relieved] It is out. Every screen has it.
-  { id: 'out', mission: 'proving-ground', secs: 2.03, text: 'It is out. Every screen has it.', said: [[0.01, 0.11], [0.11, 0.29], [0.29, 0.53], [0.59, 0.95], [0.95, 1.19], [1.19, 1.49], [1.49, 1.73]] },
-  // [dry] Orison is reading it too.
-  { id: 'reading', mission: 'proving-ground', secs: 1.54, text: 'Orison is reading it too.', said: [[0.06, 0.47], [0.47, 0.65], [0.65, 0.77], [0.77, 0.95], [0.95, 1.19]] },
-  // [warmly] Stay up there. A train is coming for you.
-  { id: 'stay', mission: 'proving-ground', secs: 2.38, text: 'Stay up there. A train is coming for you.', said: [[0.06, 0.34], [0.34, 0.46], [0.46, 0.7], [0.76, 1.36], [1.36, 1.48], [1.48, 1.6], [1.6, 1.72], [1.72, 1.84], [1.84, 2.02]] },
 
   // ---- Breakwater
   // [grimly] District 9 is lower than the bay. Do the sum.

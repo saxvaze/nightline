@@ -283,3 +283,14 @@ export function trestle(s: Sculpt) {
 }
 /** What moves on the water in the bay: a buoy with its lamp. */
 export function buoy(): Sculpt { const s = new Sculpt(); s.add(spun([[0.001, -0.5], [0.8, -0.4], [1.0, 0], [0.9, 0.35], [0.2, 0.45], [0.001, 0.46]], 26), WORN, 0xa5371f); for (let i = 0; i < 4; i++) { const a = i * Q + 0.78; bar(s, P, 0xa5371f, [Math.cos(a) * 0.6, 0.4, Math.sin(a) * 0.6], [Math.cos(a) * 0.14, 2.5, Math.sin(a) * 0.14], 0.035, 0.03, 6); } s.rod(SURF.glow, hdr('#6dffb0', 3), 0, 2.62, 0, 0.1, 0.18, { seg: 12 }); s.bake(); return s; }
+
+// ---- The rolling doors of the hall ---------------------------------------------------------------------
+/** As wide and high as it is drawn. The hall stretches it to its own doorway. */
+export const SHUTTER = { w: 5, h: 4 };
+/** The door itself: eight slats that slide up behind the lintel. Its middle is on the ground, in the opening. */
+export function shutter(): THREE.BufferGeometry {
+  const s = new Sculpt(), n = 8, h = SHUTTER.h / n; s.plain = true;
+  for (let i = 0; i < n; i++) { const y = (i + 0.5) * h; s.add(profile([[-0.05, y - h / 2 + 0.005], [0.03, y - h / 2 + 0.005], [0.07, y - h * 0.25], [0.07, y + h * 0.25], [0.03, y + h / 2 - 0.005], [-0.05, y + h / 2 - 0.005]], SHUTTER.w - 0.12, { bevel: 0.012, round: 0.012 }), old(0.16), i === 0 ? 0x24262b : i === 3 || i === 4 ? 0x2a5fc4 : shade(0xc4ccd6, 0.95)); for (const e of [-1, 1]) s.box(SURF.metal, 0x7c858f, e * 2.3, y, 0.075, 0.1, 0.1, 0.02); }
+  for (let i = 0; i < 11; i++) s.box(SURF.wreck, i % 2 ? 0x17181b : 0xd8a21c, -2.2 + i * 0.44, 0.09, 0.076, 0.42, 0.14, 0.012, { r: 0.003 }); s.box(SURF.rubber, 0x101114, 0, 0.02, 0, SHUTTER.w - 0.12, 0.05, 0.14, { r: 0.01 });
+  s.bake(); return s.merge();
+}

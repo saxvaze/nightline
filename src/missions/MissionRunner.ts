@@ -1,7 +1,7 @@
 import type { Kit } from '../core/Save';
 
 /** The places a mission can happen in. */
-export type MapName = 'city' | 'skyline' | 'train' | 'mountain' | 'valley' | 'range' | 'breakwater' | 'cedar';
+export type MapName = 'city' | 'skyline' | 'train' | 'mountain' | 'valley' | 'breakwater' | 'cedar';
 export interface SpawnPoint { x: number; y: number; z: number; yaw: number }
 
 /**

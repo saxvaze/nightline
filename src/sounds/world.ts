@@ -1,3 +1,4 @@
+import type { WeaponId } from '../core/Save';
 import { THINGS, type Thing } from './things';
 
 /** The recordings by file name. Vite gives the address, nothing is loaded here. */
@@ -40,8 +41,8 @@ export const LAP = 0.5;
 export const GUST_AT = 4;
 export const DRONE_SHOTS = 3, DRONE_CRASHES = 2, THUNDERS = 3, SNIPES = 2;
 
-const onMap = (id: Thing, place: string) => { const { on } = THINGS[id] as { on?: string }; return !on || on.split(' ').includes(place); };
-/** What a map needs: drones, finds and stims are everywhere, the weather only where it blows. The valley has a stream too. */
-export const worldFor = (place: string): World[] => WORLD_IDS.filter((id) => (id in THINGS ? onMap(id as Thing, place) : id === 'wood-river' && place === 'valley' ? true : id.startsWith('storm-') ? place === 'mountain' : /^(sea|wave)-/.test(id) ? place === 'breakwater' : id.startsWith('wood-') ? place === 'cedar' : true));
+const wanted = (id: Thing, place: string, guns: readonly WeaponId[]) => { const { on, gun } = THINGS[id] as { on?: string; gun?: WeaponId }; return gun ? guns.includes(gun) : !on || on.split(' ').includes(place); };
+/** What a map needs: drones, finds and stims are everywhere, the weather only where it blows. The valley has a stream too. `guns` are those the player can have there. */
+export const worldFor = (place: string, guns: readonly WeaponId[] = []): World[] => WORLD_IDS.filter((id) => (id in THINGS ? wanted(id as Thing, place, guns) : id === 'wood-river' && place === 'valley' ? true : id.startsWith('storm-') ? place === 'mountain' : /^(sea|wave)-/.test(id) ? place === 'breakwater' : id.startsWith('wood-') ? place === 'cedar' : true));
 export const isWorld = (name: string): name is World => name in WORLD;
 export const worldUrl = (id: World) => FILES[`./${id in THINGS ? 'things' : 'world'}/${id}.mp3`];

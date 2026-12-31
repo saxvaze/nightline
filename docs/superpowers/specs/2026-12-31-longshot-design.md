@@ -3,7 +3,7 @@
 Asked for by the owner on 2026-12-31: a round with only the small pistol and a sniper rifle from the very start, long views, towers with enemies in them, targets far away and high up, a forest **without snow**, **no drones**, few enemies, a strong and dominant shot from ElevenLabs, and Paracetamol on the radio giving hints while the player aims.
 
 ## Place in the story
-Id `longshot`, map `cedar`, between Treeline and Proving Ground (`treeline.next = 'longshot'`, `longshot.next = 'proving-ground'`; Proving Ground itself is not touched). The Nightline has come down out of the snow. The line ahead is watched by Orison's towers, so the train stands dark at a forest halt. Paracetamol is inside their cameras and is the player's spotter.
+Id `longshot`, map `cedar`, between Treeline and Breakwater (`treeline.next = 'longshot'`, `longshot.next = 'breakwater'`). The Nightline has come down out of the snow. The line ahead is watched by Orison's towers, so the train stands dark at a forest halt. Paracetamol is inside their cameras and is the player's spotter.
 
 ## The rule of this place: thunder hides a shot
 A dry summer storm stands over the hills. A flash lights the whole forest, and `THUNDER.lag` seconds later the thunder rolls for `THUNDER.roll` seconds. **A shot fired while it rolls is heard by nobody.** A shot at any other time wakes the group it was fired at, and the marksmen start to look for the flash. A board on the HUD says: quiet, "Thunder in 3", "Fire now". The numbers are in `src/maps/thunder.ts`, one flash in 9 to 13 s. Flashes are soft, at most two in a second.

@@ -8,7 +8,7 @@ A new map, better than the ones there are, with the place in the story left open
 ## Story
 Orison has lost the screens (Whiteout) and the power (Treeline). What is left is the sea. A typhoon is in the bay, and Orison opens the flood gates: District 9 will drown, and the news will call it weather. The line home runs over the storm barrier. The Nightline stops on it, with water over the rails.
 
-**Place in the story: last.** It follows Proving Ground ("A train is coming for you") and would follow Treeline as well ("Next stop, home"), so Proving Ground can stay or go without touching it.
+**Place in the story: last.** It follows Longshot: the player boards the train there ("Nobody hears this train go"), and it comes out at the barrier.
 
 ## The rule of this place: the sea fights too
 - About every 30 seconds a siren sounds, and 4 seconds later a wave crosses the barrier from the west (-x) to the east.

@@ -83,9 +83,14 @@ describe('SaveStore', () => {
     mem.data.set(SAVE_KEY, JSON.stringify({ version: 2, current: { ...progress, weapon: 'rifle' } })); expect(new SaveStore(mem).data.current!.weapon).toBe('pistol'); // In hand, but never found
   });
 
-  it('keeps the heavy weapons of the proving ground, so a round can be tried again', () => {
-    const mem = new MemoryStorage(), s = new SaveStore(mem), at: Progress = { missionId: 'proving-ground', checkpoint: 4, health: 71, stims: 2, weapon: 'launcher', ammo: { mg: { mag: 1, reserve: 0 }, launcher: { mag: 0, reserve: 0 } } }; s.saveProgress(at);
-    const got = new SaveStore(mem).data.current!; expect(got).toMatchObject({ missionId: 'proving-ground', checkpoint: 4, health: 71, weapon: 'launcher' }); expect(got.ammo).toMatchObject(at.ammo);
+  it('keeps the two heavy weapons, for the day a mission has them again', () => {
+    const mem = new MemoryStorage(), s = new SaveStore(mem), at: Progress = { missionId: 'breakwater', checkpoint: 4, health: 71, stims: 2, weapon: 'launcher', ammo: { mg: { mag: 1, reserve: 0 }, launcher: { mag: 0, reserve: 0 } } }; s.saveProgress(at);
+    const got = new SaveStore(mem).data.current!; expect(got).toMatchObject({ checkpoint: 4, health: 71, weapon: 'launcher' }); expect(got.ammo).toMatchObject(at.ammo);
+  });
+  it('takes whoever stopped on the proving ground to the start of the mission after it', () => {
+    const mem = new MemoryStorage(), s = new SaveStore(mem); s.saveProgress({ ...progress, missionId: 'proving-ground', checkpoint: 7 }); s.data.completed = ['longshot', 'proving-ground']; s.data.unlocked = ['dead-drop', 'proving-ground']; s.saveSettings(s.data.settings);
+    const { current, completed, unlocked } = new SaveStore(mem).data; expect(current).toMatchObject({ missionId: 'breakwater', checkpoint: 0, health: 62, stims: 1 });
+    expect(completed).toEqual(['longshot']); expect(unlocked).toEqual(['dead-drop', 'breakwater']);
   });
 
   it('gives a phone its own picture unless somebody chose one', () => {

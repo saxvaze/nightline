@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { INJECT } from '../src/entities/inject';
 import { Player, STILL } from '../src/entities/Player';
 import type { WeaponId } from '../src/core/Save';
-import { HEAVY_ORDER, WEAPONS, WEAPON_ORDER } from '../src/entities/weapons';
+import { HEAVY_ORDER, SEA_ORDER, WEAPONS, WEAPON_ORDER, WOOD_ORDER } from '../src/entities/weapons';
 import { CollisionWorld } from '../src/world/Collision';
 
 // Nothing here depends on what the guns look like
@@ -23,7 +23,7 @@ describe('the two heavy weapons', () => {
   it('keeps its barrels turning through a med stim, so that costs the time of the stim and no more', () => {
     const r = rig('mg'); r.p.hurt(70); r.press('fire'); r.run(1.5); const n = r.shots.length, at = r.t; expect(n).toBeGreaterThan(0); r.press('stim'); r.run(1); const next = r.shots.find((t) => t > at + 0.05)!; expect(next - at).toBeGreaterThan(INJECT.secs - 0.05); expect(next - at).toBeLessThan(INJECT.secs + 0.05);
   });
-  it('exist only on the proving ground', () => { expect(WEAPON_ORDER.some((w) => HEAVY_ORDER.includes(w))).toBe(false); });
+  it('are in no bag for now: they are kept for a later mission', () => { for (const order of [WEAPON_ORDER, SEA_ORDER, WOOD_ORDER]) expect(order.some((w) => HEAVY_ORDER.includes(w))).toBe(false); });
 
   it('the Cicada spins up, then fires twenty a second for as long as the trigger is held', () => {
     const r = rig('mg'), from = r.t; r.press('fire'); r.run(6);

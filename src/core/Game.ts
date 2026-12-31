@@ -18,7 +18,7 @@ import { clipsOf, isClip } from '../sounds/reload';
 import { SCENE_IDS } from '../sounds/scenes';
 import { takesFor } from '../sounds/shots';
 import { worldFor } from '../sounds/world';
-import { CLEAN_FROM, HEAVY_ORDER, SEA_ORDER, WEAPONS, WEAPON_ORDER, WOOD_ORDER, met, weaponModel, type WeaponSpec } from '../entities/weapons';
+import { CLEAN_FROM, SEA_ORDER, WEAPONS, WEAPON_ORDER, WOOD_ORDER, met, weaponModel, type WeaponSpec } from '../entities/weapons';
 import { Flight, ROCKET, harmAt, rocketModel } from '../entities/rocket';
 import { RIDE_SECS, TURNS, turnSoon } from '../maps/bargeRide';
 import { buildCity, type CityMap } from '../maps/city';
@@ -29,7 +29,6 @@ import { buildBreakwater, type BreakwaterMap } from '../maps/breakwater';
 import { buildCedar, type CedarMap } from '../maps/cedar';
 import { MARKSMAN } from '../entities/marksman';
 import { CROSSES, HEARD, ROAR, TIDE, dry, type TidePhase } from '../maps/tide';
-import { buildRange, type RangeMap } from '../maps/range';
 import { buildValley, type ValleyMap } from '../maps/valley';
 import { streamZ } from '../maps/valleyShape';
 import { STORM, StormShake, guardView } from '../maps/storm';
@@ -67,9 +66,9 @@ interface Pickup { kind: 'ammo' | 'stim' | WeaponId; object: THREE.Object3D; pos
 /** Damage is counted in pistol shots when it hits a thing and not a person. */
 const PISTOL = WEAPONS.pistol.damage;
 const STEAM = new THREE.Color('#ffd9b0').multiplyScalar(0.07);
-const MAPS = { city: buildCity, skyline: buildSkyline, train: buildTrain, mountain: buildMountain, valley: buildValley, range: buildRange, breakwater: buildBreakwater, cedar: buildCedar };
+const MAPS = { city: buildCity, skyline: buildSkyline, train: buildTrain, mountain: buildMountain, valley: buildValley, breakwater: buildBreakwater, cedar: buildCedar };
 /** The guns that belong to a map. */
-const GUNS = { city: WEAPON_ORDER, skyline: WEAPON_ORDER, train: WEAPON_ORDER, mountain: WEAPON_ORDER, valley: WEAPON_ORDER, range: HEAVY_ORDER, breakwater: SEA_ORDER, cedar: WOOD_ORDER };
+const GUNS = { city: WEAPON_ORDER, skyline: WEAPON_ORDER, train: WEAPON_ORDER, mountain: WEAPON_ORDER, valley: WEAPON_ORDER, breakwater: SEA_ORDER, cedar: WOOD_ORDER };
 /** What one box of ammunition holds. */
 const BOX = { smg: 34, shotgun: 7, rifle: 24, undertow: 8, monsoon: 60, raijin: 5 } as const, FIRST = { smg: 96, shotgun: 18, rifle: 72, undertow: 32, monsoon: 300, raijin: 25 } as const;
 const BOXED = Object.keys(BOX) as (keyof typeof BOX)[];
@@ -160,7 +159,7 @@ export class Game {
       sound: (n) => { if (n === 'land') this.loudly(NOISE.land); if (n === 'empty') sound.empty(); else if (n === 'stim') sound.stim(); else if (n === 'pocket') sound.pocket(); else if (n === 'dial') sound.dial(); else if (n === 'ready') sound.ready(this.player.weapon); else if (n === 'land') { if (this.player.boost && this.player.boost !== 'dash') sound.land(this.map.footstep); else sound.step(this.map.footstep, true); } else if (isClip(n)) sound.hands(n, this.player.weapon === 'rifle' || this.player.weapon === 'undertow' || this.player.weapon === 'monsoon', WEAPONS[this.player.weapon].slow); else if (this.player.weapon === 'launcher') sound.loadShell(Number(n.at(-1)) as 0); else sound.reload(Number(n.at(-1)) as 0, this.player.weapon === 'rifle' || this.player.weapon === 'undertow' || this.player.weapon === 'monsoon'); },
     }, GUNS[mapOf(def, start?.checkpoint ?? 0)]);
     this.fx = new Effects(this.map.mats.dot); this.fx.beforeSmoke = view.depth.take;
-    this.spoken = voicesOf(def.id); sound.prepare(SPACES_OF[mapOf(def, start?.checkpoint ?? 0)]); sound.blocked = (at) => this.wallTo(at);
+    this.spoken = voicesOf(def.id); sound.prepare(SPACES_OF[mapOf(def, start?.checkpoint ?? 0)], this.player.guns); sound.blocked = (at) => this.wallTo(at);
     this.damage = new Damage(this.map, this.fx, sound); // Before anybody walks in: it only knows what belongs to the map
     const { scene } = this.map;
     this.shotProps = new ShotProps(this.map.mats); shadowed(this.shotProps.root); scene.add(this.shotProps.root);
@@ -177,7 +176,6 @@ export class Game {
     this.player.health = Math.max(this.player.health, 85);
     this.player.stims = Math.max(this.player.stims, 1);
     if (this.map.loose) this.map.loose.onKnock = (kind, at, k) => sound.impact(kind, at, k);
-    if (this.isRange()) this.map.onDoor = (at, what) => { if (what === 'warns') sound.siren(at); else sound.slam(at, what === 'open'); };
     if (this.isSea()) this.map.on = (what, at) => { if (what === 'door') sound.slam(at, true); else if (what === 'gate') { sound.slam(at, false); this.jolt = 0.6 * save.data.settings.shake; } else sound.siren(at); };
     if (this.isTrain()) { this.map.distance = 240; this.map.onDoor = () => sound.door(); }
     if (this.isCedar()) this.map.onGlass = (at) => { sound.burst(at); this.hud.called('Glass', at.distanceTo(this.player.pos)); };
@@ -203,7 +201,7 @@ export class Game {
    * shader in play: that holds up the picture for a second and more. So one of everybody stands far below while it is done.
    */
   async prepare(tell: (share: number) => void = () => {}) {
-    const words = Promise.all([this.sound.learn(this.spoken), this.sound.handle([...SCENE_IDS, ...worldFor(mapOf(this.runner.def, this.runner.index)), ...takesFor(this.player.guns), ...this.player.guns.flatMap(clipsOf), ...this.player.guns.map(readyOf)])]); // At the same time as everything else, and it never holds the mission up for long
+    const words = Promise.all([this.sound.learn(this.spoken), this.sound.handle([...SCENE_IDS, ...worldFor(mapOf(this.runner.def, this.runner.index), this.player.guns), ...takesFor(this.player.guns), ...this.player.guns.flatMap(clipsOf), ...this.player.guns.map(readyOf)])]); // At the same time as everything else, and it never holds the mission up for long
     const { map, view } = this, { scene, probe } = map, cast = (this.extras = this.cast()); this.ready.add(cast);
     await map.lights.fill(map.collision, async () => { await new Promise((next) => setTimeout(next, 0)); return this.gone; }); if (this.gone) return;
     map.lights.jump(this.player.eye()); tell(0.1); await view.prepare(); if (this.gone) return; tell(0.2);
@@ -220,7 +218,8 @@ export class Game {
   private cast() {
     const g = new THREE.Group(), { mats } = this.map;
     for (const kind of this.isCedar() ? ['guard', 'heavy', 'marksman'] as const : ['guard', 'heavy', 'drone', 'runner'] as const) g.add(new Enemy(kind, mats, 0, 0, 0, 0).object);
-    if (this.isRange()) g.add(rocketModel(mats.model).root); else if (this.isSea()) g.add(this.pickup('undertow'), this.pickup('monsoon')); else if (!this.isCedar()) { g.add(new Mako(mats, 0, 0, 0).root); for (const id of ['smg', 'shotgun', 'rifle'] as const) g.add(this.pickup(id)); }
+    if (this.player.guns.some((id) => WEAPONS[id].rocket)) g.add(rocketModel(mats.model).root);
+    if (this.isSea()) g.add(this.pickup('undertow'), this.pickup('monsoon')); else if (!this.isCedar()) { g.add(new Mako(mats, 0, 0, 0).root); for (const id of ['smg', 'shotgun', 'rifle'] as const) g.add(this.pickup(id)); }
     if (this.isSky()) { const ship = new Gunship(mats, new THREE.Vector3()); g.add(ship.root, ship.lights); }
     shadowed(g); g.traverse((o) => { o.frustumCulled = false; }); return g;
   }
@@ -228,7 +227,6 @@ export class Game {
   isTrain(): this is { map: TrainMap } { return 'section' in this.map; }
   isMountain(): this is { map: MountainMap } { return 'storm' in this.map; }
   get mountain() { return this.map as MountainMap; }
-  isRange(): this is { map: RangeMap } { return 'sent' in this.map; }
   isSea(): this is { map: BreakwaterMap } { return 'tide' in this.map; }
   get sea() { return this.map as BreakwaterMap; }
   isCedar(): this is { map: CedarMap } { return 'thunder' in this.map; }
@@ -288,7 +286,7 @@ export class Game {
   get suspected() { return this.enemies.reduce((a, e) => (e.dead || e.alert ? a : Math.max(a, e.suspicion)), 0); }
   private loudly(metres: number) { if (this.loud.left <= 0 || metres >= this.loud.metres) this.loud = { metres, left: 0.15 }; }
   toast(text: string) { this.hud.toast(text); }
-  play(name: 'horn' | 'ui' | 'engine' | 'breaker' | 'fuse' | 'begin' | 'won') { if (name === 'begin' || name === 'won') this.sound.gong(name === 'begin' ? 'start' : 'end'); else if (name === 'horn') this.sound.horn(); else if (name === 'engine') this.sound.engine(this.mountain.generator); else if (name === 'breaker') this.sound.breaker(this.player.pos); else if (name === 'fuse') this.sound.chirp(this.valley.gateAt); else this.sound.ui(); }
+  play(name: 'horn' | 'ui' | 'engine' | 'breaker' | 'fuse') { if (name === 'horn') this.sound.horn(); else if (name === 'engine') this.sound.engine(this.mountain.generator); else if (name === 'breaker') this.sound.breaker(this.player.pos); else if (name === 'fuse') this.sound.chirp(this.valley.gateAt); else this.sound.ui(); }
   /** Puts a gun in the player's hands if they have none of its kind, and sees that it has at least so many rounds. */
   arm(id: WeaponId, rounds: number) {
     const p = this.player, had = p.ammo[id]; if (!had) { p.give(id, rounds); p.select(id); this.toast(`New weapon: ${WEAPONS[id].name}`); this.sound.pickup(); } else if (had.reserve < rounds) had.reserve = rounds;
@@ -534,7 +532,6 @@ export class Game {
     for (let i = 0; i < 20 && !this.map.nav.isFree(p.x, p.z); i++) { p.x += (me.x - p.x) * 0.15; p.z += (me.z - p.z) * 0.15; }
     const roll = Math.random(), low = this.player.health < 45 || this.player.stims === 0;
     const from = this.middle(e);
-    if (this.isRange()) { if (e.kind === 'heavy' || roll < (low ? 0.2 : 0.06)) this.drop('stim', p.x, p.z, 0, from); return; } // Nothing here needs ammunition
     if (this.isSea() && this.map.boats.some((q) => q.state !== 'away')) { if (e.kind === 'heavy' || roll < (low ? 0.2 : 0.07)) this.drop('stim', p.x, p.z, this.floorOf(p), from); else if (roll < 0.36) this.drop('ammo', p.x, p.z, this.floorOf(p), from); return; }
     if (this.isCedar() && from.distanceTo(me) > 40) return; // Nobody walks down there to fetch it
     const y = this.ground(p.x, p.z);
@@ -799,8 +796,6 @@ export class Game {
     } else if (this.isValley()) {
       const { pos } = this.player, inside = this.map.indoors(pos.x, pos.z), near = Math.max(0, 1 - Math.abs(pos.z - streamZ(pos.x)) / 22); s.place(spaceAt('valley', inside));
       s.bed('wind', inside ? 0.03 : 0.075, inside ? 260 : 430); if (!s.sky('wood-river', near * near * 0.6)) s.bed('rain', near * near * 0.3, 2400); s.bed('hum', this.map.hum(pos) * 0.9 + (inside ? 0.18 : 0)); s.bed('rail', this.map.train === 'coming' ? 0.45 * this.map.nearing : 0, 170);
-    } else if (this.isRange()) {
-      s.place(spaceAt('range', !this.map.within(this.player.pos.x, this.player.pos.z))); s.bed('wind', 0.12, 400); s.bed('hum', 0.3 + this.map.sent * 0.5);
     } else if (this.isSea()) {
       const { pos } = this.player, m = this.map, inside = m.indoors(pos.x, pos.z), post = inside && pos.z > -40, near = m.tide.front === null ? 0 : Math.max(0, 1 - Math.abs(m.tide.front - pos.x) / 24);
       s.place(post ? 'hut' : spaceAt('breakwater', inside)); s.bed('wind', inside ? 0.05 : 0.17, inside ? 240 : 520); s.bed('rain', inside ? 0.03 : 0.085, inside ? 700 : 2600); const own = s.sky('sea-storm', inside ? 0.35 : 1, inside ? 600 : 18000); s.bed('rail', (inside ? 0.16 : 0.3) * (own ? 0.5 : 1) + near * 0.35, 150 + near * 240); s.bed('hum', inside && !post ? (m.running ? 0.85 : 0.25) : 0.08);

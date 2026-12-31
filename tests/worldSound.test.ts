@@ -13,7 +13,7 @@ describe('the recorded sounds of the world', () => {
   it('loads the blizzard and the sea only where they are heard, and drones everywhere', () => {
     expect(worldFor('mountain')).toContain('storm-wind'); expect(worldFor('mountain')).not.toContain('sea-storm');
     expect(worldFor('breakwater')).toContain('wave-crash'); expect(worldFor('breakwater')).not.toContain('storm-rise');
-    for (const place of ['city', 'train', 'skyline', 'valley', 'range', 'cedar']) { const list = worldFor(place); expect(list).toContain('drone-fly'); expect(list).toContain('stim-needle'); expect(list.some((id) => /^(storm|sea|wave)-/.test(id)), place).toBe(false); expect(list.includes('wood-night'), place).toBe(place === 'cedar'); expect(list.includes('wood-river'), place).toBe(place === 'cedar' || place === 'valley'); }
+    for (const place of ['city', 'train', 'skyline', 'valley', 'cedar']) { const list = worldFor(place); expect(list).toContain('drone-fly'); expect(list).toContain('stim-needle'); expect(list.some((id) => /^(storm|sea|wave)-/.test(id)), place).toBe(false); expect(list.includes('wood-night'), place).toBe(place === 'cedar'); expect(list.includes('wood-river'), place).toBe(place === 'cedar' || place === 'valley'); }
   });
   it('has every take of a drone it chooses from', () => {
     for (let i = 1; i <= DRONE_SHOTS; i++) expect(WORLD_IDS).toContain(`drone-shot-${i}`);
@@ -30,14 +30,18 @@ describe('everything else that is recorded', () => {
   it('numbers its takes from one without a gap', () => { for (const [name, ids] of Object.entries(THING_TAKES)) if (ids.length > 1) expect(ids, name).toEqual(ids.map((_, i) => `${name}-${i + 1}`)); });
   it('has more than one take of what repeats most', () => { for (const name of ['foe-guard', 'foe-heavy', 'step-wet', 'step-metal', 'step-snow', 'step-moss', 'hit-metal', 'hit-stone', 'body-plate', 'body-cloth', 'body-head', 'knock-tin', 'whiz', 'kill']) expect(THING_TAKES[name].length, name).toBeGreaterThan(1); });
   it('is loaded on the maps that have it, and only there', () => {
-    const maps = ['city', 'skyline', 'train', 'mountain', 'valley', 'range', 'breakwater', 'cedar'];
+    const maps = ['city', 'skyline', 'train', 'mountain', 'valley', 'breakwater', 'cedar'];
     for (const id of Object.keys(THINGS) as Thing[]) for (const map of on(id) ?? []) expect(maps, id).toContain(map);
-    expect(worldFor('range')).toContain('slam-shut'); expect(worldFor('city')).not.toContain('slam-shut'); expect(worldFor('cedar')).toContain('step-moss-1'); expect(worldFor('train')).toContain('loop-rail'); expect(worldFor('valley')).toContain('wood-river');
+    expect(worldFor('breakwater')).toContain('slam-shut'); expect(worldFor('city')).not.toContain('slam-shut'); expect(worldFor('cedar')).toContain('step-moss-1'); expect(worldFor('train')).toContain('loop-rail'); expect(worldFor('valley')).toContain('wood-river');
     for (const map of maps) for (const id of ['foe-guard-1', 'ping', 'music-calm', 'music-fight', 'explode'] as World[]) expect(worldFor(map), map).toContain(id);
+  });
+  it('comes with the heavy weapon it belongs to, wherever that is, and with no other', () => {
+    for (const id of ['bell', 'heave', 'big-blast', 'load-open', 'load-slide', 'load-shut', 'loop-rocket'] as World[]) { expect(worldFor('city', ['launcher']), id).toContain(id); expect(worldFor('city', ['pistol', 'mg']), id).not.toContain(id); }
+    expect(worldFor('train', ['mg'])).toContain('loop-spin'); expect(worldFor('train', ['pistol'])).not.toContain('loop-spin');
   });
   it('is loaded wherever a mission plays it', () => {
     const files = import.meta.glob('../src/missions/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-    const places: Record<string, string[]> = { skyline: ['skyline'], northbound: ['train'], whiteout: ['mountain'], treeline: ['valley'], longshot: ['cedar'], breakwater: ['breakwater'], deadDrop: ['city'], provingGround: ['range'] };
+    const places: Record<string, string[]> = { skyline: ['skyline'], northbound: ['train'], whiteout: ['mountain'], treeline: ['valley'], longshot: ['cedar'], breakwater: ['breakwater'], deadDrop: ['city'] };
     for (const [name, maps] of Object.entries(places)) for (const [, id] of files[`../src/missions/${name}.ts`].matchAll(/g\.play\('(horn|engine|breaker)'\)/g)) for (const map of maps) expect(on(id as Thing) ?? [map], `${id} in ${name}`).toContain(map);
     expect(on('shell')).toContain('mountain'); // The shelling of Treeline comes before the fall, up on the terrace of Whiteout
   });

@@ -2,7 +2,7 @@
  * How a sound reaches the player: past what stands in between, from how far, from which side, and through what kind of
  * place. Numbers only, nothing here plays anything, so all of it can be tested. `Audio.ts` does what it says.
  */
-export type SpaceId = 'street' | 'tower' | 'roof' | 'carriage' | 'tunnel' | 'track' | 'mountain' | 'hut' | 'forest' | 'hall' | 'bowl' | 'gate' | 'sea' | 'glen';
+export type SpaceId = 'street' | 'tower' | 'roof' | 'carriage' | 'tunnel' | 'track' | 'mountain' | 'hut' | 'forest' | 'hall' | 'sea' | 'glen';
 
 /** One wall far enough away to be heard by itself: after so many seconds, how loud beside the start of the tail, how many seconds it smears over, and its side (-1 left, 1 right). */
 type Slap = readonly [at: number, gain: number, smear: number, side: number];
@@ -37,28 +37,23 @@ export const SPACES: Record<SpaceId, Space> = {
   forest: { secs: 0.85, highs: 0.3, cut: 1000, air: 0.45, gap: 0.02, rise: 0.07, slaps: [], wet: -21 },
   // Steel and concrete, 38 by 46 m and 11 m high
   hall: { secs: 2.4, highs: 0.5, cut: 1700, air: 0.7, gap: 0.02, rise: 0.02, slaps: [[0.064, 0.9, 0.008, 0.5], [0.128, 0.7, 0.012, -0.5]], wet: -16 },
-  // 88 m of bare concrete under an open sky. The first two answers are for whoever stands nearer to one wall; from the middle all of them are 44 m off and come back together, then go across and back
-  bowl: { secs: 1.6, highs: 0.5, cut: 1500, air: 0.6, gap: 0.11, rise: 0.14, slaps: [[0.13, 1.1, 0.01, -0.8], [0.19, 1.1, 0.012, 0.8], [0.256, 1.7, 0.016, 0], [0.4, 0.55, 0.03, 0.7], [0.512, 0.5, 0.035, -0.7]], wet: -18 },
-  // The mouth behind a door: 5 by 4 m of concrete, 8 m deep
-  gate: { secs: 0.7, highs: 0.5, cut: 1400, air: 0.7, gap: 0.004, rise: 0.003, slaps: [[0.029, 0.8, 0.005, -0.5], [0.047, 0.6, 0.007, 0.5]], wet: -15 },
   // Open water on both sides: it goes out and does not come back, except for the hall behind and the town across the bay, long after
   sea: { secs: 0.45, highs: 0.3, cut: 1000, air: 0.4, gap: 0.014, rise: 0.02, slaps: [[0.24, 0.42, 0.04, -0.4], [0.74, 0.3, 0.1, 0.7]], wet: -23 },
   // From a ridge over a valley: trunks close by, then the slope on the other side, and the cliff behind it long after
   glen: { secs: 1.1, highs: 0.3, cut: 1000, air: 0.45, gap: 0.018, rise: 0.05, slaps: [[0.36, 0.8, 0.05, 0.6], [0.72, 0.55, 0.09, -0.5], [1.15, 0.3, 0.14, 0.3]], wet: -19 },
 };
 /** Walls and a roof. */
-export const ENCLOSED: ReadonlySet<SpaceId> = new Set<SpaceId>(['carriage', 'tunnel', 'hut', 'hall', 'tower', 'gate']);
+export const ENCLOSED: ReadonlySet<SpaceId> = new Set<SpaceId>(['carriage', 'tunnel', 'hut', 'hall', 'tower']);
 
-export type Place = 'city' | 'skyline' | 'train' | 'mountain' | 'valley' | 'range' | 'breakwater' | 'cedar';
+export type Place = 'city' | 'skyline' | 'train' | 'mountain' | 'valley' | 'breakwater' | 'cedar';
 /** Every space a map can put the player in, so they are ready before it starts. */
-export const SPACES_OF: Record<Place, readonly SpaceId[]> = { city: ['street'], skyline: ['tower', 'roof'], train: ['carriage', 'tunnel', 'track'], mountain: ['mountain', 'hut'], valley: ['forest', 'hall'], range: ['bowl', 'gate'], cedar: ['glen'], breakwater: ['sea', 'hall', 'hut'] };
+export const SPACES_OF: Record<Place, readonly SpaceId[]> = { city: ['street'], skyline: ['tower', 'roof'], train: ['carriage', 'tunnel', 'track'], mountain: ['mountain', 'hut'], valley: ['forest', 'hall'], cedar: ['glen'], breakwater: ['sea', 'hall', 'hut'] };
 /** `roofed` is under a roof; `tunnel` only means something on the train, where the carriages keep most of it out. */
 export function spaceAt(map: Place, roofed: boolean, tunnel = false): SpaceId {
   if (map === 'city') return 'street';
   if (map === 'skyline') return roofed ? 'tower' : 'roof';
   if (map === 'train') return roofed ? 'carriage' : tunnel ? 'tunnel' : 'track';
   if (map === 'mountain') return roofed ? 'hut' : 'mountain';
-  if (map === 'range') return roofed ? 'gate' : 'bowl';
   if (map === 'cedar') return 'glen';
   if (map === 'breakwater') return roofed ? 'hall' : 'sea';
   return roofed ? 'hall' : 'forest';
