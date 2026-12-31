@@ -1,4 +1,4 @@
-export type WeaponId = 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'mg' | 'launcher' | 'undertow' | 'monsoon';
+export type WeaponId = 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'mg' | 'launcher' | 'undertow' | 'monsoon' | 'raijin';
 export interface Ammo { mag: number; reserve: number }
 
 export interface Progress {
@@ -29,6 +29,8 @@ export interface Settings {
   /** The quality follows what the computer can do. Off once the player has chosen one. */
   auto: boolean;
   invertY: boolean;
+  /** The space bar shoots, for playing on a trackpad. Jumping is then on V. */
+  spaceFires: boolean;
   easy: boolean;
   /** Now and then a great shot is shown from outside, in slow motion. */
   showShots: boolean;
@@ -45,7 +47,7 @@ export interface SaveData {
 export const SAVE_KEY = 'nightline.save';
 export const FIRST_MISSION = 'dead-drop';
 export const DEFAULT_SETTINGS: Settings = {
-  sensitivity: 1, touchSpeed: 1, buttons: 1, aimHelp: true, autoFire: false, volume: 0.8, music: 0.5, shake: 1, fov: 78, quality: 'high', auto: true, invertY: false, easy: false, showShots: true,
+  sensitivity: 1, touchSpeed: 1, buttons: 1, aimHelp: true, autoFire: false, volume: 0.8, music: 0.5, shake: 1, fov: 78, quality: 'high', auto: true, invertY: false, spaceFires: false, easy: false, showShots: true,
 };
 
 /** On a phone 78 degrees up and down would be a fisheye across, and the picture has to be cheaper. */
@@ -58,7 +60,7 @@ const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null
 const num = (v: unknown, min: number, max: number, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
-const WEAPONS: WeaponId[] = ['pistol', 'smg', 'shotgun', 'rifle', 'mg', 'launcher', 'undertow', 'monsoon'];
+const WEAPONS: WeaponId[] = ['pistol', 'smg', 'shotgun', 'rifle', 'mg', 'launcher', 'undertow', 'monsoon', 'raijin'];
 
 function readSettings(v: unknown, d: Settings): Settings {
   const o = isObject(v) ? v : {};
@@ -75,6 +77,7 @@ function readSettings(v: unknown, d: Settings): Settings {
     fov: num(o.fov, 50, 105, d.fov),
     quality: o.quality === 'low' || o.quality === 'medium' || o.quality === 'high' ? o.quality : d.quality,
     auto: typeof o.auto === 'boolean' ? o.auto : d.auto && (o.quality === undefined || o.quality === d.quality),
+    spaceFires: typeof o.spaceFires === 'boolean' ? o.spaceFires : d.spaceFires,
     invertY: typeof o.invertY === 'boolean' ? o.invertY : d.invertY,
     easy: typeof o.easy === 'boolean' ? o.easy : d.easy,
   };

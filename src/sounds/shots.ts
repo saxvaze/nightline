@@ -13,6 +13,7 @@ const FILES = import.meta.glob<string>('./shots/*.mp3', { eager: true, query: '?
 export const SHOTS: Record<WeaponId, { takes: number; secs: number; gain: number }> = {
   pistol: { takes: 3, secs: 0.36, gain: 1.35 }, smg: { takes: 3, secs: 0.16, gain: 0.83 }, shotgun: { takes: 3, secs: 0.7, gain: 2.3 }, rifle: { takes: 3, secs: 0.34, gain: 1.22 },
   mg: { takes: 3, secs: 0.12, gain: 1.35 }, launcher: { takes: 2, secs: 2, gain: 2 }, undertow: { takes: 3, secs: 1.4, gain: 1.95 }, monsoon: { takes: 3, secs: 0.19, gain: 1.05 },
+  /** The biggest of all. It rolls away between the hills by itself. */ raijin: { takes: 3, secs: 2.87, gain: 1.5 },
 };
 /** The jumps: a magnetic push, then the air rushing past for as long as the flight lasts. */
 export const PADS: Record<BoostKind, { secs: number; gain: number }> = { leap: { secs: 1.3, gain: 0.4 }, dash: { secs: 0.7, gain: 0.4 }, vault: { secs: 1.75, gain: 0.34 } };

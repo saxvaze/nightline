@@ -53,7 +53,7 @@ export class App {
     addEventListener('pointerdown', (e) => { this.pointer = e.pointerType; }, true);
     if (HANDHELD) this.forHands(uiHost);
     // Whoever has seen enough gets the menu at once. Not with a click: in a lost fight people are still firing.
-    addEventListener('keydown', (e) => { if ((this.game?.last || this.game?.feat || this.game?.scene) && !this.paused && ['Space', 'Enter', 'NumpadEnter', 'Escape'].includes(e.code)) { e.preventDefault(); if (!e.repeat) this.game.hurry(); } });
+    addEventListener('keydown', (e) => { if (e.code === 'Space' && this.input.spaceFires && this.game?.feat) return; /* The next shot must not cut the scene of this one short */ if ((this.game?.last || this.game?.feat || this.game?.scene) && !this.paused && ['Space', 'Enter', 'NumpadEnter', 'Escape'].includes(e.code)) { e.preventDefault(); if (!e.repeat) this.game.hurry(); } });
     addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && !this.paused) this.game?.hurry(true); });
     addEventListener('keydown', (e) => { if (e.code === 'KeyP' || (e.code === 'Escape' && !document.pointerLockElement)) this.pause(); });
     if (!HANDHELD && this.save.data.settings.auto) this.tune(plainer(this.save.data.settings.quality, guess(this.view.card)));
@@ -81,7 +81,7 @@ export class App {
     const touch = this.pointer ? this.pointer !== 'mouse' : HANDHELD;
     this.input.touch = touch; this.hud.pad = touch ? this.pad : null; this.pad.show(false);
     if (!touch) return this.input.capture();
-    this.pad.scale(this.save.data.settings.buttons);
+    this.input.spaceFires = this.save.data.settings.spaceFires; this.pad.scale(this.save.data.settings.buttons);
     if (HANDHELD) void fillScreen(); // Never waited for: a browser may not answer
     return true;
   }
@@ -93,7 +93,7 @@ export class App {
     if (s.auto && !this.save.data.settings.auto) s.quality = HANDHELD ? PHONE_SETTINGS.quality : guess(this.view.card);
     if (s.quality !== this.save.data.settings.quality) this.view.setQuality(s.quality);
     this.save.saveSettings(s);
-    this.sound.levels(s.volume, s.music); this.pad.scale(s.buttons);
+    this.input.spaceFires = s.spaceFires; this.sound.levels(s.volume, s.music); this.pad.scale(s.buttons);
   }
 
   private toTitle() {

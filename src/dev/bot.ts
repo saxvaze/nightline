@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { App } from '../core/App';
 import type { Action } from '../core/Input';
 import type { Game } from '../core/Game';
@@ -5,6 +6,10 @@ import { turnSoon } from '../maps/bargeRide';
 import type { Pad } from '../world/boost';
 
 const HELD: Action[] = ['forward', 'back', 'left', 'right', 'fire', 'aim', 'sprint', 'crouch', 'use'];
+
+/** Where it lies in wait in the cedar wood, a new place every few seconds. */
+const LAIRS = { cedar: [[-0.8, -20], [1.8, -20]], rock: [[-45.3, -56], [-49.6, -56.9]], falls: [[-33.5, -98.2], [-37, -97.9]] };
+function perch(step: string, t: number) { const l = LAIRS[step === 'landing' ? 'cedar' : step === 'towers' ? 'rock' : 'falls'], [x, z] = l[Math.floor(t / 14) % 2]; return step === 'signal' ? { x: -2.4 + (Math.floor(t / 9) % 2) * 3, z: 15 } : { x, z }; }
 
 /** Development only. Lists places that nobody can walk to from the player, with every door unlocked. */
 export function unreachable(g: Game, spots: [number, number][]) {
@@ -37,7 +42,7 @@ export function makeBot(app: App) {
       if (o.immortal && p.alive) p.health = Math.max(p.health, 60);
       HELD.forEach((a) => input.release(a));
       const eye = p.eye(), living = g.enemies.filter((e) => !e.dead).sort((a, b) => a.pos.distanceTo(p.pos) - b.pos.distanceTo(p.pos));
-      const sight = g.isMountain() && g.map.storm.blind ? 11 : 45; // It has no eyes, so a gust has to be explained to it
+      const sight = g.isMountain() && g.map.storm.blind ? 11 : g.isCedar() ? 230 : 45; // It has no eyes, so a gust has to be explained to it
       const flee = (last === 'edge' && g.time > 8) || last === 'railway'; // More of them come for ever: only shoot what is in the way
       const target = living.find((e) => e.pos.distanceTo(p.pos) < (flee ? 6 : sight) && g.map.collision.clear(eye, e.eye()) && (e.kind === 'drone' || e.pos.distanceTo(p.pos) < 16 || !g.isSky() || g.map.nav.find(p.pos.x, p.pos.z, e.pos.x, e.pos.z).length > 0)), near = target?.pos.distanceTo(p.pos) ?? 99;
       const use = inner.use, deck = (v: number) => Math.max(-4.6, Math.min(4.6, v)), want = inner.pickups.find((k) => (chased.get(k) ?? 0) < 12 && k.pos.distanceTo(p.pos) < 14 && (!g.isRange() || k.pos.y > 2) && g.map.nav.find(p.pos.x, p.pos.z, k.pos.x, k.pos.z).length > 0 && (k.kind === 'undertow' || k.kind === 'monsoon' || k.kind === 'smg' || k.kind === 'shotgun' || k.kind === 'rifle' || (k.kind === 'stim' && p.stims < 3)));
@@ -45,13 +50,13 @@ export function makeBot(app: App) {
       const open = g.ship?.mind.open ? ([0, 1] as const).filter((i) => g.ship!.mind.engines[i] > 0 && g.map.collision.clear(eye, g.ship!.engineAt(i))).map((i) => g.ship!.engineAt(i))[0] : undefined;
       // Under the gunship: keep running round the pad
       const ring = g.ship && !g.ship.down ? (() => { const c = { x: 0, z: -226 }, a = Math.atan2(p.pos.z - c.z, p.pos.x - c.x) + 0.7; return { x: c.x + Math.cos(a) * 8.6, z: c.z + Math.sin(a) * 8.6 }; })() : undefined;
-      const goal = (last === 'gate' && !use ? { x: -12, z: -137 } : undefined) ?? want?.pos ?? use?.at ?? step.marker?.(g) ?? ring ?? (g.isRange() && living[0] ? { x: deck(living[0].pos.x), z: deck(living[0].pos.z) } : living[0]?.pos); // On the range it stays up on the platform
+      const goal = (last === 'gate' && !use ? { x: -12, z: -137 } : undefined) ?? want?.pos ?? use?.at ?? step.marker?.(g) ?? ring ?? (g.isCedar() ? perch(last, t) : undefined) ?? (g.isRange() && living[0] ? { x: deck(living[0].pos.x), z: deck(living[0].pos.z) } : living[0]?.pos); // On the range it stays up on the platform
       // Over a gap: hold on to the landing place. On the ground with no way to the goal: take the big pad that leads there
       if (p.boost === 'vault') { const to = runUp?.to ?? goal; if (to) p.yaw = Math.atan2(p.pos.x - to.x, p.pos.z - to.z); p.pitch = 0; input.press('forward'); app.step(dt); continue; }
       const sky = g.isSky() ? g.sky.flight : 0, turn = sky > 0 ? turnSoon(sky) : null; if (turn && turn.secs < 0.5) input.press('crouch');
       const loaded = (w: 'smg' | 'shotgun' | 'rifle') => !!p.ammo[w] && p.ammo[w].mag + p.ammo[w].reserve > 0;
       if (p.health < 45) input.press('stim');
-      if (!g.isSea()) p.select(near < 6 && loaded('shotgun') ? 'shotgun' : near >= 6 && loaded('rifle') ? 'rifle' : loaded('smg') ? 'smg' : loaded('rifle') ? 'rifle' : 'pistol');
+      if (g.isCedar()) p.select(target ? (near > 22 ? 'raijin' : 'pistol') : 'raijin'); else if (!g.isSea()) p.select(near < 6 && loaded('shotgun') ? 'shotgun' : near >= 6 && loaded('rifle') ? 'rifle' : loaded('smg') ? 'smg' : loaded('rifle') ? 'rifle' : 'pistol');
       if (g.isRange()) { const crowd = target ? living.filter((e) => e.pos.distanceTo(target.pos) < 5).length : 0; p.select((crowd > 2 && near > 13) || (p.weapon === 'launcher' && near > 22) ? 'launcher' : 'mg'); }
       if (g.isSea()) {
         const has = (w: 'undertow' | 'monsoon') => !!p.ammo[w] && p.ammo[w].mag + p.ammo[w].reserve > 0, crowd = living.filter((e) => e.alert && e.pos.distanceTo(p.pos) < 32).length;
@@ -62,7 +67,15 @@ export function makeBot(app: App) {
           if (at) { if (Math.hypot(at.x - p.pos.x, at.z - p.pos.z) < 0.5) input.press('crouch'); else { const w = m.nav.find(p.pos.x, p.pos.z, at.x, at.z)[0] ?? at; p.yaw = Math.atan2(p.pos.x - w.x, p.pos.z - w.z); input.press('forward'); input.press('sprint'); app.step(dt); continue; } }
         }
       }
-      if (target || open) {
+      // To its hide first: out in the open it is only a target
+      const dry = g.isCedar() && p.ammo.raijin!.mag + p.ammo.raijin!.reserve === 0, lair = g.isCedar() && near > 22 && !dry && last !== 'trail' && last !== 'back' ? perch(last, t) : null, far = !!lair && Math.hypot(lair.x - p.pos.x, lair.z - p.pos.z) > 0.8;
+      if (g.isCedar() && near > 22 && !far && living.some((e) => e.sighting > 0.45)) { input.press('crouch'); app.step(dt); continue; } // The red line is on it
+      const glass = g.isCedar() && !far && last === 'relay' && (!target || near > 22) ? g.map.breakables!.list.find((q) => !q.broken && g.map.collision.clear(eye, { x: q.at.x, y: q.at.y, z: q.at.z })) : undefined;
+      if (g.isCedar() && !far && !dry && (glass || (target && near > 22))) {
+        const a = glass ? new THREE.Vector3(glass.at.x, glass.at.y, glass.at.z) : target!.eye(); if (!glass) { a.y -= 0.35; if (!g.map.collision.clear(eye, a)) a.y += 0.33; } const dx = a.x - eye.x, dy = a.y - eye.y, dz = a.z - eye.z, yaw = Math.atan2(-dx, -dz) + Math.sin(t * 2.1) * 0.0022, off = Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw));
+        p.yaw += Math.max(-0.16, Math.min(0.16, off)); p.pitch += (Math.atan2(dy, Math.hypot(dx, dz)) - p.pitch) * 0.35; input.press('aim'); input.press('sprint'); trigger -= dt; if (p.scoped > 0.9 && Math.abs(off) < 0.004 && trigger <= 0) { input.press('fire'); trigger = 1.5; } app.step(dt); continue;
+      }
+      if ((target && !far && !dry) || open) {
         const a = open ?? target!.eye(); if (!open && target!.kind !== 'drone') a.y -= p.weapon === 'launcher' ? 1.3 : 0.35;
         const dx = a.x - eye.x, dy = a.y - eye.y, dz = a.z - eye.z, yaw = Math.atan2(-dx, -dz) + Math.sin(t * 2.1) * 0.012, off = Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw));
         p.yaw += Math.max(-0.16, Math.min(0.16, off)); p.pitch += (Math.atan2(dy, Math.hypot(dx, dz)) - p.pitch) * 0.35;

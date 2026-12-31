@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DETAIL } from './detail';
+import { DETAIL, reachNow } from './detail';
 import { clamp, lerp, seeded, smooth } from './random';
 import { relief, shattered, tiled } from './relief';
 import { canvas } from './textures';
@@ -11,23 +11,25 @@ import { canvas } from './textures';
  *
  * On an ordinary map: `scene.add(plantForest(renderer, spots, { near: (x, z) => ... }))`.
  */
-type P = [number, number, number];
+export type P = [number, number, number];
 
 // ---- The painted sheet: bough from above, bough from below, bough from the side, bark, snow ---------------------
 const SHEET = 1024;
-const TOP = { x: 0, y: 0, w: 512, h: 512 }, SIDE = { x: 0, y: 520, w: 768, h: 312 }, BARK = { x: 784, y: 520, w: 232, h: 496 }, WHITE = { x: 16, y: 856, w: 120, h: 120 };
-const NEEDLES = ['#0b1f1d', '#12302b', '#1b4139', '#28554a', '#3a6b5c'];
+export const TOP = { x: 0, y: 0, w: 512, h: 512 }, SIDE = { x: 0, y: 520, w: 768, h: 312 }, BARK = { x: 784, y: 520, w: 232, h: 496 }, WHITE = { x: 16, y: 856, w: 120, h: 120 };
+const NEEDLES = ['#0b1f1d', '#12302b', '#1b4139', '#28554a', '#3a6b5c'], GREEN = ['#0c1a0e', '#152a14', '#22401c', '#355a27', '#527c38'];
+/** A wood under snow, or a green one in the warm half of the year: then moss takes the place of the snow. */
+export type Season = 'snow' | 'green';
 
-let sheet: THREE.DataTexture | null = null;
+const sheets: Partial<Record<Season, THREE.DataTexture>> = {};
 /** Painted once and kept; the graphics card gets a fresh copy whenever a map asks for it. */
-export function boughSheet(): THREE.DataTexture {
-  if (sheet) return sheet;
+export function boughSheet(season: Season = 'snow'): THREE.DataTexture {
+  const green = season === 'green', ink = green ? GREEN : NEEDLES; if (sheets[season]) return sheets[season];
   const [, g] = canvas(SHEET, SHEET);
   g.lineCap = 'round';
   type Twig = { x: number; y: number; a: number; len: number };
   /** Needles along a list of twigs, all strokes of one shade in one path. */
   const needles = (list: Twig[], seed: number, dim: number) => {
-    const r = seeded(seed), paths = NEEDLES.map(() => new Path2D()), wood = new Path2D();
+    const r = seeded(seed), paths = ink.map(() => new Path2D()), wood = new Path2D();
     for (const t of list) {
       const dx = Math.cos(t.a), dy = Math.sin(t.a); wood.moveTo(t.x, t.y); wood.lineTo(t.x + dx * t.len, t.y + dy * t.len);
       for (let d = 0; d < t.len + 5; d += 1.9) for (const s of [-1, 1]) {
@@ -36,10 +38,11 @@ export function boughSheet(): THREE.DataTexture {
       }
     }
     g.lineWidth = 2.6; g.strokeStyle = '#2a1f1a'; g.stroke(wood);
-    g.lineWidth = 1.7; paths.forEach((p, i) => { g.strokeStyle = NEEDLES[Math.max(0, i - dim)]; g.stroke(p); });
+    g.lineWidth = 1.7; paths.forEach((p, i) => { g.strokeStyle = ink[Math.max(0, i - dim)]; g.stroke(p); });
   };
   /** Lumps of snow: a blue underside first, then the lit top a little higher. */
   const lumps = (list: [number, number, number][], up: P) => {
+    if (green) return;
     for (const [k, color, dx, dy] of [[1, '#6f8bb8', 0, 0], [0.9, '#a9bfe0', up[0] * 1.4, up[1] * 1.4], [0.74, '#dbe7f7', up[0] * 2.6, up[1] * 2.6], [0.44, '#f7fbff', up[0] * 3.8, up[1] * 3.8]] as const) {
       g.fillStyle = color; g.beginPath(); for (const [x, y, q] of list) { g.moveTo(x + dx + q * k, y + dy); g.arc(x + dx, y + dy, q * k, 0, 6.3); } g.fill();
     }
@@ -78,16 +81,16 @@ export function boughSheet(): THREE.DataTexture {
   // Only its colour, and what a tree far away shows: the plates and cracks are a relief of their own, see `barkRelief`
   { const r = seeded(4); g.fillStyle = '#544840'; g.fillRect(BARK.x - 8, BARK.y - 6, BARK.w + 16, BARK.h + 12);
     for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '30,24,21' : '122,104,90'},${0.06 + r() * 0.16})`; g.fillRect(BARK.x - 8 + r() * (BARK.w + 12), BARK.y - 6 + r() * BARK.h, 1 + r() * 4, 10 + r() * 46); } }
-  g.fillStyle = '#e6eefa'; g.fillRect(WHITE.x - 14, WHITE.y - 14, WHITE.w + 28, WHITE.h + 28);
+  g.fillStyle = green ? '#33451f' : '#e6eefa'; g.fillRect(WHITE.x - 14, WHITE.y - 14, WHITE.w + 28, WHITE.h + 28);
   // Empty pixels get the colour of needles, or every edge would carry a dark or pale line
   const d = g.getImageData(0, 0, SHEET, SHEET).data, out = new Uint8Array(d.length);
-  for (let i = 0; i < d.length; i += 4) { const a = d[i + 3], k = a / 255; out[i] = lerp(26, d[i], k); out[i + 1] = lerp(50, d[i + 1], k); out[i + 2] = lerp(48, d[i + 2], k); out[i + 3] = a; }
-  sheet = new THREE.DataTexture(out, SHEET, SHEET); sheet.colorSpace = THREE.SRGBColorSpace; sheet.generateMipmaps = true; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.magFilter = THREE.LinearFilter; sheet.anisotropy = 4; sheet.needsUpdate = true;
+  for (let i = 0; i < d.length; i += 4) { const a = d[i + 3], k = a / 255; out[i] = lerp(green ? 30 : 26, d[i], k); out[i + 1] = lerp(green ? 54 : 50, d[i + 1], k); out[i + 2] = lerp(green ? 25 : 48, d[i + 2], k); out[i + 3] = a; }
+  const sheet = (sheets[season] = new THREE.DataTexture(out, SHEET, SHEET)); sheet.colorSpace = THREE.SRGBColorSpace; sheet.generateMipmaps = true; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.magFilter = THREE.LinearFilter; sheet.anisotropy = 4; sheet.needsUpdate = true;
   return sheet;
 }
 
 // ---- Shapes -----------------------------------------------------------------------------------------------------
-class Shape {
+export class Shape {
   pos: number[] = []; nor: number[] = []; uv: number[] = []; col: number[] = []; idx: number[] = []; low: number[] = [];
   vert(p: P, n: P, x: number, y: number, shade: number) { const l = Math.hypot(...n) || 1; this.pos.push(...p); this.nor.push(n[0] / l, n[1] / l, n[2] / l); this.uv.push(x / SHEET, y / SHEET); this.col.push(shade, shade, shade); return this.pos.length / 3 - 1; }
   /** Joins `rows` rows of `n` points each, counted from `from`. */
@@ -126,7 +129,7 @@ function bole(s: Shape, axis: (y: number) => P, h: number, crown: number, r: () 
 }
 
 /** A limb that may run any way at all, unlike `stem`, whose rings always lie level. */
-function rod(s: Shape, pts: P[], radius: (t: number) => number, seg: number, shade: (t: number) => number) {
+export function rod(s: Shape, pts: P[], radius: (t: number) => number, seg: number, shade: (t: number) => number) {
   const from = s.pos.length / 3, along = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(), n = pts.length - 1; let run = 0;
   pts.forEach((p, i) => {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n, i + 1)], t = i / n, q = radius(t); along.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
@@ -141,7 +144,8 @@ function rod(s: Shape, pts: P[], radius: (t: number) => number, seg: number, sha
  * A fallen pine, 6 m long and 0.34 m thick, standing on its butt: the map lays it down. The root plate came up with it,
  * a disc of frozen earth with the roots torn out of the ground all round.
  */
-export function logShape(): THREE.BufferGeometry {
+/** A trunk that lies on its side. `stubs`: how much is left of its broken branches; 1 is all of it. */
+export function logShape(stubs = 1): THREE.BufferGeometry {
   const r = seeded(612), s = new Shape(), L = 6, R = 0.34, seg = DETAIL.lite ? 12 : 26, rows = DETAIL.lite ? 7 : 18, at = (t: number): P => [Math.sin(t * 5) * 0.03, t * L, Math.cos(t * 4) * 0.02];
   rod(s, Array.from({ length: rows + 1 }, (_, i) => at(i / rows)), (t) => R * (1.0 - t * 0.27 + 0.32 * Math.exp(-t * 26)) * (1 + 0.02 * Math.sin(t * 31)), seg, () => 1);
   { const a = s.pos.length / 3, end = at(1); for (let i = 0; i < 4; i++) for (let j = 0; j <= seg; j++) { const w = (j / seg) * 6.2832, q = R * 0.73 * [1, 0.92, 0.5, 0][i] * (1 + (i === 1 ? 0.05 * Math.sin(w * 7) : 0)); s.vert([end[0] + Math.cos(w) * q, L + [0, 0.05, 0.09, 0.02][i] * (0.6 + 0.8 * Math.abs(Math.sin(w * 3.5))), end[2] + Math.sin(w) * q], [Math.cos(w) * 0.3, 1, Math.sin(w) * 0.3], BARK.x + (j / seg) * BARK.w, BARK.y + BARK.h * (0.2 + i * 0.05), 1.5); } s.weave(a, 4, seg + 1, 0, true); } // Broken off, not sawn
@@ -152,7 +156,7 @@ export function logShape(): THREE.BufferGeometry {
     rod(s, pts, (t) => thick * (1 - t) ** 0.8 + 0.006, DETAIL.lite ? 5 : 8, (t) => lerp(0.5, 0.85, t));
     if (!DETAIL.lite) for (const k of [2, 4]) { const q = pts[k], b = a + (r() - 0.5) * 2.4, l = 0.16 + r() * 0.3; rod(s, [0, 1, 2, 3].map((e): P => [q[0] + Math.cos(b + e * 0.2) * l * e / 3, q[1] + (r() - 0.6) * 0.08 * e, q[2] + Math.sin(b + e * 0.2) * l * e / 3]), (t) => 0.02 * (1 - t) + 0.004, 5, () => 0.6); }
   }
-  for (let i = 0; i < (DETAIL.lite ? 6 : 13); i++) { const t = 0.22 + (i / 13) * 0.72, w = r() * 6.28, l = 0.14 + r() * r() * 0.95, c = at(t), q = R * 0.75, lean = 0.2 + r() * 0.5; rod(s, [0, 1, 2, 3].map((k): P => { const e = q + (l * k) / 3, b = w + k * 0.1; return [c[0] + Math.cos(b) * e, c[1] + lean * (l * k) / 3 + 0.02 * k * k, c[2] + Math.sin(b) * e]; }), (e) => 0.034 * (1 - e * 0.75), 6, () => 0.8); }
+  for (let i = 0; i < (DETAIL.lite ? 6 : 13); i++) { const t = 0.22 + (i / 13) * 0.72, w = r() * 6.28, l = (0.14 + r() * r() * 0.95) * stubs, c = at(t), q = R * 0.75, lean = 0.2 + r() * 0.5; rod(s, [0, 1, 2, 3].map((k): P => { const e = q + (l * k) / 3, b = w + k * 0.1; return [c[0] + Math.cos(b) * e, c[1] + lean * (l * k) / 3 + 0.02 * k * k, c[2] + Math.sin(b) * e]; }), (e) => 0.034 * (1 - e * 0.75), 6, () => 0.8); }
   return s.done();
 }
 
@@ -231,7 +235,7 @@ export const PINES = 3;
 /** Draws a block of pines with a third of the triangles from `metres` away, and always in shadows. */
 export function thinFar(mesh: THREE.InstancedMesh, metres: number) {
   const g = mesh.geometry, [near, far] = g.userData.parts as [number, number], eye = new THREE.Vector3(); mesh.computeBoundingSphere(); const ball = mesh.boundingSphere!;
-  mesh.onBeforeRender = (_r, _s, camera) => { if (ball.distanceToPoint(eye.setFromMatrixPosition(camera.matrixWorld)) > metres * DETAIL.reach) g.setDrawRange(near, far); else g.setDrawRange(0, near); };
+  mesh.onBeforeRender = (_r, _s, camera) => { if (ball.distanceToPoint(eye.setFromMatrixPosition(camera.matrixWorld)) > metres * reachNow()) g.setDrawRange(near, far); else g.setDrawRange(0, near); };
   mesh.onBeforeShadow = () => g.setDrawRange(near, far);
 }
 export function pineShape(i: number, fine: 1 | 2 = 1): THREE.BufferGeometry {
@@ -255,13 +259,13 @@ export const BOUGH = `
 // ---- The flat pictures for far away -------------------------------------------------------------------------------
 const CELL = { w: 256, h: 512, cols: 4, rows: 2 };
 interface Pictures { color: THREE.Texture; normal: THREE.Texture; size: THREE.Vector2[] }
-let pictures: Pictures | null = null;
+const pictures: Partial<Record<Season, Pictures>> = {};
 /** Takes a picture of every kind of tree from the side: colour, and which way its surface faces. */
-export function treePictures(renderer: THREE.WebGLRenderer): Pictures {
-  if (pictures) return pictures;
+export function treePictures(renderer: THREE.WebGLRenderer, season: Season = 'snow'): Pictures {
+  if (pictures[season]) return pictures[season];
   const target = () => new THREE.WebGLRenderTarget(CELL.w * CELL.cols, CELL.h * CELL.rows, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4 }), color = target(), normal = target(), size: THREE.Vector2[] = [];
   const mat = (body: string) => new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, uniforms: { uSheet: { value: boughSheet() } },
+    side: THREE.DoubleSide, uniforms: { uSheet: { value: boughSheet(season) } },
     vertexShader: 'attribute vec3 color; varying vec2 vUv; varying vec3 vN; varying float vS; void main() { vUv = uv; vN = normal; vS = color.r; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform sampler2D uSheet; varying vec2 vUv; varying vec3 vN; varying float vS; ${BOUGH} void main() { vec4 c = boughTexel(uSheet, vUv, gl_FrontFacing); if (c.a < 0.45) discard; ${body} }`,
   });
@@ -277,7 +281,7 @@ export function treePictures(renderer: THREE.WebGLRenderer): Pictures {
     g.dispose();
   });
   renderer.setRenderTarget(was.t); renderer.autoClear = was.auto; renderer.toneMapping = was.tone; renderer.setClearColor(was.color, was.alpha); renderer.shadowMap.enabled = was.shadow; paint.dispose(); facing.dispose();
-  return (pictures = { color: color.texture, normal: normal.texture, size });
+  return (pictures[season] = { color: color.texture, normal: normal.texture, size });
 }
 
 /** One tree far away: where it stands, how big, which kind, and a number that makes it differ from its neighbours. */
@@ -293,7 +297,7 @@ export function setFar(g: THREE.InstancedBufferGeometry, list: readonly FarTree[
   for (let i = 0; i < n; i++) { const t = list[i]; at.setXYZW(i, t.x, t.y, t.z, t.scale); look.setXYZW(i, t.kind, t.vary < 0.5 ? -1 : 1, (t.vary * 7.3) % 1, 0); }
   at.needsUpdate = look.needsUpdate = true; g.instanceCount = n;
 }
-export const farUniforms = (renderer: THREE.WebGLRenderer) => { const p = treePictures(renderer); return { uTreeColor: { value: p.color }, uTreeNormal: { value: p.normal }, uTreeSize: { value: p.size } }; };
+export const farUniforms = (renderer: THREE.WebGLRenderer, season: Season = 'snow') => { const p = treePictures(renderer, season); return { uTreeColor: { value: p.color }, uTreeNormal: { value: p.normal }, uTreeSize: { value: p.size } }; };
 /** GLSL for the card: `farTree` places a corner, `farPixel` reads colour and facing. Shared by every material that draws far trees. */
 export const FAR_VERTEX = `
   attribute vec4 aAt, aLook; uniform vec2 uTreeSize[${TREES.length}]; varying vec2 vCell; varying vec3 vRight, vToEye; varying float vTone;
@@ -326,13 +330,24 @@ function barkRelief(): THREE.Texture {
   });
   return bark;
 }
+let fibres: THREE.Texture | null = null;
+/** Cedar bark: long strips that run up the trunk, part and join, and come away at their edges. */
+function stripRelief(): THREE.Texture {
+  if (fibres) return fibres;
+  const r = seeded(91), warp = tiled(3, 4, r), bow = tiled(7, 3, r), split = tiled(12, 2, r), split2 = tiled(27, 3, r), fibre = tiled(118, 7, r), hair = tiled(60, 5, r), tone = tiled(16, 2, r), lift = tiled(20, 11, r);
+  fibres = relief(DETAIL.lite ? 256 : 512, 1.3, 0.07, (u, v) => {
+    const a = u + warp(u, v) * 0.035 + bow(u, v) * 0.012, deep = smooth(0.0, 0.11, Math.abs(split(a, v))), fine = smooth(0.0, 0.13, Math.abs(split2(a, v + 0.3))), strip = deep * (0.62 + 0.38 * fine), peel = smooth(0.12, 0.42, lift(a, v)) * strip;
+    return [strip * 0.019 + peel * 0.006 + fibre(a, v) * 0.0042 * strip + hair(a, v) * 0.003 - 0.018, clamp(strip * (0.36 + tone(a, v) * 0.75 + fibre(a, v) * 0.5) + peel * 0.12, 0, 1)];
+  });
+  return fibres;
+}
 /** Where the snow blew from: the same side of every trunk. */
 const BLOWN = 'vec3(0.62, 0.0, 0.78)';
 /** Lit like everything else on a map, and takes part in its shadows. Bark has its own relief; needles let some of the moon through. */
-export function treeMaterial(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ map: boughSheet(), vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true, envMapIntensity: 0.4 });
+export function treeMaterial(season: Season = 'snow'): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ map: boughSheet(season), vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true, envMapIntensity: 0.4 });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uBark = { value: barkRelief() };
+    s.uniforms.uBark = { value: season === 'green' ? stripRelief() : barkRelief() };
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D uBark; vec4 gBark; float gWood, gLain; ${BOUGH}`)
       .replace('#include <map_fragment>', `diffuseColor *= boughTexel(map, vMapUv, gl_FrontFacing);
         gWood = step(${((BARK.x - 6) / SHEET).toFixed(4)}, vMapUv.x) * step(${((BARK.y - 6) / SHEET).toFixed(4)}, vMapUv.y); gBark = vec4(0.5); gLain = 0.0;
@@ -340,16 +355,16 @@ export function treeMaterial(): THREE.MeshStandardMaterial {
         vec4 barkA = texture2D(uBark, round * vec2(2.0, 0.42)), barkB = texture2D(uBark, round * vec2(1.0, 0.055) + 0.3);`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         if (gWood > 0.5) { gBark = barkA; diffuseColor.a = 1.0;
-          vec3 plate = mix(vec3(0.085, 0.066, 0.056), vec3(0.265, 0.205, 0.165), gBark.a); plate = mix(plate, plate * vec3(0.72, 0.86, 0.62), smoothstep(0.45, 0.8, barkB.b) * 0.6);
+          ${season === 'green' ? 'vec3 plate = mix(vec3(0.070, 0.040, 0.028), vec3(0.330, 0.200, 0.140), gBark.a); plate = mix(plate, vec3(dot(plate, vec3(0.45))) * vec3(1.0, 1.02, 0.96), smoothstep(0.35, 0.8, barkB.b) * 0.55);' : 'vec3 plate = mix(vec3(0.085, 0.066, 0.056), vec3(0.265, 0.205, 0.165), gBark.a); plate = mix(plate, plate * vec3(0.72, 0.86, 0.62), smoothstep(0.45, 0.8, barkB.b) * 0.6);'}
           diffuseColor.rgb = plate * (0.35 + 0.8 * smoothstep(0.2, 0.62, gBark.b)) * vColor.rgb; }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (gWood > 0.5) {
           vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), rim = normalize(cross(normal, up) + 1e-5), tall = cross(rim, normal), out3 = inverseTransformDirection(normal, viewMatrix);
           // Snow the wind has pressed into the cracks on one side, and heaped where the roots begin
           float grip = (barkB.a - 0.4) * 0.7 + (0.52 - gBark.b) * 0.8;
-          gLain = smoothstep(0.62, 0.86, dot(out3, ${BLOWN}) * 0.60 + grip * 1.25) * 0.72; gLain = max(gLain, smoothstep(0.42, 0.72, out3.y + grip * 0.35)); // What lies on top of a root or a fallen trunk
+          gLain = smoothstep(0.62, 0.86, dot(out3, ${BLOWN}) * 0.60 + grip * 1.25) * 0.72; gLain = max(gLain, smoothstep(0.42, 0.72, out3.y + grip * 0.35));${season === 'green' ? ' gLain = max(gLain * 0.8, smoothstep(1.5, 0.1, round.y + (barkB.a - 0.5) * 2.2) * 0.85); // Moss climbs from the foot' : ' // What lies on top of a root or a fallen trunk'}
           float near = 1.0 - smoothstep(10.0, 30.0, length(vViewPosition)); vec2 lean = (gBark.rg - 0.5) * 2.8 * (0.25 + 0.75 * near) * (1.0 - 0.7 * gLain);
-          normal = normalize(normal - rim * lean.x - tall * lean.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.71, 0.84), gLain);
+          normal = normalize(normal - rim * lean.x - tall * lean.y); diffuseColor.rgb = mix(diffuseColor.rgb, ${season === 'green' ? 'vec3(0.050, 0.086, 0.024) * (0.55 + gBark.b)' : 'vec3(0.62, 0.71, 0.84)'}, gLain);
         }`)
       .replace('#include <opaque_fragment>', `
         #if NUM_DIR_LIGHTS > 0
@@ -357,13 +372,13 @@ export function treeMaterial(): THREE.MeshStandardMaterial {
         #endif
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'bough';
+  m.customProgramCacheKey = () => (season === 'green' ? 'bough green' : 'bough');
   return m;
 }
-export function farTreeMaterial(renderer: THREE.WebGLRenderer): THREE.MeshLambertMaterial {
+export function farTreeMaterial(renderer: THREE.WebGLRenderer, season: Season = 'snow'): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ alphaTest: 0.42, alphaToCoverage: true });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, farUniforms(renderer));
+    Object.assign(s.uniforms, farUniforms(renderer, season));
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${FAR_VERTEX}`).replace('#include <begin_vertex>', 'vec3 transformed = (inverse(modelMatrix) * vec4(farTree(position, modelMatrix), 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${FAR_PIXEL}`).replace('#include <map_fragment>', 'vec3 farN; diffuseColor = farPixel(farN);').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize((viewMatrix * vec4(farN, 0.0)).xyz); vec3 nonPerturbedNormal = normal;');
   };

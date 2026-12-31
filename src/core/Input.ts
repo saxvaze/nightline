@@ -3,8 +3,11 @@ export type Action = 'forward' | 'back' | 'left' | 'right' | 'jump' | 'crouch' |
 const KEYS: Record<string, Action> = {
   KeyW: 'forward', ArrowUp: 'forward', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   Space: 'jump', KeyC: 'crouch', ShiftLeft: 'sprint', KeyR: 'reload', KeyE: 'use', KeyF: 'use', KeyQ: 'stim',
-  Digit1: 'weapon1', Digit2: 'weapon2', Digit3: 'weapon3', Digit4: 'weapon4',
+  KeyV: 'jump', Digit1: 'weapon1', Digit2: 'weapon2', Digit3: 'weapon3', Digit4: 'weapon4',
 };
+
+/** What a key does. For a trackpad the space bar can fire: with two fingers down to aim, no finger is left for a click. V always jumps. */
+export const actionOf = (code: string, spaceFires: boolean): Action | undefined => (spaceFires && code === 'Space' ? 'fire' : KEYS[code]);
 
 /** Keyboard, mouse and what the touch screen passes on. Reads physical keys, so it works on any keyboard layout. */
 export class Input {
@@ -13,6 +16,8 @@ export class Input {
   lockless = false;
   /** Played with fingers: no mouse to capture. Set when a mission starts, by what it was started with. */
   touch = false;
+  /** The player's choice: the space bar shoots, as a click does. */
+  spaceFires = false;
   /** From the stick on the screen, -1 to 1: to the right, and forward. */
   moveX = 0;
   moveY = 0;
@@ -27,12 +32,12 @@ export class Input {
 
   constructor(private target: HTMLElement) {
     addEventListener('keydown', (e) => {
-      const a = KEYS[e.code];
+      const a = actionOf(e.code, this.spaceFires);
       if (!a || !this.active) return;
       e.preventDefault();
       if (!e.repeat) this.press(a);
     });
-    addEventListener('keyup', (e) => { const a = KEYS[e.code]; if (a) this.release(a); });
+    addEventListener('keyup', (e) => { const a = actionOf(e.code, this.spaceFires); if (a) this.release(a); });
     addEventListener('mousemove', (e) => {
       if (!this.active || (!this.lockless && document.pointerLockElement !== this.target)) return;
       // Some browsers report one huge jump right after capture; drop it.

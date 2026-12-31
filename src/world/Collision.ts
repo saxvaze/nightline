@@ -1,3 +1,5 @@
+import type { Land } from './Land';
+
 export interface P3 { x: number; y: number; z: number }
 
 export interface Box {
@@ -27,6 +29,13 @@ export class CollisionWorld {
   level = 0;
   /** Where there is a floor at `level`. Null means everywhere. */
   ground: { minX: number; maxX: number; minZ: number; maxZ: number }[] | null = null;
+
+  /** Hills, on maps that have them. They lie above `floorY`. */
+  land: Land | null = null;
+  /** How many metres inside the walkable part of the hills a place is. Nobody gets below 0. */
+  fence: ((x: number, z: number) => number) | null = null;
+  /** The height of the bare ground: the hills, or `level`. */
+  under(x: number, z: number): number { return this.land ? this.land.at(x, z) : this.level; }
 
   /** True when there is floor here and for `margin` metres around, or the map has no edges. */
   onGround(x: number, z: number, margin = 0): boolean {
@@ -62,10 +71,13 @@ export class CollisionWorld {
       }
       // A big correction means being squeezed out through whatever is on the other side. Stay put, unless a door shut on the body.
       if (!trapped && Math.hypot(p.x - fromX, p.z - fromZ) > r) { p.x = fromX; p.z = fromZ; }
-      const before = p.y;
+      if (this.fence && this.fence(p.x, p.z) < 0) this.keepIn(p, fromX, fromZ, out);
+      const before = p.y, stood = this.land ? this.land.at(fromX, fromZ) : 0;
       p.y += dy / n;
       out.grounded = false;
       if (p.y <= this.floorY) { p.y = this.floorY; out.grounded = true; }
+      // Downhill the feet stay on the ground, or every slope would be a row of small falls
+      if (this.land) { const h = this.land.at(p.x, p.z); if (p.y <= h || (dy <= 0 && before <= stood + 0.02 && p.y < h + STEP)) { p.y = h; out.grounded = true; } }
       for (const b of near) {
         if (!overlaps(p, b, r * 0.92)) continue;
         if (b.maxY >= p.y && b.maxY <= before + STEP) {
@@ -74,6 +86,15 @@ export class CollisionWorld {
       }
     }
     return out;
+  }
+
+  /** Back inside the fence, along it if there is a way. Whoever is outside already may go where it is less far out. */
+  private keepIn(p: P3, fromX: number, fromZ: number, out: MoveResult) {
+    const f = this.fence!, was = f(fromX, fromZ), least = Math.min(0, was); if (was < 0 && f(p.x, p.z) >= was) return;
+    out.hitWall = true;
+    // The part of the step that goes along the fence
+    const e = 0.05, gx = (f(p.x + e, p.z) - f(p.x - e, p.z)) / (2 * e), gz = (f(p.x, p.z + e) - f(p.x, p.z - e)) / (2 * e), g = Math.hypot(gx, gz) || 1, k = (least - f(p.x, p.z)) / g + 1e-4;
+    const x = p.x + (gx / g) * k, z = p.z + (gz / g) * k; if (f(x, z) >= least - 1e-3 && Math.hypot(x - fromX, z - fromZ) < 0.4) { p.x = x; p.z = z; } else { p.x = fromX; p.z = fromZ; }
   }
 
   private pushOut(p: P3, b: Box, r: number): boolean {
@@ -107,6 +128,7 @@ export class CollisionWorld {
       const t = (this.floorY - o.y) / d.y;
       if (t >= 0 && t < limit) { limit = t; box = FLOOR; axis = 1; sign = 1; }
     }
+    if (this.land) { const t = this.land.meet(o, d, limit); if (t >= 0 && t < limit) return { dist: t, normal: this.land.normal(o.x + d.x * t, o.z + d.z * t), box: EARTH }; }
     return box && { dist: limit, normal: facing(axis, sign), box };
   }
 
@@ -117,6 +139,7 @@ export class CollisionWorld {
     if (len < 0.01) return true;
     const d = { x: dx / len, y: dy / len, z: dz / len }, max = len - 0.05; // Anything at all is enough, so this may stop at the first
     for (const b of this.boxes) if (b.enabled && b.bulletproof) { const t = enter(a, d, b, max); if (t >= 0 && t < max) return false; }
+    if (this.land && this.land.meet(a, d, max) >= 0) return false;
     return d.y > -1e-6 || (this.floorY - a.y) / d.y < 0 || (this.floorY - a.y) / d.y >= max;
   }
 }
@@ -124,6 +147,9 @@ export class CollisionWorld {
 const FLOOR: Box = {
   minX: -1e6, maxX: 1e6, minY: -1, maxY: 0, minZ: -1e6, maxZ: 1e6, enabled: true, bulletproof: true, kind: 'concrete',
 };
+
+/** What a shot into a hill has hit. */
+export const EARTH: Box = { ...FLOOR, kind: 'soft' };
 
 function overlaps(p: P3, b: Box, r: number): boolean {
   const nx = Math.min(b.maxX, Math.max(b.minX, p.x)) - p.x;

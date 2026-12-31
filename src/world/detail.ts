@@ -13,7 +13,11 @@ export const DETAIL = {
   paper: 1,
   /** At how much of the usual distance trees, machines and people already show their coarser version. The quality sets it, on a computer only. */
   reach: 1,
+  /** How many times larger a telescope shows things: from far away they then need the detail of close by. */
+  zoom: 1,
 };
+/** The share of the usual distance at which something may turn coarse, in this frame. */
+export const reachNow = () => DETAIL.reach * DETAIL.zoom;
 export function goLite() { DETAIL.lite = true; DETAIL.lamps = 6; DETAIL.paper = 0.5; }
 
 /** Points closer together than this are joined: a share of the object, so a gun stays finer than a crane. */
@@ -108,7 +112,7 @@ export class Blocks {
 
   update(eye: THREE.Vector3) {
     for (const { near, far, ball, until } of this.pairs) {
-      const from = this.from * DETAIL.reach;
+      const from = this.from * reachNow();
       const away = this.ball.copy(ball).applyMatrix4(near.matrixWorld).distanceToPoint(eye), on = far.visible ? away > from - 2 : away > from; // Not back and forth on the line
       far.visible = on && away < until; near.visible = !on;
     }

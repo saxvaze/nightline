@@ -537,6 +537,8 @@ export class Effects {
 
   /** One piece of the trail that hangs behind a bullet seen in slow motion. */
   wake(a: P3, b: P3, tint: string) { const c = SHADE2.set(tint); this.beams.add(0.1, 0, 0.05, a, b, { x: c.r, y: c.g, z: c.b }); }
+  /** The line of a marksman who takes aim, drawn anew in every frame, and the glint of the telescope it comes from. `k` is how far it is with aiming, 0 to 1. */
+  sightline(a: P3, b: P3, k: number) { const far = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z), c = SHADE2.set('#ff2a20').multiplyScalar(0.5 + k * 1.1); this.beams.add(0.05, 0, 0.03 + far * 0.0004, a, b, { x: c.r, y: c.g, z: c.b }); this.particle(a, 0, 0, 0, SHADE2.set('#ffd9d0').multiplyScalar(0.6 + k * 2.4), 0.2 + far * 0.006 * (0.4 + k), 0.05, 0); }
   /** The ring it leaves in the air. */
   shock(p: P3, dir: P3, tint: string) { this.glyph(1, p, SHADE2.set(tint).lerp(WHITE, 0.4).multiplyScalar(0.5), 0.34, 0.06, dir); }
 

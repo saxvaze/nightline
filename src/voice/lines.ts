@@ -117,6 +117,58 @@ const LINES: readonly Omit<Voice, 'url'>[] = [
   { id: 'why', mission: 'breakwater', secs: 2.28, text: 'Nobody there will ever know why.', said: [[0.09, 0.49], [0.57, 0.81], [0.89, 1.05], [1.21, 1.37], [1.53, 1.61], [1.77, 2.17]] },
   // [warmly] Come home, courier.
   { id: 'home', mission: 'breakwater', secs: 1.33, text: 'Come home, courier.', said: [[0.09, 0.25], [0.33, 0.65], [0.73, 1.32]] },
+
+  // ---- Longshot
+  // [quietly] [dry] Courier. It is me. The train waits here until the line is clear.
+  { id: 'clear-line', mission: 'longshot', secs: 4.34, text: 'Courier. It is me. The train waits here until the line is clear.', said: [[0.05, 0.77], [1.01, 1.09], [1.17, 1.25], [1.33, 1.85], [2.13, 2.29], [2.41, 2.53], [2.61, 2.85], [2.93, 3.09], [3.25, 3.41], [3.45, 3.49], [3.57, 3.73], [3.81, 3.89], [3.97, 4.29]] },
+  // [low voice] There is a station on the cliff. It hears everything that rolls past.
+  { id: 'ears', mission: 'longshot', secs: 4.3, text: 'There is a station on the cliff. It hears everything that rolls past.', said: [[0.05, 0.13], [0.21, 0.29], [0.33, 0.37], [0.45, 0.85], [0.93, 1.01], [1.05, 1.09], [1.17, 2.05], [2.13, 2.29], [2.37, 2.69], [2.77, 3.25], [3.33, 3.41], [3.49, 3.73], [3.81, 4.25]] },
+  // [calm] So we make it deaf. [short pause] Take the path up. I can see you from here.
+  { id: 'deaf', mission: 'longshot', secs: 4.33, text: 'So we make it deaf. Take the path up. I can see you from here.', said: [[0.23, 0.27], [0.34, 0.42], [0.5, 0.58], [0.66, 0.74], [0.78, 1.46], [2.1, 2.26], [2.3, 2.34], [2.42, 2.58], [2.66, 3.22], [3.3, 3.38], [3.46, 3.54], [3.62, 3.7], [3.78, 3.86], [3.94, 4.02], [4.14, 4.28]] },
+  // [whispering] [pleased] Good. The thunder ate it. Nobody looked up.
+  { id: 'thunder', mission: 'longshot', secs: 3.41, text: 'Good. The thunder ate it. Nobody looked up.', said: [[0.09, 0.81], [0.89, 1.05], [1.09, 1.37], [1.45, 1.69], [1.77, 2.25], [2.33, 2.65], [2.73, 2.89], [2.97, 3.36]] },
+  // [whispering] [tense] They heard that one. [short pause] Wait for the sky next time.
+  { id: 'heard', mission: 'longshot', secs: 3.07, text: 'They heard that one. Wait for the sky next time.', said: [[0.16, 0.2], [0.31, 0.43], [0.51, 0.67], [0.75, 1.23], [1.55, 1.71], [1.79, 1.87], [1.91, 1.95], [2.03, 2.27], [2.35, 2.51], [2.59, 3.07]] },
+  // [quietly] [focused] Down by the timber. Four of them. [dry] They have no idea.
+  { id: 'timber', mission: 'longshot', secs: 4.1, text: 'Down by the timber. Four of them. They have no idea.', said: [[0.05, 0.29], [0.37, 0.45], [0.53, 0.61], [0.69, 1.37], [1.65, 1.81], [1.89, 1.97], [2.05, 2.45], [2.77, 2.85], [2.93, 3.17], [3.25, 3.41], [3.49, 4.05]] },
+  // [low voice] [patient] See the lightning? [short pause] Count to three. Thunder covers the shot.
+  { id: 'count', mission: 'longshot', secs: 4.15, text: 'See the lightning? Count to three. Thunder covers the shot.', said: [[0.18, 0.26], [0.34, 0.42], [0.54, 1.22], [1.62, 1.78], [1.86, 1.94], [2.1, 2.5], [2.74, 3.06], [3.14, 3.46], [3.54, 3.62], [3.78, 4.1]] },
+  // [whispering] [slowly] Hold your breath and the glass goes still.
+  { id: 'breath', mission: 'longshot', secs: 3.19, text: 'Hold your breath and the glass goes still.', said: [[0.1, 0.42], [0.5, 0.66], [0.74, 1.38], [1.46, 1.54], [1.62, 1.7], [1.78, 2.18], [2.26, 2.5], [2.58, 3.14]] },
+  // [quietly] [firmly] One down. Do not admire it. Work the bolt.
+  { id: 'bolt', mission: 'longshot', secs: 3.3, text: 'One down. Do not admire it. Work the bolt.', said: [[0.17, 0.33], [0.41, 1.01], [1.05, 1.21], [1.29, 1.53], [1.65, 1.93], [2.01, 2.45], [2.49, 2.65], [2.73, 2.81], [2.97, 3.25]] },
+  // [calm] That is the yard. Follow the path west, up to the rocks.
+  { id: 'yard', mission: 'longshot', secs: 3.79, text: 'That is the yard. Follow the path west, up to the rocks.', said: [[0.11, 0.27], [0.35, 0.43], [0.47, 0.51], [0.59, 1.31], [1.39, 1.63], [1.71, 1.79], [1.91, 2.03], [2.19, 2.8], [2.86, 2.91], [2.95, 2.99], [3.07, 3.15], [3.23, 3.79]] },
+  // [quietly] [serious] Two towers over there, with a marksman on each. [dry] They shoot as well as you do.
+  { id: 'marksmen', mission: 'longshot', secs: 4.74, text: 'Two towers over there, with a marksman on each. They shoot as well as you do.', said: [[0.05, 0.21], [0.29, 0.69], [0.77, 0.93], [1.05, 1.37], [1.57, 1.65], [1.73, 1.77], [1.81, 2.21], [2.29, 2.37], [2.45, 2.93], [3.25, 3.41], [3.53, 3.65], [3.73, 3.81], [3.89, 3.97], [4.05, 4.13], [4.21, 4.29], [4.37, 4.69]] },
+  // [urgent] [low voice] If a red line finds you, get behind the rock. You have about two seconds.
+  { id: 'red-line', mission: 'longshot', secs: 3.88, text: 'If a red line finds you, get behind the rock. You have about two seconds.', said: [[0.05, 0.13], [0.21, 0.25], [0.29, 0.45], [0.57, 0.69], [0.81, 0.97], [1.01, 1.37], [1.41, 1.49], [1.57, 1.81], [1.85, 1.89], [1.97, 2.53], [2.61, 2.65], [2.69, 2.77], [2.85, 3.09], [3.17, 3.25], [3.33, 3.82]] },
+  // [whispering] [relieved] That tower is quiet. [short pause] Now the other one.
+  { id: 'one-tower', mission: 'longshot', secs: 2.64, text: 'That tower is quiet. Now the other one.', said: [[0.09, 0.25], [0.41, 0.57], [0.65, 0.73], [0.81, 1.49], [1.85, 1.93], [2.01, 2.09], [2.21, 2.33], [2.45, 2.59]] },
+  // [impressed] [dry] Both towers. I would not like to be your enemy.
+  { id: 'both', mission: 'longshot', secs: 3.49, text: 'Both towers. I would not like to be your enemy.', said: [[0.13, 0.45], [0.53, 1.57], [1.65, 1.69], [1.73, 1.97], [2.05, 2.21], [2.29, 2.45], [2.49, 2.53], [2.61, 2.69], [2.77, 2.93], [3.13, 3.44]] },
+  // [calm] Keep going, to the ledge over the waterfall. Then look up.
+  { id: 'ledge', mission: 'longshot', secs: 3.53, text: 'Keep going, to the ledge over the waterfall. Then look up.', said: [[0.09, 0.25], [0.57, 0.93], [0.97, 1.05], [1.13, 1.21], [1.33, 1.45], [1.53, 1.69], [1.73, 1.77], [1.85, 2.81], [2.89, 2.97], [3.05, 3.13], [3.21, 3.53]] },
+  // [quietly] [focused] Three blue glasses on the cliff. Those are the ears. [firmly] Break them.
+  { id: 'glasses', mission: 'longshot', secs: 4.34, text: 'Three blue glasses on the cliff. Those are the ears. Break them.', said: [[0.05, 0.29], [0.45, 0.61], [0.69, 1.09], [1.13, 1.17], [1.25, 1.33], [1.37, 2.05], [2.37, 2.53], [2.61, 2.69], [2.77, 2.85], [2.93, 3.45], [3.85, 3.89], [3.97, 4.29]] },
+  // [low voice] [excited] One. The needle jumped.
+  { id: 'needle', mission: 'longshot', secs: 2.01, text: 'One. The needle jumped.', said: [[0.16, 0.72], [0.96, 1.04], [1.12, 1.36], [1.44, 1.96]] },
+  // [relieved] That is all three. [short pause] It hears nothing now.
+  { id: 'all-three', mission: 'longshot', secs: 2.86, text: 'That is all three. It hears nothing now.', said: [[0.13, 0.29], [0.37, 0.45], [0.53, 0.69], [0.89, 1.37], [1.73, 1.81], [1.85, 2.05], [2.13, 2.45], [2.53, 2.81]] },
+  // [tense] Finish the crew, or they call for a new one.
+  { id: 'crew', mission: 'longshot', secs: 2.76, text: 'Finish the crew, or they call for a new one.', said: [[0.15, 0.39], [0.47, 0.55], [0.63, 1.11], [1.27, 1.35], [1.43, 1.59], [1.71, 1.83], [1.91, 1.99], [2.03, 2.07], [2.15, 2.31], [2.39, 2.71]] },
+  // [tired] [warmly] Now come home. [serious] Six of them are on your path, two and two.
+  { id: 'path', mission: 'longshot', secs: 4.41, text: 'Now come home. Six of them are on your path, two and two.', said: [[0.09, 0.25], [0.33, 0.49], [0.57, 1.21], [1.61, 1.77], [1.85, 1.93], [2.01, 2.09], [2.17, 2.25], [2.33, 2.41], [2.49, 2.57], [2.77, 3.29], [3.37, 3.61], [3.77, 3.93], [4.01, 4.41]] },
+  // [whispering] [serious] They are close, so put the long one away. Use the pistol.
+  { id: 'pistol', mission: 'longshot', secs: 4.02, text: 'They are close, so put the long one away. Use the pistol.', said: [[0.05, 0.13], [0.21, 0.29], [0.37, 1.05], [1.25, 1.41], [1.49, 1.57], [1.65, 1.73], [1.85, 1.97], [2.05, 2.13], [2.21, 2.77], [3.09, 3.25], [3.33, 3.41], [3.45, 3.97]] },
+  // [tense] Wait. [short pause] Down the line, on the signal bridge. One more.
+  { id: 'signal', mission: 'longshot', secs: 4.47, text: 'Wait. Down the line, on the signal bridge. One more.', said: [[0.1, 0.58], [1.57, 1.62], [1.7, 1.78], [1.94, 2.26], [2.42, 2.5], [2.54, 2.58], [2.66, 2.9], [2.98, 3.58], [3.86, 3.94], [4.02, 4.42]] },
+  // [low voice] [worried] He is waiting for the driver to move. [firmly] Do not let him.
+  { id: 'driver', mission: 'longshot', secs: 3.5, text: 'He is waiting for the driver to move. Do not let him.', said: [[0.1, 0.14], [0.21, 0.29], [0.37, 0.61], [0.69, 0.77], [0.81, 0.85], [1.01, 1.17], [1.25, 1.33], [1.53, 1.93], [2.21, 2.37], [2.45, 2.69], [2.93, 3.09], [3.25, 3.45]] },
+  // [exhales] [relieved] Clear. [dry] That was a hundred and twenty metres, and I am not even surprised.
+  { id: 'metres', mission: 'longshot', secs: 4.72, text: 'Clear. That was a hundred and twenty metres, and I am not even surprised.', said: [[0.11, 0.79], [1.15, 1.23], [1.31, 1.39], [1.47, 1.55], [1.63, 1.87], [1.95, 2.03], [2.15, 2.27], [2.35, 3.04], [3.1, 3.15], [3.23, 3.31], [3.39, 3.47], [3.55, 3.63], [3.71, 3.87], [3.95, 4.67]] },
+  // [warmly] [quietly] Get in. Nobody hears this train go.
+  { id: 'aboard', mission: 'longshot', secs: 2.47, text: 'Get in. Nobody hears this train go.', said: [[0.07, 0.15], [0.23, 0.91], [0.95, 1.27], [1.35, 1.59], [1.67, 1.75], [1.91, 2.07], [2.19, 2.47]] },
 ];
 export const VOICES: readonly Voice[] = LINES.map((l) => ({ ...l, url: FILES[`./${l.id}.mp3`] }));
 

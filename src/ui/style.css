@@ -48,6 +48,10 @@ html, body { height: 100%; overflow: hidden; background: #05060b; color: var(--i
 /* In play */
 .hud { position: absolute; inset: 0; text-shadow: 0 0 5px rgba(0, 0, 0, .9), 0 1px 2px #000; font-variant-numeric: tabular-nums; }
 .cross, .hitmark, .hurt { position: absolute; left: 50%; top: 50%; }
+.glass { position: absolute; left: 50%; top: 50%; width: 92.4vmin; height: 92.4vmin; translate: -50% -50%; opacity: 0; font-weight: 600; color: #e6dcff; }
+.glass.on { opacity: 1; } .glass svg { position: absolute; inset: 0; } .glass path { fill: none; stroke: #050308; } .glass .thin { stroke-width: .28; } .glass .thick { stroke-width: 1.5; } .glass circle { fill: #ff5038; }
+.glass b { position: absolute; left: 57%; top: 56%; font-size: 20px; } .glass span { position: absolute; right: 57%; top: 56%; font-size: 20px; opacity: .8; }
+.glass .air { position: absolute; left: 42%; right: 42%; top: 63%; height: 3px; background: rgba(10, 8, 14, .7); } .glass .air i { display: block; height: 100%; background: #d9ccff; transform-origin: left; } .glass.spent .air i { background: var(--signal); }
 .cross { --gap: 8px; }
 .cross i { position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
 .cross i:nth-child(1) { width: 2px; height: 8px; left: -1px; bottom: var(--gap); } .cross i:nth-child(2) { width: 2px; height: 8px; left: -1px; top: var(--gap); }
@@ -68,7 +72,7 @@ html, body { height: 100%; overflow: hidden; background: #05060b; color: var(--i
 .objective.fresh { animation: slide .5s cubic-bezier(.2, .9, .3, 1); }
 @keyframes slide { from { transform: translateX(-24px); opacity: 0; } }
 .line { position: absolute; left: 50%; top: 24px; translate: -50% 0; opacity: 0; display: flex; gap: 12px; align-items: baseline; background: rgba(11, 10, 9, .82); color: var(--amber); padding: 6px 16px; font-weight: 600; font-size: 17px; white-space: nowrap; }
-.line.on { opacity: 1; } .line em { font-style: normal; color: #14100a; }
+.line.on { opacity: 1; } .line em { font-style: normal; opacity: .8; } .line.soon em { color: #14100a; opacity: 1; }
 .line.soon { background: var(--signal); color: #14100a; text-shadow: none; font-size: 21px; }
 .vitals { position: absolute; left: 32px; bottom: 28px; display: flex; gap: 24px; align-items: flex-end; }
 .hp b { font-size: 44px; line-height: 1; font-weight: 700; }

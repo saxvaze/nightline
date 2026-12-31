@@ -41,7 +41,7 @@ function paintGround(boxes: readonly Box[], trees: readonly Trunk[]) {
 
 let litter: THREE.Texture | null = null;
 /** Brown needles, twigs, cones and dead leaves. Height in alpha. Made once and kept. */
-function litterSheet(): THREE.Texture {
+export function litterSheet(): THREE.Texture {
   if (litter) return litter;
   const S = 1024, [c, g] = canvas(S, S), r = seeded(61); g.fillStyle = '#1d150f'; g.fillRect(0, 0, S, S);
   const wrapped = (x: number, y: number, m: number, f: () => void) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { if (x + ox < -m || x + ox > S + m || y + oy < -m || y + oy > S + m) continue; g.save(); g.translate(x + ox, y + oy); f(); g.restore(); } };

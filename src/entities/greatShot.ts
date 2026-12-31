@@ -25,8 +25,9 @@ export const LAND = 1.15, DONE = 2.45;
 export const STILL_FROM = 0.78;
 const STILL_BELOW = 0.05, START = 1, END = 1.1, SETOFF = 0.34, BRAKE = LAND - 0.22;
 
-export const worthy = (s: { dist: number; since: number; best: number; lastFoe: boolean; inside?: boolean }) =>
-  s.dist >= (s.inside ? FAR_INSIDE : FAR) && (s.since >= REST || (s.since >= SOON && (s.lastFoe || s.dist > s.best + 4)));
+export const FAR_SCOPED = 60;
+export const worthy = (s: { dist: number; since: number; best: number; lastFoe: boolean; inside?: boolean; /** Through the scope, where every shot is a long one: then only the last of a group counts, and a really long way. */ scoped?: boolean }) =>
+  s.scoped ? s.dist >= FAR_SCOPED && s.lastFoe && s.since >= SOON : s.dist >= (s.inside ? FAR_INSIDE : FAR) && (s.since >= REST || (s.since >= SOON && (s.lastFoe || s.dist > s.best + 4)));
 
 /** Speed of the world, `t` seconds after the shot. */
 export const pace = (t: number) => (t < 0.06 ? 0.3 : t < LAND ? 0.035 : t < LAND + 0.12 ? 0.07 : lerp(0.36, 0.9, smooth(0.12, 1.1, t - LAND)));

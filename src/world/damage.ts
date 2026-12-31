@@ -265,6 +265,7 @@ export class Damage {
     if (mat === screenMaterial()) return 'screen'; if (mat instanceof THREE.MeshBasicMaterial) return 'lamp';
     if (mat.customProgramCacheKey?.() === 'wet') return 'wet';
     if (foot === 'snow') return t.normal.y > 0.3 ? (iceEdge(t.point.x, t.point.z) < 1 ? 'ice' : 'snow') : 'snow';
+    if (foot === 'moss') return t.normal.y > 0.3 ? 'cloth' : 'stone'; // Moss and earth take a shot like a cushion
     return foot === 'metal' && t.normal.y > 0.8 ? 'floor' : 'stone';
   }
 

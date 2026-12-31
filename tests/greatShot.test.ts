@@ -13,6 +13,7 @@ describe('the great shot', () => {
     expect(worthy(s)).toBe(true);
     expect(worthy({ ...s, dist: FAR - 0.1 })).toBe(false);
     expect(worthy({ ...s, dist: FAR - 2, inside: true })).toBe(true); expect(worthy({ ...s, dist: 10, inside: true })).toBe(false);
+    expect(worthy({ ...s, dist: 110, scoped: true, lastFoe: false })).toBe(false); expect(worthy({ ...s, dist: 110, scoped: true, lastFoe: true })).toBe(true); expect(worthy({ ...s, dist: 40, scoped: true, lastFoe: true })).toBe(false);
     expect(worthy({ ...s, since: REST - 1, best: FAR + 4 })).toBe(false);
     expect(worthy({ ...s, since: REST, best: FAR + 4 })).toBe(true);
     // Sooner for a clearly longer one, and for the one that ends the fight

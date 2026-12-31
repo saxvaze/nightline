@@ -1,5 +1,6 @@
 import { pageSize } from '../core/device';
 import type { StormPhase } from '../maps/storm';
+import type { ThunderPhase } from '../maps/thunder';
 import type { TidePhase } from '../maps/tide';
 import type { Surface } from '../maps/trainRoute';
 import { el } from './dom';
@@ -13,8 +14,13 @@ export interface HudState {
   drift: { x: number; y: number }; belt: boolean;
   spread: number; aim: number; fov: number; reloading: boolean; detail: string; braced: boolean;
   mark: { x: number; y: number; dist: number; behind: boolean } | null;
+  /** The eye is behind a telescope: magnification, metres to what is in the middle, breath left from 0 to 1. */
+  glass: { times: number; metres: number | null; air: number; spent: boolean } | null;
 }
 const SURFACE: Record<Surface, [string, string]> = { snow: ['Open snow', '雪原'], bridge: ['Bridge', '鉄橋'], tunnel: ['Tunnel', '隧道'] };
+
+/** What is etched into the glass of the telescope. The very middle stays open: a dot no larger than a head at 200 m. */
+const RETICLE = `<svg viewBox="-100 -100 200 200"><path d="M-99 0H-9M9 0H99M0 9V99M0 -99V-9" class="thin"/><path d="M-99 0H-52M52 0H99M0 52V99" class="thick"/><path d="${[1, 2, 3, 4].map((i) => `M${-1.6 - (i % 2)} ${i * 10}h${3.2 + 2 * (i % 2)}M${i * 10} ${-1.6}v3.2M${-i * 10} ${-1.6}v3.2`).join('')}" class="thin"/><circle r="0.55"/></svg>`;
 
 export class Hud {
   readonly root = el('div', 'hud');
@@ -43,6 +49,10 @@ export class Hud {
   private markEl = el('div', 'mark', el('i'), this.markText);
   private lineEl = el('div', 'line');
   private cutEl = el('div', 'cuts');
+  private glassText = el('span');
+  private glassFar = el('b');
+  private glassAir = el('i');
+  private glassEl = el('div', 'glass');
   private hitLeft = 0;
   private last = '';
 
@@ -51,7 +61,8 @@ export class Hud {
   private reel = el('div', 'reel', el('i'), el('i'), this.reelText);
 
   constructor(private host: HTMLElement) {
-    this.root.append(this.cutEl, this.markEl, this.hurtEl, this.cross, this.hitEl, this.obj, this.lineEl, el('div', 'vitals', el('div', 'hp', this.hp, el('div', 'bar', this.bar)), this.stims), this.ammo, this.promptEl, this.sub, this.toasts);
+    this.glassEl.innerHTML = RETICLE; this.glassEl.append(this.glassFar, this.glassText, el('div', 'air', this.glassAir));
+    this.root.append(this.glassEl, this.cutEl, this.markEl, this.hurtEl, this.cross, this.hitEl, this.obj, this.lineEl, el('div', 'vitals', el('div', 'hp', this.hp, el('div', 'bar', this.bar)), this.stims), this.ammo, this.promptEl, this.sub, this.toasts);
     host.append(this.root, this.reel);
     this.show(false);
   }
@@ -116,6 +127,12 @@ export class Hud {
     this.last = key; this.lineEl.className = `line on${phase === 'calm' ? '' : ' soon'}`;
     this.lineEl.replaceChildren(...(phase === 'calm' ? [el('b', '', '荒海'), el('span', '', 'Rough sea')] : [el('b', '', '高波'), el('span', '', phase === 'soon' ? `Wave in ${secs}` : 'Wave'), el('em', '', dry ? 'You are safe here' : 'Get behind a wall')]));
   }
+  /** Cedar wood only: when thunder will cover a shot. */
+  thunder(phase: ThunderPhase, left: number) {
+    const secs = Math.max(1, Math.ceil(left)), key = phase === 'coming' ? phase + secs : phase; if (key === this.last) return;
+    this.last = key; this.lineEl.className = `line on${phase === 'quiet' ? '' : ' soon'}`;
+    this.lineEl.replaceChildren(...(phase === 'quiet' ? [el('b', '', '静寂'), el('span', '', 'Quiet'), el('em', '', 'They will hear a shot')] : phase === 'coming' ? [el('b', '', '稲光'), el('span', '', `Thunder in ${secs}`), el('em', '', 'Hold your fire')] : [el('b', '', '雷鳴'), el('span', '', 'Fire now'), el('em', '', 'Nobody hears it')]));
+  }
   /** Mountain only: the weather. Counts down to a gust, and then to the end of it. */
   storm(phase: StormPhase, left: number) {
     const secs = Math.max(1, Math.ceil(left)), key = phase === 'clear' ? phase : phase + secs;
@@ -139,12 +156,13 @@ export class Hud {
     const gap = 3 + (Math.tan(s.spread) / Math.tan((s.fov * Math.PI) / 360)) * (pageSize().h / 2);
     const per = pageSize().h / 2 / Math.tan((s.fov * Math.PI) / 360); this.cross.style.translate = s.drift.x || s.drift.y ? `${(Math.tan(s.drift.x) * per).toFixed(1)}px ${(-Math.tan(s.drift.y) * per).toFixed(1)}px` : '';
     this.cross.style.setProperty('--gap', `${gap.toFixed(1)}px`); this.cross.style.opacity = String(1 - s.aim * 0.9);
+    const q = s.glass; this.glassEl.classList.toggle('on', !!q); if (q) { this.cross.style.opacity = '0'; this.glassText.textContent = `${q.times}x`; this.glassFar.textContent = q.metres === null ? '--- m' : `${Math.round(q.metres)} m`; this.glassAir.style.transform = `scaleX(${q.air.toFixed(3)})`; this.glassEl.classList.toggle('spent', q.spent); }
     if (this.objDetail.textContent !== s.detail) this.objDetail.textContent = s.detail;
     this.markEl.hidden = !s.mark;
     if (s.mark) {
       const { w, h: y0 } = pageSize(), cx = Math.min(w * 0.93, Math.max(w * 0.07, (s.mark.x * 0.5 + 0.5) * w)), cy = Math.min(y0 * 0.82, Math.max(y0 * 0.14, (0.5 - s.mark.y * 0.5) * y0));
       this.markEl.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px)`; this.markText.textContent = `${Math.round(s.mark.dist)} m`;
-      this.markEl.style.opacity = String(1 - s.aim * 0.7);
+      this.markEl.style.opacity = String(q ? 0 : 1 - s.aim * 0.7);
     }
   }
 }

@@ -3,13 +3,14 @@ import { WEAPONS } from '../src/entities/weapons';
 import { RELOADS } from '../src/entities/reload';
 import { CLIPS, clipsOf, type Clip } from '../src/sounds/reload';
 
-const recorded = ['pistol', 'smg', 'shotgun', 'rifle', 'undertow', 'monsoon'] as const;
+const recorded = ['pistol', 'smg', 'shotgun', 'rifle', 'undertow', 'monsoon', 'raijin'] as const;
 /** The moments when a part goes home, as shares of the reload: the magazine, the slide falling shut, each shell, the box. */
 const HOME: Record<(typeof recorded)[number], [Clip, number][]> = {
   pistol: [['pistol-in', 0.55], ['pistol-slide', 0.825]],
   smg: [['smg-in', 0.56], ['smg-bolt', 0.825]],
   rifle: [['rifle-in', 0.53], ['rifle-bolt', 0.81]],
   undertow: [['rifle-in', 0.53], ['rifle-bolt', 0.81]],
+  raijin: [['raijin-in', 0.53], ['raijin-bolt', 0.81]],
   shotgun: [['shotgun-shell', 0.27], ['shotgun-shell', 0.43], ['shotgun-shell', 0.59], ['shotgun-pump', 0.87]],
   monsoon: [['monsoon-on', 0.548], ['monsoon-shut', 0.745], ['monsoon-bolt', 0.9]],
 };

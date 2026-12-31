@@ -23,6 +23,8 @@ export const CLIPS = {
   // Big belt-fed machine gun, four slow seconds. Loose, heavy, industrial
   'monsoon-open': { hit: 0.05, gain: 0.48, stage: 0 }, 'monsoon-off': { hit: 0.177, gain: 0.29, stage: 0 }, 'monsoon-on': { hit: 0.422, gain: 0.39, stage: 1 },
   'monsoon-belt': { hit: 0.175, gain: 0.25, stage: 1 }, 'monsoon-shut': { hit: 0.057, gain: 0.53, stage: 1 }, 'monsoon-bolt': { hit: 0.242, gain: 0.38, stage: 2 },
+  // An enormous sniper rifle: long bolt, a magazine as heavy as a brick
+  'raijin-out': { hit: 0.209, gain: 0.42, stage: 0 }, 'raijin-in': { hit: 0.116, gain: 0.5, stage: 1 }, 'raijin-bolt': { hit: 0.205, gain: 0.5, stage: 2 },
 } as const satisfies Record<string, { hit: number; gain: number; stage: 0 | 1 | 2 }>;
 export type Clip = keyof typeof CLIPS;
 

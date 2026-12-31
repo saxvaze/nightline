@@ -25,6 +25,8 @@ export interface GameMap {
   readonly theirAim?: number;
   /** How much of a noise is lost here, 0 to 1: a stream, a transformer. Only maps where enemies go by ear have it. */
   muffle?(x: number, z: number): number;
+  /** The player shoots from far beyond `reach` here. Whoever cannot shoot back hides and looks out now and then, instead of running at them. */
+  readonly afar?: boolean;
   /** The height of open water. A shot that goes in splashes and leaves no mark. */
   readonly water?: number;
   mirror: WetMirror | null;
@@ -40,7 +42,7 @@ export interface GameMap {
   probe?: { at: THREE.Vector3; power: number };
   unmirrored: THREE.Object3D[];
   tint: [number, number, number];
-  footstep: 'wet' | 'metal' | 'snow';
+  footstep: 'wet' | 'metal' | 'snow' | 'moss';
   update(dt: number, time: number, eye: THREE.Vector3): void;
 }
 

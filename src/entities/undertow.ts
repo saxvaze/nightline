@@ -95,15 +95,21 @@ export function undertow(b: Bench): { muzzle: THREE.Vector3; sight: number; heat
     print!.text('UNDERTOW', 0.0115, { x: -0.02715, y: 0.0186, z: -0.0145, ry: LEFT }, { weight: 700, color: ink }).text('COAST GUARD  PATTERN 40', 0.0042, { x: -0.02715, y: 0.0113, z: -0.0145, ry: LEFT }, { color: ink })
       .text('EIGHT ROUNDS', 0.0046, { x: -0.0254, y: 0.0178, z: -0.168, ry: LEFT }, { color: pale }).text('VU-400117', 0.0046, { x: -0.0254, y: 0.0112, z: -0.0985, ry: LEFT }, { color: pale }).text('40', 0.016, { x: -0.0155, y: -0.02, z: -0.111, ry: LEFT }, { weight: 700, color: pale, to: 'mag' })
       .text('UNDERTOW', 0.0115, { x: 0.02715, y: 0.0186, z: -0.0145, ry: -LEFT }, { weight: 700, color: ink });
-    right = [{ wrist: [0.0125, -0.0705, 0.108], fore: [0.2, 0.05, -0.97], back: [0.96, 0.12, 0.22], tips: { 0: [-0.03, -0.012, -0.022], 1: [0.0015, -0.0365, -0.044] }, thumb: [0.35, -0.75, 0.7] }, [{ at: [0, -0.07, 0.0185], half: [0.0165, 0.062, 0.026], lean: -0.142, r: 0.013 }, { at: [0, 0.018, -0.06], half: [0.0245, 0.0375, 0.12] }, { at: [0, -0.035, -0.039], half: [0.0055, 0.02, 0.0245], r: 0.003 }]];
-    const wood: Solid[] = [{ at: [0, 0.0005, -0.336], half: [0.0315, 0.0215, 0.108], r: 0.013 }, { at: [0, 0.022, -0.35], half: [0.0322, 0.018, 0.14], r: 0.008 }], box: Solid[] = [{ at: [0, -0.075, -0.1125], half: [0.0155, 0.075, 0.034], lean: 0.04, r: 0.005 }];
-    left = {
-      hold: [{ wrist: [-0.071, -0.0345, -0.224], fore: [0.3, -0.03, -0.95], back: [-0.84, -0.52, -0.1], tips: { 0: [-0.0395, 0.0205, -0.303] }, thumb: [0.4, -0.5, 0.6], from: RELOADS.undertow.rest }, wood],
-      open: [{ wrist: [-0.045, -0.02, 0.09], fore: [0.2, 0.2, -0.95], back: [-0.8, 0.4, 0], most: [0.35, 0.5, 0.3] }, []],
-      mag: [{ wrist: [-0.0425, -0.124, -0.012], fore: [0.12, 0.1, -0.98], back: [-0.95, -0.25, 0], tips: { 0: [0.0155, -0.088, -0.0725] }, from: RELOADS.undertow.grab }, box],
-      rack: [{ wrist: [-0.103, 0.0, -0.0775], fore: [0.34, 0.24, -0.9], back: [-0.8, 0.55, -0.1], most: [0.95, 1.25, 0.7], from: RELOADS.undertow.rack }, [{ at: [-0.0445, 0.0342, -0.1505], half: [0.0092, 0.0092, 0.0092], r: 0.009 }]],
-    };
+    ({ right, left } = longGrip(RELOADS.undertow));
   }
   const hot = ([[0.0205, -0.52, -0.2], [0.0262, -0.737, -0.68]] as const).map(([r, z0, z1]) => new THREE.CylinderGeometry(r, r, z1 - z0, 20, 1, true).rotateX(Math.PI / 2).translate(0, BORE, (z0 + z1) / 2));
   return { muzzle: new THREE.Vector3(0, BORE, -0.745), sight: S, heat: mergeGeometries(hot), right, left };
+}
+
+/** Where the hands go on a long gun built round this grip, fore-end, magazine and bolt. The Raijin has them in the same places. */
+export function longGrip(of: { rest: [number, number, number]; grab: [number, number, number]; rack: [number, number, number] }): { right: [Hold, Solid[]]; left: Partial<Record<Fingers, [Hold, Solid[]]>> } {
+  const right: [Hold, Solid[]] = [{ wrist: [0.0125, -0.0705, 0.108], fore: [0.2, 0.05, -0.97], back: [0.96, 0.12, 0.22], tips: { 0: [-0.03, -0.012, -0.022], 1: [0.0015, -0.0365, -0.044] }, thumb: [0.35, -0.75, 0.7] }, [{ at: [0, -0.07, 0.0185], half: [0.0165, 0.062, 0.026], lean: -0.142, r: 0.013 }, { at: [0, 0.018, -0.06], half: [0.0245, 0.0375, 0.12] }, { at: [0, -0.035, -0.039], half: [0.0055, 0.02, 0.0245], r: 0.003 }]];
+  const wood: Solid[] = [{ at: [0, 0.0005, -0.336], half: [0.0315, 0.0215, 0.108], r: 0.013 }, { at: [0, 0.022, -0.35], half: [0.0322, 0.018, 0.14], r: 0.008 }], box: Solid[] = [{ at: [0, -0.075, -0.1125], half: [0.0155, 0.075, 0.034], lean: 0.04, r: 0.005 }];
+  const left: Partial<Record<Fingers, [Hold, Solid[]]>> = {
+      hold: [{ wrist: [-0.071, -0.0345, -0.224], fore: [0.3, -0.03, -0.95], back: [-0.84, -0.52, -0.1], tips: { 0: [-0.0395, 0.0205, -0.303] }, thumb: [0.4, -0.5, 0.6], from: of.rest }, wood],
+      open: [{ wrist: [-0.045, -0.02, 0.09], fore: [0.2, 0.2, -0.95], back: [-0.8, 0.4, 0], most: [0.35, 0.5, 0.3] }, []],
+      mag: [{ wrist: [-0.0425, -0.124, -0.012], fore: [0.12, 0.1, -0.98], back: [-0.95, -0.25, 0], tips: { 0: [0.0155, -0.088, -0.0725] }, from: of.grab }, box],
+      rack: [{ wrist: [-0.103, 0.0, -0.0775], fore: [0.34, 0.24, -0.9], back: [-0.8, 0.55, -0.1], most: [0.95, 1.25, 0.7], from: of.rack }, [{ at: [-0.0445, 0.0342, -0.1505], half: [0.0092, 0.0092, 0.0092], r: 0.009 }]],
+    };
+  return { right, left };
 }

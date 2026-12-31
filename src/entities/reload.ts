@@ -87,6 +87,8 @@ const undertow: Reload = {
   gun: LIGHT.rifle.gun.map(([at, x, y, z, rx, ry, rz]) => [at, x * 1.1, y * 0.9, z, rx * 0.9, ry, rz * 0.86] as Key<Six>),
   hand: LIGHT.rifle.hand.map(([at, x, y, z, ...turn]) => [at, x, y, y === -0.105 ? -0.114 : z, ...turn] as Key<Six>),
 };
+/** The Undertow's movements, a little lower and slower: the telescope stays out of the way of the hand. */
+const raijin: Reload = { ...undertow, sounds: [[0.075, 'raijin-out'], [0.487, 'raijin-in'], [0.735, 'raijin-bolt']] };
 /** Lid up, box off, box on, belt laid in, lid down, bolt back. The hand goes from the top of the gun to its left side and back again. */
 const monsoon: Reload = {
   rest: [-0.004, -0.072, -0.292], grab: [-0.05, -0.105, -0.142], rack: [-0.081, 0.024, -0.045],
@@ -97,7 +99,7 @@ const monsoon: Reload = {
   holds: [[0.295, 0.548]], gone: [0.39, 0.43], sounds: [[0.105, 'monsoon-open'], [0.255, 'monsoon-off'], [0.442, 'monsoon-on'], [0.605, 'monsoon-belt'], [0.731, 'monsoon-shut'], [0.839, 'monsoon-bolt']],
   cover: [[0, 0], [0.11, 0], [0.18, 1.15], [0.21, 1.05], [0.69, 1.05], [0.745, 0], [1, 0]], bare: [0.28, 0.64],
 };
-export const RELOADS: Record<WeaponId, Reload> = { ...LIGHT, mg, launcher, undertow, monsoon };
+export const RELOADS: Record<WeaponId, Reload> = { ...LIGHT, mg, launcher, undertow, monsoon, raijin };
 
 /** Value between two moments, easing in and out of each. */
 function track(keys: [number, ...number[]][], k: number): number[] {

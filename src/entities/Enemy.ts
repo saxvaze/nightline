@@ -12,11 +12,12 @@ import { matterOf, type Matter } from './wounds';
 import { WILL, WILL_HEAVY, arriving, lengthOf, swing } from './stride';
 import { Body, Carriage, Fall, GUARDS, HEAVY, PATROL, type Pose } from './figures';
 import { Ears } from './hearing';
+import { MARKSMAN, Marksman } from './marksman';
 import { Trail } from './hunt';
 import { RUNNER, STAND } from './runnerLook';
 import { Torch } from './torch';
 
-export type EnemyKind = 'guard' | 'heavy' | 'drone' | 'runner';
+export type EnemyKind = 'guard' | 'heavy' | 'drone' | 'runner' | 'marksman';
 
 interface Spec {
   health: number; speed: number; damage: number; accuracy: number;
@@ -26,6 +27,8 @@ const SPECS: Record<EnemyKind, Spec> = {
   guard: { health: 82, speed: 3.7, damage: 7, accuracy: 0.42, burst: [3, 5], gap: 8 / 60, rest: [0.9, 1.9], range: [7, 17], scale: 1, tracer: '#ff5a2a' },
   heavy: { health: 290, speed: 1.9, damage: 8, accuracy: 0.4, burst: [9, 14], gap: 6 / 60, rest: [1.5, 2.4], range: [5, 13], scale: 1.17, tracer: '#ff9a1a' },
   drone: { health: 46, speed: 4.8, damage: 5, accuracy: 0.38, burst: [2, 4], gap: 11 / 60, rest: [1.1, 2], range: [6, 12], scale: 1, tracer: '#ff2440' },
+  // Stands on a tower and fires one shot at a time: see `marksman.ts`
+  marksman: { health: 82, speed: 0, damage: MARKSMAN.harm, accuracy: 1, burst: [1, 1], gap: 1, rest: [1, 1], range: [0, 200], scale: 1, tracer: '#ff3b2a' },
   // Never fires: only health, speed and damage count
   runner: { health: 60, speed: CHASE.speed, damage: 16, accuracy: 0, burst: [0, 0], gap: 1, rest: [1, 1], range: [1, 3], scale: 1, tracer: '#ff5a14' },
 };
@@ -33,7 +36,7 @@ const SPECS: Record<EnemyKind, Spec> = {
 /** What an enemy needs to know about the fight it is in. */
 export interface Arena {
   map: GameMap;
-  target: { eye: THREE.Vector3; pos: THREE.Vector3; speed: number; boosted: boolean; alive: boolean; /** Where the player looks. */ yaw?: number };
+  target: { eye: THREE.Vector3; pos: THREE.Vector3; speed: number; boosted: boolean; alive: boolean; /** Where the player looks. */ yaw?: number; crouch?: number };
   enemies: Enemy[];
   /** 0 in full dark, 1 in good light. */
   sight: number;
@@ -46,12 +49,16 @@ export interface Arena {
   shoot(e: Enemy, from: THREE.Vector3, hit: boolean): void;
   /** Metres the player is heard over right now. Left out where nobody goes by ear: there only sight and shots wake anybody. */
   noise?: number;
+  /** Whether a marksman may take aim: never two at once. */
+  maySnipe?(): boolean;
+  /** A marksman has taken aim, or has lost the player. */
+  sighted?(e: Enemy, on: boolean): void;
   /** Whether one more runner may raise its knife. */
   mayStrike?(): boolean;
   /** The blade has landed on the player. */
   cut?(e: Enemy): void;
-  /** Something to be heard: a knife goes up, a blade meets nothing, a foot comes down. */
-  tell?(e: Enemy, what: 'raise' | 'miss' | 'step'): void;
+  /** Something to be heard: a knife goes up, a blade meets nothing, a foot comes down, a drone hits the ground. */
+  tell?(e: Enemy, what: 'raise' | 'miss' | 'step' | 'crash'): void;
 }
 /** Metres a second on the round, and on the way to see what that noise was. */
 const STROLL = 1.25, CURIOUS = 1.9;
@@ -130,6 +137,11 @@ export class Enemy {
   private vigil: { at: Spot; wait: number } | null = null;
   private chase: Chase | null = null;
   private order: Order | null = null;
+  private sniper: Marksman | null = null;
+  /** How long somebody has stood in the open before a marksman's eyes. */
+  private noticed = 0;
+  /** Seconds since anything happened, the place it hides, and how long it stays up or down there. */
+  private calm = 0; private nook: Spot | null = null; private beat = 0; private peeks = false;
   private steps = 0;
   private ears = new Ears();
   /** The round it walks, or null for somebody who stands where they were put. `post` is that place. */
@@ -147,7 +159,7 @@ export class Enemy {
     // Guards come in a few looks, so a group does not read as copies of one person.
     if (kind === 'drone') this.machine = drone(mats);
     else { const l = kind === 'heavy' ? HEAVY : kind === 'runner' ? RUNNER : GUARDS[next++ % GUARDS.length]; this.body = new Body(mats, l); this.body.root.scale.setScalar(this.spec.scale * l.tall * (0.988 + Math.random() * 0.02)); this.carriage = new Carriage(this.body, kind === 'runner' ? STAND : undefined); }
-    if (kind === 'runner') this.chase = new Chase();
+    if (kind === 'runner') this.chase = new Chase(); if (kind === 'marksman') this.sniper = new Marksman();
     this.pos.set(x, y, z); this.yaw = yaw; this.home = z; this.post = { x, z, yaw };
     if (kind === 'drone') this.hover = 2.6 + Math.random() * 1.2;
     this.draw(0);
@@ -205,6 +217,13 @@ export class Enemy {
     return lower && { dist: lower.dist, head: false };
   }
 
+  /** 0 to 1 while a marksman takes aim, for the line and the glint. */
+  get sighting() { return !this.dead && this.sniper?.phase === 'aim' ? this.sniper.share : 0; }
+  /** Everybody heard that shot. */
+  alarm() { if (this.dead) return; this.alert = true; this.calm = 0; }
+
+  /** Metres a second. */
+  get pace() { return this.vel.length(); }
   /** A drone that has taken a hit and still flies. */
   get hurt() { return this.kind === 'drone' && !this.dead && this.health < this.spec.health * 0.66; }
 
@@ -216,7 +235,7 @@ export class Enemy {
 
   damage(amount: number, from: P3): boolean {
     if (this.dead) return false;
-    this.health -= amount; this.alert = true; this.lost = 0; this.trail.hear(from, 2);
+    this.health -= amount; this.alert = true; this.lost = this.calm = 0; this.sniper?.duck(); this.trail.hear(from, 2);
     if (this.chase) this.chase.hit(amount); else if (amount > 24 && this.kind !== 'heavy') { this.stagger = Math.max(this.stagger, 0.28); this.reel = 1; }
     const dx = this.pos.x - from.x, dz = this.pos.z - from.z, d = Math.hypot(dx, dz) || 1, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
     this.push = { x: (dx * c - dz * s) / d, z: (dx * s + dz * c) / d }; this.blow = clamp(0.45 + amount / 45, 0.5, 1.6); this.carriage?.struck(this.push.x, this.push.z, this.wound, this.blow);
@@ -267,7 +286,7 @@ export class Enemy {
         const b = a.map.nav.bounds, over = this.pos.x > b.minX && this.pos.x < b.maxX && a.map.collision.onGround(this.pos.x, this.pos.z);
         this.pos.y = Math.max(over ? WRECK : -90, this.pos.y + this.vel.y * dt);
         // It lands on its skids or on its back, whichever is nearer.
-        if (over && this.settle === null && this.pos.y <= WRECK) this.settle = Math.round(this.tumble / Math.PI) * Math.PI + 0.16;
+        if (over && this.settle === null && this.pos.y <= WRECK) { this.settle = Math.round(this.tumble / Math.PI) * Math.PI + 0.16; a.tell?.(this, 'crash'); }
       }
       this.gone = this.dying > 9; if (this.gone) this.body?.dispose();
       this.draw(dt, a); this.light?.update(dt, a.map.collision, false, true);
@@ -303,11 +322,11 @@ export class Enemy {
       if (!this.sees && this.path.length) { const p = this.path[0]; diff = Math.atan2(Math.sin(Math.atan2(this.pos.x - p.x, this.pos.z - p.z) - this.yaw), Math.cos(Math.atan2(this.pos.x - p.x, this.pos.z - p.z) - this.yaw)); }
       // Nothing to shoot at for a while and some way to go: turn into the run, eyes on the player. In time for the next burst they face them again
       const left = this.path.length ? lengthOf(this.pos.x, this.pos.z, this.path, 4) : 0;
-      this.dashing = this.kind === 'guard' && !this.busy && this.stagger <= 0 && dist > 7 && left > (this.dashing ? 1.3 : 2.6) && this.rest > (this.dashing ? 0.42 : 0.75);
+      this.dashing = this.kind === 'guard' && !this.busy && this.stagger <= 0 && dist > 7 && left > (this.dashing ? 1.3 : 2.6) && (!!this.nook || this.rest > (this.dashing ? 0.42 : 0.75));
       if (this.dashing) { const p = this.path[0]; diff = turnTo(this.yaw, Math.atan2(this.pos.x - p.x, this.pos.z - p.z)); }
       this.turn(diff, 5.4, dt);
       this.pitch = damp(this.pitch, Math.atan2(t.eye.y - 0.25 - eye.y, dist), 8, dt);
-      this.fight(dt, a, dist);
+      if (this.sniper) this.snipe(dt, a); else if (a.map.afar && this.kind !== 'drone' && dist > (a.map.reach ?? 40) + (this.nook ? 0 : 5)) this.cower(dt, a); else { this.nook = null; this.fight(dt, a, dist); }
     } else if (this.alert && !t.alive) this.standDown(dt, a, dist);
     if (this.kind === 'drone') this.fly(dt, a, dist); else this.walkOn(dt, a);
     this.draw(dt); this.light?.update(dt, a.map.collision, this.alert, false);
@@ -319,7 +338,8 @@ export class Enemy {
 
   /** Nothing has happened yet: on the round or at the post, with open ears. */
   private wait(dt: number, a: Arena, dist: number) {
-    if (a.noise === undefined && !this.round) return;
+    if (this.sniper) this.watch(dt, a);
+    if (a.noise === undefined && !this.round && !a.map.afar) return;
     if (a.noise !== undefined && a.target.alive) {
       const said = this.ears.update(dt, dist, a.noise, !!this.odd);
       if (said === 'alert') { this.trail.see(a.target.pos); this.alert = true; this.gaze = undefined; this.odd = null; this.path = []; return; }
@@ -362,6 +382,40 @@ export class Enemy {
     this.pitch = damp(this.pitch, -Math.atan2(0.9, Math.max(1.5, dist)), 3, dt);
     const v = this.vigil; if (v && (v.wait -= dt) <= 0 && v.wait > -90) { v.wait = -99; this.path = a.map.nav.find(this.pos.x, this.pos.z, v.at.x, v.at.z); }
     const p = this.path[0] ?? a.target.pos, want = Math.atan2(this.pos.x - p.x, this.pos.z - p.z); this.turn(turnTo(this.yaw, want), 2.4, dt);
+  }
+
+  /** On its tower, nothing has happened yet. Somebody who strolls about in the open does not go unseen for ever. */
+  private watch(dt: number, a: Arena) {
+    const t = a.target; this.noticed = this.sees && (t.crouch ?? 0) < 0.5 ? this.noticed + dt * (t.speed > 5 ? 2.4 : 1) : Math.max(0, this.noticed - dt * 0.6);
+    if (this.noticed > MARKSMAN.notice * (a.easy ? 1.6 : 1)) { this.alert = true; this.calm = 0; }
+  }
+  /** Looks for the player, takes aim for all to see, fires, ducks. */
+  private snipe(dt: number, a: Arena) {
+    const s = this.sniper!, t = a.target; this.path = [];
+    if (s.phase === 'aim' && this.think > 0.05) this.think = 0.05; // It looks more often now, so ducking helps at once
+    const said = s.update(dt, { sees: this.sees && this.duck < 0.3, alive: t.alive, moving: clamp(t.speed / 6, 0, 1), easy: a.easy, free: a.maySnipe?.() ?? true });
+    if (said === 'aim') a.sighted?.(this, true); else if (said) a.sighted?.(this, false);
+    if (said === 'fire') { this.recoil = 1; a.shoot(this, this.eye(), Math.random() < s.odds({ sees: true, alive: true, moving: clamp(t.speed / 6, 0, 1), easy: a.easy, free: true })); }
+    this.wantDuck = s.low; if (this.sees) this.calm = 0; else if ((this.calm += dt) > 40) { this.alert = false; this.noticed = 0; this.wantDuck = false; }
+  }
+
+  /** Shot at from further than it can shoot: behind something, and a look over the top now and then. After a while it believes it is over. */
+  private cower(dt: number, a: Arena) {
+    this.shots = this.aiming = 0; if ((this.calm += dt) > 24) { this.alert = this.wantDuck = false; this.nook = null; this.path = []; this.pause = 0; return; }
+    if (this.stagger > 0) return;
+    if (!this.nook) {
+      const { nav, collision } = a.map, eye = a.target.eye; let best: Spot = { x: this.pos.x, z: this.pos.z }, most = -Infinity;
+      for (let i = 0; i < 16; i++) {
+        const ang = Math.random() * 6.28, r = i ? 1 + Math.random() * 12 : 0, x = this.pos.x + Math.cos(ang) * r, z = this.pos.z + Math.sin(ang) * r; if (!nav.isFree(x, z)) continue;
+        const y = collision.under(x, z); let s = -r * 0.22; if (!collision.clear(eye, { x, y: y + 0.6, z })) s += 5; if (collision.clear(eye, { x, y: y + 1.6, z })) s += 1.6;
+        for (const e of a.enemies) if (e !== this && !e.dead && Math.hypot((e.nook?.x ?? e.pos.x) - x, (e.nook?.z ?? e.pos.z) - z) < 1.8) s -= 5;
+        if (s > most) { most = s; best = { x, z }; }
+      }
+      this.nook = best; this.path = nav.find(this.pos.x, this.pos.z, best.x, best.z); this.wantDuck = this.peeks = false; this.beat = 1.6 + Math.random() * 1.6; return;
+    }
+    if (this.path.length) return;
+    this.wantDuck = !this.peeks; if ((this.beat -= dt) > 0) return;
+    this.peeks = !this.peeks; this.beat = this.peeks ? 1.5 + Math.random() * 1.2 : 2 + Math.random() * 2; if (!this.peeks && Math.random() < 0.3) this.nook = null;
   }
 
   private fight(dt: number, a: Arena, dist: number) {

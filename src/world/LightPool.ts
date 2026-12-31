@@ -85,8 +85,10 @@ export class LightPool {
   }
 
   /** Lets all the lamps light their surroundings, not only the nearest. Call once, when every lamp is in its place. */
-  async fill(world: CollisionWorld, pause: () => Promise<boolean>) { if (!FIELD.on || !FIELD.fits || this.field) return; const f = new LampField(world, this.lamps); await f.build(pause); this.field = f; this.group.add(f); }
+  async fill(world: CollisionWorld, pause: () => Promise<boolean>) { if (!FIELD.on || !FIELD.fits || this.field || this.wide) return; const f = new LampField(world, this.lamps); await f.build(pause); this.field = f; this.group.add(f); }
   field: LampField | null = null;
+  /** A map much larger than its lit places does without the soft light: its cells would be as big as rooms. */
+  wide = false;
   private real = new Map<Lamp, number>();
 
   add(lamp: Lamp): Lamp { this.lamps.push(lamp); return lamp; }

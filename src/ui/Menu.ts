@@ -63,7 +63,7 @@ export class Menu {
   private missions() {
     const { completed } = this.save.data;
     this.show('title', el('header', '', el('h2', '', 'Missions'), el('p', '', 'Starting a mission replaces your current checkpoint.')), this.board([
-      ...MISSION_LIST.map((m, i) => ({ time: `${i + 1}`, name: m.title, note: m.brief, mark: completed.includes(m.id) ? 'Complete' : { city: 'City', skyline: 'Roofs', train: 'Train', mountain: 'Mountain', valley: 'Forest', range: 'Range', breakwater: 'Sea' }[m.map], go: () => this.act.start(m.id) })),
+      ...MISSION_LIST.map((m, i) => ({ time: `${i + 1}`, name: m.title, note: m.brief, mark: completed.includes(m.id) ? 'Complete' : { city: 'City', skyline: 'Roofs', train: 'Train', mountain: 'Mountain', valley: 'Forest', range: 'Range', breakwater: 'Sea', cedar: 'Wood' }[m.map], go: () => this.act.start(m.id) })),
       { time: '', name: 'Back', go: () => this.title() }], ['No.', 'Mission', 'Status']));
   }
 
@@ -94,7 +94,8 @@ export class Menu {
   private bar: HTMLElement | null = null;
 
   private controls(back: () => void) {
-    const keys: [string, string][] = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Fire'], ['Right click', 'Aim'], ['Shift', 'Sprint'], ['C', 'Crouch, and brace on the train or in wind'], ['Space', 'Jump'], ['R', 'Reload'], ['E', 'Use'], ['Q', 'Med stim'], ['1 2 3 4, wheel', 'Change weapon'], ['Esc', 'Pause']];
+    const space = this.save.data.settings.spaceFires;
+    const keys: [string, string][] = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', space ? 'Fire. The spacebar fires too' : 'Fire'], ['Right click', 'Aim'], ['Shift', 'Sprint'], ['C', 'Crouch, and brace on the train or in wind'], [space ? 'V' : 'Space or V', 'Jump'], ['R', 'Reload'], ['E', 'Use'], ['Q', 'Med stim'], ['1 2 3 4, wheel', 'Change weapon'], ['Through a scope', 'Wheel: zoom. Shift: hold your breath'], ['Esc', 'Pause']];
     const touch: [string, string][] = [['Left thumb', 'Drag to walk. All the way up to run'], ['Keep running', 'Drag up to the arrows, let go'], ['Right thumb', 'Swipe to look'], ['Fire', 'Hold. Keep swiping to aim'], ['Aim', 'Tap on, tap off'], ['Crouch', 'Tap on, tap off. Braces on the train or in wind'], ['Jump', 'Tap. Also gets you up from a crouch'], ['Bottom row', 'Change weapon']];
     this.show('title', el('header', '', el('h2', '', 'Controls')), el('dl', 'keys', ...(this.act.touch() ? touch : keys).map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v)))), this.board([{ time: '', name: 'Back', hot: true, go: back }], ['', '', '']));
   }
@@ -107,7 +108,7 @@ export class Menu {
       input.oninput = () => { s[key] = Number(input.value); out.textContent = show(s[key]); apply(); };
       return el('label', '', el('span', '', label, note ? el('small', '', note) : null), input, out);
     };
-    const toggle = (label: string, key: 'invertY' | 'easy' | 'aimHelp' | 'autoFire' | 'showShots', note?: string) => {
+    const toggle = (label: string, key: 'invertY' | 'easy' | 'aimHelp' | 'autoFire' | 'showShots' | 'spaceFires', note?: string) => {
       const input = el('input'); input.type = 'checkbox'; input.checked = s[key]; input.onchange = () => { s[key] = input.checked; apply(); };
       return el('label', '', el('span', '', label, note ? el('small', '', note) : null), input, el('output'));
     };
@@ -115,7 +116,7 @@ export class Menu {
     const quality = el('select'); for (const q of ['automatic', 'low', 'medium', 'high'] as const) { const o = el('option', '', q[0].toUpperCase() + q.slice(1)); o.value = q; quality.append(o); }
     quality.value = s.auto ? 'automatic' : s.quality; quality.onchange = () => { s.auto = quality.value === 'automatic'; if (!s.auto) s.quality = quality.value as Settings['quality']; apply(); };
     this.show('title', el('header', '', el('h2', '', 'Settings')), el('form', 'settings',
-      ...(thumbs ? [slider('Look speed', 'touchSpeed', 0.3, 2.5, 0.05, (v) => v.toFixed(2)), toggle('Aim help', 'aimHelp', 'Slows the swipe on an enemy and leans towards them'), toggle('Fire by itself', 'autoFire', 'Shoots while an enemy is in your sight'), slider('Button size', 'buttons', 0.8, 1.3, 0.05, pct)] : [slider('Mouse speed', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2))]),
+      ...(thumbs ? [slider('Look speed', 'touchSpeed', 0.3, 2.5, 0.05, (v) => v.toFixed(2)), toggle('Aim help', 'aimHelp', 'Slows the swipe on an enemy and leans towards them'), toggle('Fire by itself', 'autoFire', 'Shoots while an enemy is in your sight'), slider('Button size', 'buttons', 0.8, 1.3, 0.05, pct)] : [slider('Mouse speed', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2)), toggle('Use spacebar for shooting', 'spaceFires', 'For a trackpad: aim with two fingers, fire with the spacebar. Jump is then V')]),
       slider('Field of view', 'fov', 50, 105, 1, (v) => `${v}°`),
       slider('Shake', 'shake', 0, 1, 0.05, pct, 'Running, the train and wind. Turn down if it makes you feel sick'), slider('Volume', 'volume', 0, 1, 0.05, pct), slider('Music', 'music', 0, 1, 0.05, pct),
       el('label', '', el('span', '', 'Picture quality'), quality, el('output')), toggle('Show great shots', 'showShots', 'Now and then, a long headshot in slow motion'), toggle('Easier fights', 'easy', 'Enemies miss more and hurt less'), toggle(thumbs ? 'Invert up and down' : 'Invert mouse', 'invertY')),

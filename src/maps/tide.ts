@@ -24,6 +24,8 @@ export const TIDE = {
 } as const;
 /** Seconds the wave needs to cross. */
 export const CROSSES = (TIDE.to - TIDE.from) / TIDE.speed;
+/** It is heard coming this long before it is over the edge, and breaks against the wall after `ROAR` seconds. */
+export const HEARD = 1.9, ROAR = 2.8;
 /** Further behind the crest than this the water runs too low to throw anybody over. */
 const BODY = 5;
 

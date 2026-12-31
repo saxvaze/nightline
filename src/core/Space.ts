@@ -2,7 +2,7 @@
  * How a sound reaches the player: past what stands in between, from how far, from which side, and through what kind of
  * place. Numbers only, nothing here plays anything, so all of it can be tested. `Audio.ts` does what it says.
  */
-export type SpaceId = 'street' | 'tower' | 'roof' | 'carriage' | 'tunnel' | 'track' | 'mountain' | 'hut' | 'forest' | 'hall' | 'bowl' | 'gate' | 'sea';
+export type SpaceId = 'street' | 'tower' | 'roof' | 'carriage' | 'tunnel' | 'track' | 'mountain' | 'hut' | 'forest' | 'hall' | 'bowl' | 'gate' | 'sea' | 'glen';
 
 /** One wall far enough away to be heard by itself: after so many seconds, how loud beside the start of the tail, how many seconds it smears over, and its side (-1 left, 1 right). */
 type Slap = readonly [at: number, gain: number, smear: number, side: number];
@@ -43,13 +43,15 @@ export const SPACES: Record<SpaceId, Space> = {
   gate: { secs: 0.7, highs: 0.5, cut: 1400, air: 0.7, gap: 0.004, rise: 0.003, slaps: [[0.029, 0.8, 0.005, -0.5], [0.047, 0.6, 0.007, 0.5]], wet: -15 },
   // Open water on both sides: it goes out and does not come back, except for the hall behind and the town across the bay, long after
   sea: { secs: 0.45, highs: 0.3, cut: 1000, air: 0.4, gap: 0.014, rise: 0.02, slaps: [[0.24, 0.42, 0.04, -0.4], [0.74, 0.3, 0.1, 0.7]], wet: -23 },
+  // From a ridge over a valley: trunks close by, then the slope on the other side, and the cliff behind it long after
+  glen: { secs: 1.1, highs: 0.3, cut: 1000, air: 0.45, gap: 0.018, rise: 0.05, slaps: [[0.36, 0.8, 0.05, 0.6], [0.72, 0.55, 0.09, -0.5], [1.15, 0.3, 0.14, 0.3]], wet: -19 },
 };
 /** Walls and a roof. */
 export const ENCLOSED: ReadonlySet<SpaceId> = new Set<SpaceId>(['carriage', 'tunnel', 'hut', 'hall', 'tower', 'gate']);
 
-export type Place = 'city' | 'skyline' | 'train' | 'mountain' | 'valley' | 'range' | 'breakwater';
+export type Place = 'city' | 'skyline' | 'train' | 'mountain' | 'valley' | 'range' | 'breakwater' | 'cedar';
 /** Every space a map can put the player in, so they are ready before it starts. */
-export const SPACES_OF: Record<Place, readonly SpaceId[]> = { city: ['street'], skyline: ['tower', 'roof'], train: ['carriage', 'tunnel', 'track'], mountain: ['mountain', 'hut'], valley: ['forest', 'hall'], range: ['bowl', 'gate'], breakwater: ['sea', 'hall', 'hut'] };
+export const SPACES_OF: Record<Place, readonly SpaceId[]> = { city: ['street'], skyline: ['tower', 'roof'], train: ['carriage', 'tunnel', 'track'], mountain: ['mountain', 'hut'], valley: ['forest', 'hall'], range: ['bowl', 'gate'], cedar: ['glen'], breakwater: ['sea', 'hall', 'hut'] };
 /** `roofed` is under a roof; `tunnel` only means something on the train, where the carriages keep most of it out. */
 export function spaceAt(map: Place, roofed: boolean, tunnel = false): SpaceId {
   if (map === 'city') return 'street';
@@ -57,6 +59,7 @@ export function spaceAt(map: Place, roofed: boolean, tunnel = false): SpaceId {
   if (map === 'train') return roofed ? 'carriage' : tunnel ? 'tunnel' : 'track';
   if (map === 'mountain') return roofed ? 'hut' : 'mountain';
   if (map === 'range') return roofed ? 'gate' : 'bowl';
+  if (map === 'cedar') return 'glen';
   if (map === 'breakwater') return roofed ? 'hall' : 'sea';
   return roofed ? 'hall' : 'forest';
 }

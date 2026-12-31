@@ -2,7 +2,7 @@ import { Lean } from './stride';
 import * as THREE from 'three';
 import { bendsTo, dropArm, holdArm, holdLeg, keepMomentum, strain, type Strain, type Trunk } from './joints';
 import { hdr, type Materials } from '../world/materials';
-import { DETAIL } from '../world/detail';
+import { DETAIL, reachNow } from '../world/detail';
 import { clamp, damp, lerp, smooth } from '../world/random';
 import { SURF, Sculpt, bevelBox, grid, outward, tube, type Ring, type Surf, type V3 } from '../world/sculpt';
 import { boot, buckle, cloth, complexion, cord, cuff, cut, faceShape, glove, magazine, move, noise, on, pipes, pouch, rodAt, shell, skinOf, stencil, strap, within, type RGB, type Shape, type Skin } from './foeParts';
@@ -645,7 +645,7 @@ export class Body {
   }
 
   /** Picks the version that suits the distance from the camera, which is not always where the player stands. */
-  seenFrom(eye: THREE.Vector3) { const { geo, far } = skinOfLook(this.look), away = this.root.position.distanceTo(eye); if (away > AWAY[0] * DETAIL.reach) this.mesh.geometry = far; else if (away < AWAY[1] * DETAIL.reach) this.mesh.geometry = geo; }
+  seenFrom(eye: THREE.Vector3) { const { geo, far } = skinOfLook(this.look), away = this.root.position.distanceTo(eye); if (away > AWAY[0] * reachNow()) this.mesh.geometry = far; else if (away < AWAY[1] * reachNow()) this.mesh.geometry = geo; }
 
   /** Feet are given as ankles in the space of the body: place, turn, and how far the toes point up. */
   pose(p: Pose, feet: { at: THREE.Vector3; yaw: number; pitch: number }[] = [p.left, p.right].map(([x, z, yaw]) => ({ at: new THREE.Vector3(x, ANKLE_Y, z), yaw, pitch: 0 }))) {

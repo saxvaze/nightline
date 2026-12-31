@@ -42,6 +42,7 @@ export class NavGrid {
     this.blocked.fill(0); this.sorted = false;
     const { minX, minZ } = this.bounds, c = this.cell;
     if (this.world.ground) for (let i = 0; i < this.blocked.length; i++) { const s = this.spot(i); if (!this.world.onGround(s.x, s.z, EDGE)) this.blocked[i] = 1; }
+    const { fence } = this.world; if (fence) for (let i = 0; i < this.blocked.length; i++) { const s = this.spot(i); if (fence(s.x, s.z) < EDGE) this.blocked[i] = 1; }
     for (const b of this.world.boxes) {
       if (!b.enabled || (b.walkable && !this.height) || (!this.height && (b.maxY < this.world.level + 0.46 || b.minY > this.world.level + 1.8))) continue;
       const x0 = Math.max(0, Math.ceil((b.minX - BODY - minX) / c - 0.5));

@@ -44,11 +44,11 @@ const PHONE: Record<Quality, Level> = {
 const GRADE = {
   uniforms: {
     tDiffuse: { value: null }, uTime: { value: 0 }, uHurt: { value: 0 }, uLow: { value: 0 }, uFade: { value: 0 },
-    uTint: { value: new THREE.Vector3(1, 1, 1) }, uJolt: { value: 0 },
+    uTint: { value: new THREE.Vector3(1, 1, 1) }, uJolt: { value: 0 }, /** The eye is behind a telescope, and the shape of the picture. */ uScope: { value: 0 }, uWide: { value: 1 },
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime, uHurt, uLow, uFade, uJolt; uniform vec3 uTint; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime, uHurt, uLow, uFade, uJolt, uScope, uWide; uniform vec3 uTint; varying vec2 vUv;
     void main() {
       vec2 c = vUv - 0.5; float r2 = dot(c, c);
       vec2 ab = c * r2 * (0.010 + uHurt * 0.05 + uJolt * 0.06);
@@ -56,6 +56,12 @@ const GRADE = {
       float l = dot(col, vec3(0.299, 0.587, 0.114));
       col = mix(vec3(l), col, 1.12 - uLow * 0.75) * mix(vec3(1.0), uTint, 1.0 - l);
       col *= 1.0 - r2 * 0.75;
+      if (uScope > 0.0) {
+        // One round glass: bright in the middle, a violet edge from its coating, and nothing at all beside it
+        float r = length(c * vec2(uWide, 1.0) * max(1.0, 1.0 / uWide)) / 0.462, in1 = smoothstep(1.0, 0.985, r);
+        vec3 glass = col * (1.06 - 0.5 * smoothstep(0.6, 1.0, r)) + vec3(0.05, 0.035, 0.09) * smoothstep(0.9, 1.0, r);
+        col = mix(col, mix(vec3(0.004, 0.004, 0.006) + vec3(0.05, 0.045, 0.06) * smoothstep(1.03, 1.0, r), glass, in1), uScope);
+      }
       col = mix(col, vec3(0.62, 0.02, 0.04), clamp(uHurt * smoothstep(0.06, 0.5, r2), 0.0, 0.85));
       float n = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 91.7, vec2(12.9898, 78.233))) * 43758.5453);
       col += (n - 0.5) * 0.030;

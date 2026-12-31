@@ -9,6 +9,7 @@ import { Arm, grasp, surface, type Hold, type Pose, type Solid } from './hands';
 import { SIGHT, bonsho, lid, raise, ring } from './bonsho';
 import { belt, cicada } from './cicada';
 import { cells, lift, monsoon } from './monsoon';
+import { raijin } from './raijin';
 import { undertow } from './undertow';
 import { follower, followerAt, magazineRounds, magazineShell, meridian, reticle } from './meridian';
 import { RELOADS, type Fingers } from './reload';
@@ -41,6 +42,10 @@ export interface WeaponSpec {
   pierce?: number;
   /** It is steadier on a knee: the share of spread and kick that crouching takes away, on top of what it does for every gun. */
   brace?: number;
+  /** It is aimed through a telescope: how many times larger, one step for each turn of the wheel. The view sways with the breath, and holding it helps. */
+  scope?: readonly number[];
+  /** Metres a shot goes. 160 where nothing is said. */
+  far?: number;
 }
 /** Everybody on the way of a shot whom it really hits, the nearest first. */
 export const met = <T extends { dist: number }>(hits: T[], spec: WeaponSpec): T[] => [...hits].sort((a, b) => a.dist - b.dist).slice(0, 1 + (spec.pierce ?? 0));
@@ -53,6 +58,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
   mg: { id: 'mg', name: 'Cicada', damage: 26, head: 1.6, pellets: 1, gap: 3 / 60, auto: true, mag: 1, maxReserve: 0, reload: 1, spread: 0.012, aimSpread: 0.0042, kick: 0.0036, endless: true, tracer: '#5b8cff', zoom: 0.8, weight: 0.8, spin: 0.3, belt: true },
   launcher: { id: 'launcher', name: 'Bonsho', damage: 340, head: 1, pellets: 1, gap: 14 / 60, auto: false, mag: 1, maxReserve: 0, reload: 2.4, spread: 0, aimSpread: 0, kick: 0.052, endless: true, tracer: '#f2f6ff', zoom: 0.72, weight: 0.5, sway: 0.02, shove: 3.4, rocket: true },
   undertow: { id: 'undertow', name: 'Undertow', slow: 0.86, damage: 96, head: 2.2, pellets: 1, gap: 26 / 60, auto: false, mag: 8, maxReserve: 56, reload: 1.9, spread: 0.009, aimSpread: 0.0005, kick: 0.03, endless: false, tracer: '#2b6bff', zoom: 0.6, pierce: 1 },
+  raijin: { id: 'raijin', name: 'Raijin', damage: 150, head: 2.4, pellets: 1, gap: 78 / 60, auto: false, mag: 5, maxReserve: 45, reload: 2.7, spread: 0.032, aimSpread: 0, kick: 0.05, endless: false, tracer: '#d9ccff', zoom: 0.25, weight: 0.86, scope: [4, 8], far: 320 },
   monsoon: { id: 'monsoon', name: 'Monsoon', damage: 30, head: 1.7, pellets: 1, gap: 5 / 60, auto: true, mag: 150, maxReserve: 450, reload: 4, spread: 0.017, aimSpread: 0.0062, kick: 0.0062, endless: false, tracer: '#eaf2ff', zoom: 0.76, weight: 0.74, brace: 0.45 },
 };
 /** From this far an aimed shot of the pistol to the head puts a guard down, whatever is left of their health. */
@@ -62,6 +68,9 @@ export const WEAPON_ORDER: WeaponId[] = ['pistol', 'smg', 'shotgun', 'rifle'];
 export const HEAVY_ORDER: WeaponId[] = ['mg', 'launcher'];
 /** What there is on the storm barrier, and nowhere else. The bag went with the first wave. */
 export const SEA_ORDER: WeaponId[] = ['pistol', 'undertow', 'monsoon'];
+
+/** Below the snow line: one gun for far away, one for close by. */
+export const WOOD_ORDER: WeaponId[] = ['pistol', 'raijin'];
 
 export interface WeaponModel {
   root: THREE.Group; mag: THREE.Group; slide: THREE.Group;
@@ -200,7 +209,7 @@ function grain(g: THREE.BufferGeometry) {
 
 /** The barrel points to -z and the origin is the top of the grip. The player mostly sees the left side, the top and the back. */
 export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponModel {
-  const body = new Sculpt(), mag = new Sculpt(), slide = new Sculpt(), beam = WEAPONS[id].tracer, near = hands, print = near ? new Print(id === 'rifle' || id === 'launcher' || id === 'undertow' ? 1024 : 512) : null;
+  const body = new Sculpt(), mag = new Sculpt(), slide = new Sculpt(), beam = WEAPONS[id].tracer, near = hands, print = near ? new Print(id === 'rifle' || id === 'launcher' || id === 'undertow' || id === 'raijin' ? 1024 : 512) : null;
   // A gun on the ground is seen from a distance: plain boxes, fewer sides, no small parts
   body.plain = mag.plain = slide.plain = !near;
   // Edges finer than half a millimetre cannot be seen even in the hand, so those boxes stay sharp too
@@ -238,9 +247,9 @@ export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponM
   const rail = (y: number, z0: number, z1: number, w = 0.021) => { body.box(alu, DARK, 0, y - 0.0012, (z0 + z1) / 2, w * 0.76, 0.0056, z1 - z0, { r: 0.0008 }); const n = Math.floor((z1 - z0) / 0.01); for (let i = 0; i < n; i++) body.box(alu, DARK, 0, y + 0.0028, z0 + 0.005 + i * 0.01, w, 0.0048, 0.0054, { r: 0.0016 }); };
 
   let axis: number | undefined, hot: THREE.BufferGeometry | null = null, handle: Sculpt | null = null, right: [Hold, Solid[]] | null = null, left: Partial<Record<Fingers, [Hold, Solid[]]>> = {};
-  if (id === 'mg' || id === 'launcher' || id === 'undertow' || id === 'monsoon') {
+  if (id === 'mg' || id === 'launcher' || id === 'undertow' || id === 'monsoon' || id === 'raijin') {
     const bench = { body, mag, slide, near, beam, print, profile, bar, lathe, pierced, slot, both, mirror, screw, trigger, grip, rail, screen: (at: typeof screen, from: V3) => { screen = at; if (near) counterBox(from); } };
-    if (id === 'mg') ({ muzzle, sight, axis, heat: hot, right, left } = cicada(bench)); else if (id === 'undertow') ({ muzzle, sight, heat: hot, right, left } = undertow(bench)); else if (id === 'monsoon') ({ muzzle, sight, heat: hot, handle, right, left } = monsoon(bench)); else ({ muzzle, sight, heat: hot, handle, right, left } = bonsho(bench));
+    if (id === 'mg') ({ muzzle, sight, axis, heat: hot, right, left } = cicada(bench)); else if (id === 'undertow') ({ muzzle, sight, heat: hot, right, left } = undertow(bench)); else if (id === 'raijin') ({ muzzle, sight, heat: hot, right, left } = raijin(bench)); else if (id === 'monsoon') ({ muzzle, sight, heat: hot, handle, right, left } = monsoon(bench)); else ({ muzzle, sight, heat: hot, handle, right, left } = bonsho(bench));
   } else if (id === 'pistol') {
     // Slide: a solid rear block, an open port over the barrel, then thin walls with windows
     const half: P2[] = [[-0.0146, 0.0266], [-0.0152, 0.0475], [-0.0112, 0.0582], [-0.0078, 0.0614]];
@@ -444,7 +453,7 @@ export function weaponModel(id: WeaponId, m: Materials, hands: boolean): WeaponM
     const { rest } = RELOADS[id], poses = Object.fromEntries(Object.entries(left).map(([k, [h, s]]) => [k, grasp(-1, h, s)])) as Record<Fingers, Pose>;
     const trigger = grasp(1, ...right); arms = { right: new Arm(m.model, 1, trigger), left: new Arm(m.model, -1, poses.hold), trigger, poses };
     hand.add(arms.left.root); hand.position.set(...rest); root.add(hand, arms.right.root);
-    counter = new Counter(beam, screen[5], id === 'rifle' || id === 'mg' || id === 'launcher' || id === 'monsoon' ? 0.8 : 1.35); /* Yellow-green looks twice as bright as violet, white more still */ counter.mesh.position.set(screen[0], screen[1], screen[2]); counter.mesh.rotation.set(screen[3], screen[4], 0, 'YXZ'); root.add(counter.mesh);
+    counter = new Counter(beam, screen[5], id === 'rifle' || id === 'mg' || id === 'launcher' || id === 'monsoon' || id === 'raijin' ? 0.8 : 1.35); /* Yellow-green looks twice as bright as violet, white more still */ counter.mesh.position.set(screen[0], screen[1], screen[2]); counter.mesh.rotation.set(screen[3], screen[4], 0, 'YXZ'); root.add(counter.mesh);
     if (WEAPONS[id].belt) counter.endless(); (id === 'pistol' ? slideGroup : root).add(print!.build());
     // Hot metal round the muzzle after a burst, in the colour of the gun's own energy
     heat = new THREE.Mesh(hot ?? new THREE.CylinderGeometry(vent[1], vent[1] * 0.92, 0.02, 20, 1, true).rotateX(Math.PI / 2).translate(0, muzzle.y, vent[0]), new THREE.MeshBasicMaterial({ color: beam, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); heat.visible = false; (id === 'mg' ? slideGroup : root).add(heat);
