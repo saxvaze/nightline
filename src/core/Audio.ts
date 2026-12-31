@@ -115,6 +115,12 @@ function hollow(d: Float32Array, rate: number, hz: number, q: number, db: number
   for (let i = 0; i < n * 2; i++) { const v = x[i % n], y = b0 * v + b1 * x1 + b2 * x2 - b1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = y; if (i >= n) d[i - n] = y; }
 }
 
+/** An iPhone in silent mode mutes what a page makes this way, unless the page says that it matters, as a video does. Only Safari knows this, from iOS 17 or so. */
+function aloud() {
+  const s = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  try { if (s) s.type = 'playback'; } catch { /* Then it is heard with silent mode off, as before */ }
+}
+
 /** Every sound of the game. They are recordings (`src/sounds`, `src/voice`); what stands in for a missing one is made here from oscillators and noise. */
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -163,7 +169,7 @@ export class Sound {
   /** Browsers only allow sound after a click, so call this from one. */
   unlock() {
     if (this.ctx) { this.wake(); return; }
-    const c = (this.ctx = new AudioContext()); void this.fetched(['ui']); // Heard before any mission has loaded
+    aloud(); const c = (this.ctx = new AudioContext()); void this.fetched(['ui']); // Heard before any mission has loaded
     const limiter = c.createDynamicsCompressor();
     limiter.threshold.value = -10; limiter.ratio.value = 8;
     // The curve covers -1 to 1, so the sound goes in at a third and nothing up to 3 is cut

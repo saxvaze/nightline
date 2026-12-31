@@ -14,12 +14,13 @@ import { Glow } from './Glow';
 import { OcclusionPass } from './Occlusion';
 import { ourLight } from './lampReach';
 import { Pace } from './Pace';
+import { FINE, PHONE_SHARP, fineness } from './tuning';
 import type { Quality } from './Save';
 
 /** Sharpness at each level of `Pace`, as a share of what the picture quality asks for. */
 const SHARP = [1, 0.86, 0.74, 0.62, 0.54];
-/** A phone goes further. From `LEAN` on both give up more than sharpness: see `View.level`. */
-const PHONE_SHARP = [1, 0.86, 0.74, 0.7, 0.58, 0.48], LEAN = 3;
+/** A phone goes further (`PHONE_SHARP`). From `LEAN` on both give up more than sharpness: see `View.level`. */
+const LEAN = 3;
 
 /**
  * `ratio` is the least and the most sharpness, whatever the screen: on an ordinary screen `high` draws finer than it shows,
@@ -34,25 +35,40 @@ const QUALITY: Record<Quality, Level> = {
 };
 /** How near things on a computer show their coarser version: a share of the usual distance. See `DETAIL.reach`. */
 const REACH: Record<Quality, number> = { low: 0.45, medium: 0.75, high: 1 };
-/** The same names on a phone or tablet. Their screens are small and very dense, so the number of pixels decides and not the ratio. */
+/** The same names on a phone or tablet. */
 const PHONE: Record<Quality, Level> = {
-  low: { ratio: [1, 1.5], pixels: 0.6e6, mirror: 0.25, smooth: true, shadows: false, field: false, shade: 0, every: 1, lamps: 99 },
-  medium: { ratio: [1, 2], pixels: 1.1e6, mirror: 0.3, smooth: true, shadows: false, field: false, shade: 0, every: 1, lamps: 99 },
-  high: { ratio: [1, 2], pixels: 1.7e6, mirror: 0.4, smooth: true, shadows: true, field: false, shade: 0.9, every: 2, lamps: 99 },
+  low: { ...FINE.low, mirror: 0.25, smooth: true, shadows: false, field: false, shade: 0, every: 1, lamps: 99 },
+  medium: { ...FINE.medium, mirror: 0.3, smooth: true, shadows: false, field: false, shade: 0, every: 1, lamps: 99 },
+  high: { ...FINE.high, mirror: 0.4, smooth: true, shadows: true, field: false, shade: 0.9, every: 2, lamps: 99 },
 };
 
 const GRADE = {
   uniforms: {
     tDiffuse: { value: null }, uTime: { value: 0 }, uHurt: { value: 0 }, uLow: { value: 0 }, uFade: { value: 0 },
     uTint: { value: new THREE.Vector3(1, 1, 1) }, uJolt: { value: 0 }, /** The eye is behind a telescope, and the shape of the picture. */ uScope: { value: 0 }, uWide: { value: 1 },
+    /** One point of the picture that was drawn, and how much its edges are sharpened. Phones only. */ uDot: { value: new THREE.Vector2() }, uCrisp: { value: 0.8 },
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime, uHurt, uLow, uFade, uJolt, uScope, uWide; uniform vec3 uTint; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime, uHurt, uLow, uFade, uJolt, uScope, uWide, uCrisp; uniform vec2 uDot; uniform vec3 uTint; varying vec2 vUv;
     void main() {
       vec2 c = vUv - 0.5; float r2 = dot(c, c);
-      vec2 ab = c * r2 * (0.010 + uHurt * 0.05 + uJolt * 0.06);
+      #ifdef CRISP
+        const float FRINGE = 0.003; // On a small screen the coloured edges only look like blur
+      #else
+        const float FRINGE = 0.010;
+      #endif
+      vec2 ab = c * r2 * (FRINGE + uHurt * 0.05 + uJolt * 0.06);
       vec3 col = vec3(texture2D(tDiffuse, vUv + ab).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - ab).b);
+      #ifdef CRISP
+        // Pushes a point away from its neighbours, most where they differ a little and least at a hard edge, and never past the brightest or darkest of them
+        vec3 k = vec3(0.299, 0.587, 0.114); float me = dot(texture2D(tDiffuse, vUv).rgb, k),
+          a = dot(texture2D(tDiffuse, vUv + vec2(uDot.x, 0.0)).rgb, k), b = dot(texture2D(tDiffuse, vUv - vec2(uDot.x, 0.0)).rgb, k),
+          d = dot(texture2D(tDiffuse, vUv + vec2(0.0, uDot.y)).rgb, k), e = dot(texture2D(tDiffuse, vUv - vec2(0.0, uDot.y)).rgb, k);
+        float low = min(me, min(min(a, b), min(d, e))), top = max(me, max(max(a, b), max(d, e)));
+        float w = -0.19 * uCrisp * sqrt(clamp(min(low, 1.0 - top) / max(top, 1e-4), 0.0, 1.0));
+        col = max(col + clamp((me + (a + b + d + e) * w) / (1.0 + 4.0 * w), low, top) - me, 0.0);
+      #endif
       float l = dot(col, vec3(0.299, 0.587, 0.114));
       col = mix(vec3(l), col, 1.12 - uLow * 0.75) * mix(vec3(1.0), uTint, 1.0 - l);
       col *= 1.0 - r2 * 0.75;
@@ -117,7 +133,7 @@ export class View {
     // Drawn once a frame by hand, or the picture in the puddles would draw them all again
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.autoUpdate = false;
     host.append(this.renderer.domElement);
-    this.grade = new ShaderPass(GRADE);
+    this.grade = new ShaderPass(GRADE); if (DETAIL.lite) this.grade.material.defines.CRISP = '';
     this.camera.rotation.order = 'YXZ'; this.camera.layers.enable(FLAT);
     this.depth.on = !DETAIL.lite; this.setQuality('high');
     addEventListener('resize', () => this.resize());
@@ -201,9 +217,9 @@ export class View {
   resize() {
     const page = pageSize(); this.wide = page.w; this.high = page.h;
     const w = Math.max(2, this.wide), h = Math.max(2, this.high), q = this.level;
-    const [least, most] = q.ratio, ratio = Math.min(Math.max(devicePixelRatio, least), most, Math.sqrt(q.pixels / (w * h))) * this.sharp[this.pace.level];
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(w, h);
+    const { draw: ratio, show } = fineness(w, h, devicePixelRatio, q, this.sharp[this.pace.level], DETAIL.lite);
+    this.renderer.setPixelRatio(show); this.renderer.setSize(w, h); // On a phone only the last step works at this size
+    this.grade.uniforms.uDot.value.set(1 / (w * ratio), 1 / (h * ratio));
     this.composer.setPixelRatio(ratio);
     this.composer.setSize(w, h);
     this.mirror?.setSize(w * ratio, h * ratio, q.mirror);

@@ -29,7 +29,7 @@ A phone gets a lighter build of the same places. The rules are in `src/world/det
 | Triangles, busiest view | 2.3 million | 0.8 million |
 | Real lamps at once | as the map asks | 6 |
 | Memory for shapes and pictures, city | about 480 MB | about 205 MB |
-| Picture | full resolution | 0.6, 1.1 or 1.7 million pixels (Low, Medium, High) |
+| Picture | full resolution | 0.8, 1.65 or 2.6 million pixels drawn (Low, Medium, High), brought to the real screen and sharpened in the last step |
 | Shadows and dark corners | yes | only on High |
 | Frames a second | as the screen | at most 60 |
 

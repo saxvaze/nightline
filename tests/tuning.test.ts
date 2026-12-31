@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guess, lower, plainer } from '../src/core/tuning';
+import { guess, lower, plainer, FINE, PHONE_SHARP, fineness } from '../src/core/tuning';
 import { Pace } from '../src/core/Pace';
 import { DEFAULT_SETTINGS, SAVE_KEY, SaveStore } from '../src/core/Save';
 import { STILL, worn } from '../src/world/LightPool';
@@ -27,4 +27,23 @@ describe('the automatic picture quality in a save', () => {
 
 describe('the still shadow of the moon', () => {
   it('is kept while the player stands and drawn again on the way', () => { expect(worn(0, 0.5)).toBe(false); expect(worn(STILL.metres + 0.1, 0)).toBe(true); expect(worn(0, STILL.seconds + 0.1)).toBe(true); });
+});
+
+describe('how sharp the picture is on a phone', () => {
+  const PHONES: [string, number, number, number][] = [['iPhone 17 Pro', 874, 402, 3], ['the same in Safari', 874, 292, 3], ['Galaxy S24', 780, 360, 3], ['Pixel 8', 915, 412, 2.625]];
+  const share = (r: number, d: number) => (r * r) / (d * d);
+  it('draws at least half of the points of the screen, and more on High', () => {
+    for (const [name, w, h, d] of PHONES) {
+      const usual = fineness(w, h, d, FINE.medium, 1, true), high = fineness(w, h, d, FINE.high, 1, true);
+      expect(share(usual.draw, d), name).toBeGreaterThan(0.5); expect(share(high.draw, d), name).toBeGreaterThan(0.8); expect(high.draw).toBeLessThanOrEqual(d);
+    }
+  });
+  it('fills the real screen with it, however little is drawn', () => {
+    for (const [name, w, h, d] of PHONES) for (const k of PHONE_SHARP) expect(fineness(w, h, d, FINE.medium, k, true).show, name).toBeCloseTo(d, 5);
+  });
+  it('keeps the canvas of a big tablet within bounds, never coarser than what is drawn', () => {
+    const { draw, show } = fineness(1366, 1024, 2, FINE.high, 1, true); expect(1366 * 1024 * show * show).toBeLessThan(4.1e6); expect(show).toBeGreaterThanOrEqual(draw);
+  });
+  it('still gets down to very little on a phone that cannot keep up', () => { const { draw } = fineness(874, 402, 3, FINE.medium, PHONE_SHARP[PHONE_SHARP.length - 1], true); expect(874 * 402 * draw * draw).toBeLessThan(0.3e6); });
+  it('leaves a computer as it was: shown as it is drawn', () => { expect(fineness(1728, 1080, 2, { ratio: [1.5, 1.75], pixels: 9e9 }, 0.86, false)).toEqual({ draw: 1.75 * 0.86, show: 1.75 * 0.86 }); });
 });
