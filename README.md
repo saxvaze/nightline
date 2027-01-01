@@ -13,6 +13,10 @@ A first-person shooter that runs in the browser. You are a courier carrying stol
 | ![A sniper rifle over a mossy log, a lit timber yard far below in a green forest](docs/screenshots/cedar.jpg) | ![Guards and three blue glasses on a cliff, seen through a rifle scope](docs/screenshots/scope.jpg) |
 | ![A wave breaking over the wall of a storm barrier in the rain](docs/screenshots/barrier.jpg) | ![Paracetamol, the fixer, with a coffee on a wet street](docs/screenshots/paracetamol.jpg) |
 
+**Trailer** (44 seconds, with sound). Click the picture to watch it:
+
+[![A violet shot across a wet plaza at night, with a play button in the middle](docs/trailer/nightline-trailer-2.jpg)](docs/trailer/nightline-trailer-2.mp4)
+
 ## The story
 District 9 loses power at midnight. Paracetamol, a fixer, has data that proves the Orison Group is switching off a district that still has people in it. You take the data and leave on the Nightline, the last train north. Orison comes after you.
 
